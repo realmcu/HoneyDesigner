@@ -37,6 +37,11 @@ export interface FontConfig {
    * Legacy option, retained for configuration compatibility.
    */
   rvd?: boolean;
+  /**
+   * Merge overlapping glyph contours before output. Defaults to true; set
+   * false only to compare against or debug the raw outlines.
+   */
+  removeOverlaps?: boolean;
 }
 
 /**

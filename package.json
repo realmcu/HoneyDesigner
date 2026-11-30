@@ -329,6 +329,7 @@
   },
   "devDependencies": {
     "@types/bmp-js": "^0.1.2",
+    "@types/clipper-lib": "^6.4.0",
     "@types/ini": "^4.1.1",
     "@types/jest": "^30.0.0",
     "@types/jpeg-js": "^0.3.0",
@@ -384,6 +385,7 @@
     "argparse": "^2.0.0",
     "bit-buffer": "^0.2.5",
     "bmp-js": "^0.1.0",
+    "clipper-lib": "^6.4.2",
     "debug": "^4.3.3",
     "fabric": "^7.1.0",
     "fast-xml-parser": "^4.3.2",

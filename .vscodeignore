@@ -123,6 +123,7 @@ node_modules/**
 !node_modules/strnum/**
 !node_modules/mp4box/**
 !node_modules/opentype.js/**
+!node_modules/clipper-lib/**
 !node_modules/string.prototype.codepointat/**
 !node_modules/tiny-inflate/**
 !node_modules/minimatch/**

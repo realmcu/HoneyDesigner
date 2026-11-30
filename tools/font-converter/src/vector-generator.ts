@@ -18,6 +18,7 @@ import { GlyphOutline, ContourPoint } from './font-parser';
 import { BINARY_FORMAT, FILE_NAMING } from './constants';
 import { FontConverterError, ErrorCode, createFileWriteError } from './errors';
 import { PathUtils } from './path-utils';
+import { removeOverlaps } from './overlap-remover';
 
 /**
  * Processed vector glyph with all data
@@ -249,7 +250,11 @@ export class VectorFontGenerator extends FontGenerator {
     const flattenedContours = contours.map((contour) => this.flattenContour(contour, flatness));
 
     // Filter out invalid contours (less than 3 points)
-    const processedContours = flattenedContours.filter((c) => c.length >= 3);
+    const validContours = flattenedContours.filter((c) => c.length >= 3);
+
+    // Step 2: HoneyGUI fills with even-odd parity, so overlaps must be merged first
+    const processedContours =
+      this.config.removeOverlaps === false ? validContours : removeOverlaps(validContours);
 
     // Prepare winding data
     const windingCount = processedContours.length;

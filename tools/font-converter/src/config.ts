@@ -54,6 +54,7 @@ interface RawFontConfigEntry {
   customRanges?: number[][];
   symbolPaths?: string[];
   outputFormat?: number | string;
+  removeOverlaps?: boolean;
 }
 
 /**
@@ -76,6 +77,7 @@ interface RawJSONConfig extends RawFontConfigEntry {
     outputFormat?: number;
     rotation?: number;
     gamma?: number;
+    removeOverlaps?: boolean;
   };
   // Multiple fonts format
   fonts?: RawFontConfigEntry[];
@@ -160,6 +162,7 @@ export class ConfigManager {
       crop: this.parseCrop(fontSet.crop),
       characterSets: this.parseCharacterSets(rawConfig),
       outputFormat: this.parseOutputFormat(fontSet.outputFormat),
+      removeOverlaps: fontSet.removeOverlaps !== false,
     };
   }
 
@@ -192,6 +195,7 @@ export class ConfigManager {
       crop: this.parseCrop(fontConfig.crop),
       characterSets: this.parseCharacterSets(fontConfig, rootConfig),
       outputFormat: this.parseOutputFormat(fontConfig.outputFormat),
+      removeOverlaps: (fontConfig.removeOverlaps ?? rootConfig.removeOverlaps) !== false,
     };
   }
 

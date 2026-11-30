@@ -380,7 +380,8 @@ export class BitmapFontGenerator extends FontGenerator {
   }
 
   /**
-   * Scanline path rasterization using even-odd fill rule
+   * Scanline path rasterization using the nonzero fill rule, which TrueType
+   * outlines are designed for; even-odd would hollow out overlapping contours.
    */
   private rasterizePath(
     path: opentype.Path,
@@ -477,7 +478,7 @@ export class BitmapFontGenerator extends FontGenerator {
 
     // Scanline fill
     for (let y = 0; y < height; y++) {
-      const intersections: number[] = [];
+      const intersections: Array<{ x: number; dir: number }> = [];
 
       for (const contour of contours) {
         for (let i = 0; i < contour.length; i++) {
@@ -487,16 +488,22 @@ export class BitmapFontGenerator extends FontGenerator {
           if ((p1.y <= y && p2.y > y) || (p2.y <= y && p1.y > y)) {
             const t = (y - p1.y) / (p2.y - p1.y);
             const x = p1.x + t * (p2.x - p1.x);
-            intersections.push(x);
+            intersections.push({ x, dir: p2.y > p1.y ? 1 : -1 });
           }
         }
       }
 
-      intersections.sort((a, b) => a - b);
+      intersections.sort((a, b) => a.x - b.x);
 
-      for (let i = 0; i < intersections.length - 1; i += 2) {
-        const xStart = Math.max(0, Math.ceil(intersections[i]));
-        const xEnd = Math.min(width - 1, Math.floor(intersections[i + 1]));
+      let winding = 0;
+      for (let i = 0; i < intersections.length - 1; i++) {
+        winding += intersections[i].dir;
+        if (winding === 0) {
+          continue;
+        }
+
+        const xStart = Math.max(0, Math.ceil(intersections[i].x));
+        const xEnd = Math.min(width - 1, Math.floor(intersections[i + 1].x));
 
         for (let x = xStart; x <= xEnd; x++) {
           pixels[y * width + x] = 255;
