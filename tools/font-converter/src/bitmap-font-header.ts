@@ -69,9 +69,6 @@ export interface BitmapFontHeaderConfig {
   /** Number of characters in the font */
   characterCount: number;
 
-  /** RVD flag (render at original size) */
-  rvd?: boolean;
-
   /** Font ascender in font units (V2 only, positive) */
   ascender?: number;
 
@@ -97,7 +94,7 @@ export interface BitmapFontHeaderConfig {
  *   - version_revision (1 byte)
  *   - font_size (offsets 5-6): uint16 LE, supports > 255
  *   - renderMode (1 byte): 1/2/4/8
- *   - bitfield (1 byte): bold, italic, rvd, indexMethod, crop, reserved
+ *   - bitfield (1 byte): bold, italic, indexMethod, crop, reserved
  *   - indexAreaSize (4 bytes, int32): Size of index array in bytes
  * - fontNameLength (1 byte): Length of font name including null terminator
  * - fontName (variable): Null-terminated font name
@@ -134,9 +131,6 @@ export class BitmapFontHeader {
 
   /** Italic flag */
   public readonly italic: boolean;
-
-  /** Reserved flag (rvd mode) */
-  public readonly rvd: boolean;
 
   /** Index method */
   public readonly indexMethod: IndexMethod;
@@ -186,7 +180,6 @@ export class BitmapFontHeader {
     this.renderMode = config.renderMode;
     this.bold = config.bold;
     this.italic = config.italic;
-    this.rvd = config.rvd || false;
     this.indexMethod = config.indexMethod;
 
     // Detect V2 mode: all three typography fields must be provided
@@ -292,7 +285,7 @@ export class BitmapFontHeader {
     writer.writeUint8(this.renderMode); // renderMode (1 byte)
 
     // Write bitfield (1 byte)
-    writer.writeBitmapFontBitfield(this.bold, this.italic, this.rvd, this.indexMethod, this.crop);
+    writer.writeBitmapFontBitfield(this.bold, this.italic, this.indexMethod, this.crop);
 
     // Write indexAreaSize (4 bytes, int32, little-endian)
     writer.writeInt32LE(this.indexAreaSize);
@@ -348,7 +341,6 @@ export class BitmapFontHeader {
     const bitfield = data.readUInt8(offset++);
     const bold = (bitfield & 0x01) !== 0;
     const italic = (bitfield & 0x02) !== 0;
-    const rvd = (bitfield & 0x04) !== 0;
     const indexMethod = (bitfield & 0x08) !== 0 ? IndexMethod.OFFSET : IndexMethod.ADDRESS;
     const crop = (bitfield & 0x10) !== 0;
 
@@ -401,7 +393,6 @@ export class BitmapFontHeader {
       indexMethod,
       crop,
       characterCount,
-      rvd,
       ascender,
       descender,
       lineGap,

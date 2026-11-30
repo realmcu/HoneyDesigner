@@ -61,7 +61,7 @@ export interface VectorFontHeaderConfig {
  * - version_buildnum (1 byte): 0
  * - fontSize (1 byte): Font size
  * - renderMode (1 byte): Render mode (unused)
- * - bitfield (1 byte): bold, italic, rvd, indexMethod, reserved
+ * - bitfield (1 byte): bold, italic, indexMethod, reserved
  * - indexAreaSize (4 bytes, int32): Size of index array in bytes
  * - fontNameLength (1 byte): Length of font name including null terminator
  * - ascent (2 bytes, int16): Font ascent
@@ -104,9 +104,6 @@ export class VectorFontHeader {
 
   /** Italic flag */
   public readonly italic: boolean;
-
-  /** Reserved flag (always false) */
-  public readonly rvd: boolean = false;
 
   /** Index method */
   public readonly indexMethod: IndexMethod;
@@ -223,7 +220,7 @@ export class VectorFontHeader {
     writer.writeUint8(this.renderMode);
 
     // Write bitfield (1 byte)
-    writer.writeVectorFontBitfield(this.bold, this.italic, this.rvd, this.indexMethod);
+    writer.writeVectorFontBitfield(this.bold, this.italic, this.indexMethod);
 
     // Write indexAreaSize (4 bytes, int32, little-endian)
     writer.writeInt32LE(this.indexAreaSize);
@@ -289,7 +286,6 @@ export class VectorFontHeader {
     const bitfield = data.readUInt8(offset++);
     const bold = (bitfield & 0x01) !== 0;
     const italic = (bitfield & 0x02) !== 0;
-    const _rvd = (bitfield & 0x04) !== 0;
     const indexMethod = (bitfield & 0x08) !== 0 ? IndexMethod.OFFSET : IndexMethod.ADDRESS;
 
     // Read indexAreaSize (4 bytes, little-endian)

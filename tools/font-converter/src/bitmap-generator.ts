@@ -526,7 +526,6 @@ export class BitmapFontGenerator extends FontGenerator {
       indexMethod: this.config.indexMethod,
       crop: true, // V3 always crop
       characterCount: this.glyphs.size,
-      rvd: this.config.rvd || false,
     };
 
     if (this.parsedFont) {

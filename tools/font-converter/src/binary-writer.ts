@@ -175,31 +175,28 @@ export class BinaryWriter {
    * Matches the C++ bitmap font header bitfield layout:
    * - bit 0: bold
    * - bit 1: italic
-   * - bit 2: rvd (reserved)
+   * - bit 2: reserved (always 0)
    * - bit 3: indexMethod
    * - bit 4: crop
    * - bits 5-7: reserved (0)
    *
    * @param bold - Bold flag (bit 0)
    * @param italic - Italic flag (bit 1)
-   * @param rvd - Reserved flag (bit 2)
    * @param indexMethod - Index method (bit 3, 0 or 1)
    * @param crop - Crop flag (bit 4)
    */
   writeBitmapFontBitfield(
     bold: boolean,
     italic: boolean,
-    rvd: boolean,
     indexMethod: number,
     crop: boolean
   ): void {
     let byte = 0;
     if (bold) byte |= 1 << 0;
     if (italic) byte |= 1 << 1;
-    if (rvd) byte |= 1 << 2;
     if (indexMethod) byte |= 1 << 3;
     if (crop) byte |= 1 << 4;
-    // bits 5-7 are reserved and must be 0
+    // bits 2 and 5-7 are reserved and must be 0
     this.writeUint8(byte);
   }
 
@@ -208,22 +205,20 @@ export class BinaryWriter {
    * Matches the C++ vector font header bitfield layout:
    * - bit 0: bold
    * - bit 1: italic
-   * - bit 2: rvd (reserved)
+   * - bit 2: reserved (always 0)
    * - bit 3: indexMethod
    * - bits 4-7: reserved (0)
    *
    * @param bold - Bold flag (bit 0)
    * @param italic - Italic flag (bit 1)
-   * @param rvd - Reserved flag (bit 2)
    * @param indexMethod - Index method (bit 3, 0 or 1)
    */
-  writeVectorFontBitfield(bold: boolean, italic: boolean, rvd: boolean, indexMethod: number): void {
+  writeVectorFontBitfield(bold: boolean, italic: boolean, indexMethod: number): void {
     let byte = 0;
     if (bold) byte |= 1 << 0;
     if (italic) byte |= 1 << 1;
-    if (rvd) byte |= 1 << 2;
     if (indexMethod) byte |= 1 << 3;
-    // bits 4-7 are reserved and must be 0
+    // bits 2 and 4-7 are reserved and must be 0
     this.writeUint8(byte);
   }
 

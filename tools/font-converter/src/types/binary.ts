@@ -16,7 +16,6 @@ export interface RawBitmapFontHeader {
   renderMode: RenderMode; // 1 byte - 1/2/4/8 bits per pixel
   bold: boolean; // bitfield bit 0
   italic: boolean; // bitfield bit 1
-  rvd: boolean; // bitfield bit 2 (reserved)
   indexMethod: IndexMethod; // bitfield bit 3
   crop: boolean; // bitfield bit 4
   rsvd: number; // bitfield bits 5-7 (reserved, must be 0)
@@ -41,7 +40,6 @@ export interface RawVectorFontHeader {
   renderMode: number; // 1 byte - render mode (unused for vector)
   bold: boolean; // bitfield bit 0
   italic: boolean; // bitfield bit 1
-  rvd: boolean; // bitfield bit 2 (reserved)
   indexMethod: IndexMethod; // bitfield bit 3
   rsvd: number; // bitfield bits 4-7 (reserved, must be 0)
   indexAreaSize: number; // 4 bytes (int32) - size of index array
