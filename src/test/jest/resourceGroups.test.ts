@@ -19,6 +19,7 @@ jest.mock('vscode', () => ({
 
 import { BuildCore } from '../../simulation/BuildCore';
 import { ConversionConfigService, ASSET_ROOT_ID_ROOT } from '../../services/ConversionConfigService';
+import { VERSION as FONT_CONVERTER_VERSION } from '../../../tools/font-converter/src/constants';
 
 type ProjectJson = Record<string, unknown>;
 
@@ -208,6 +209,20 @@ describe('fontPathInRoot', () => {
         // 文件不存在 → 谁都不认领
         expect(inRoot('Missing.ttf', 'general')).toBeUndefined();
         expect(inRoot('Missing.ttf', 'ota')).toBeUndefined();
+    });
+});
+
+describe('fontGroupFingerprint', () => {
+    it('invalidates fonts converted by another converter version', () => {
+        // 回归：指纹曾不含转换器版本，升级设计器后旧工程沿用旧转换器的产物
+        //（如未去重叠的矢量字体），修复对存量工程不生效。
+        const root = makeProject(BASE_PROJECT, { 'assets/font/A.ttf': 'a' });
+        const core = new BuildCore(root, '', BASE_PROJECT as never, { log: () => {} });
+        const group = {
+            fontFile: 'font/A.ttf', fontSize: 32, fontType: 'vector', renderMode: 4, additionalCharSets: [],
+        };
+        const fingerprint = callPrivate<string>(core, 'fontGroupFingerprint', group, path.join(root, 'assets'));
+        expect(fingerprint.split('|')).toContain(`converter:${FONT_CONVERTER_VERSION.STRING}`);
     });
 });
 

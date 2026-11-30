@@ -19,6 +19,7 @@ import { buildSConstruct } from './SConstructTemplate';
 import { ProjectUtils } from '../utils/ProjectUtils';
 import { CharsetSourceResolver } from '../utils/CharsetSourceResolver';
 import { CharsetProcessor } from '../../tools/font-converter/src/charset-processor';
+import { VERSION as FONT_CONVERTER_VERSION } from '../../tools/font-converter/src/constants';
 import { imageFileHasAlpha } from '../utils/imageAlpha';
 import { loadProjectI18nCatalog } from '../project-i18n/files';
 import { summarizeI18nAutoCharsetForKeys } from '../project-i18n/autoCharset';
@@ -815,6 +816,7 @@ Return('objs')
      *
      * 矢量字体的字号只决定曲线精度，由清单的 precision 按最大值比较，不放进指纹；
      * 放进来的话，改小字号会连带把精度更高的产物判为过期。
+     * 转换器版本也在指纹里：升级后输出可能变化（如字形去重叠），旧产物必须重转。
      */
     private fontGroupFingerprint(
         group: {
@@ -828,6 +830,7 @@ Return('objs')
     ): string {
         const fontRelativePath = group.fontFile.replace(/\\/g, '/').replace(/^\/+/, '');
         const parts = [
+            `converter:${FONT_CONVERTER_VERSION.STRING}`,
             ConversionCache.fileKey(path.join(assetsDir, fontRelativePath)) ?? 'missing',
             group.fontType,
             ...(group.fontType === 'vector' ? [] : [String(group.fontSize), String(group.renderMode)]),
