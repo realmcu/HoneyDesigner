@@ -102,6 +102,10 @@ export const BINARY_FORMAT = {
 
   /** Minimum Unicode value */
   MIN_UNICODE: 0x0000,
+
+  /** Vector glyph winding_count and each winding_lengths entry are uint8 */
+  MAX_WINDING_COUNT: 255,
+  MAX_WINDING_LENGTH: 255,
 } as const;
 
 /**

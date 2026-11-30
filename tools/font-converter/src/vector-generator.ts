@@ -21,6 +21,30 @@ import { PathUtils } from './path-utils';
 import { removeOverlaps } from './overlap-remover';
 
 /**
+ * Split windings longer than `maxLength` into chained polylines.
+ *
+ * HoneyGUI adds one edge per consecutive point pair and never closes a winding,
+ * so consecutive pieces sharing an endpoint yield exactly the original edges.
+ *
+ * @param windings - Windings whose last point already repeats the first if closed
+ * @param maxLength - Maximum points per winding (at least 2)
+ * @returns Windings with at most `maxLength` points each
+ */
+export function splitLongWindings<T>(windings: T[][], maxLength: number): T[][] {
+  const result: T[][] = [];
+  for (const winding of windings) {
+    if (winding.length <= maxLength) {
+      result.push(winding);
+      continue;
+    }
+    for (let start = 0; start < winding.length - 1; start += maxLength - 1) {
+      result.push(winding.slice(start, start + maxLength));
+    }
+  }
+  return result;
+}
+
+/**
  * Processed vector glyph with all data
  */
 interface ProcessedVectorGlyph {
@@ -154,6 +178,9 @@ export class VectorFontGenerator extends FontGenerator {
         }
       } catch (error) {
         // Record failed character and continue
+        if (error instanceof FontConverterError) {
+          console.warn(error.message);
+        }
         this.recordFailedCharacter(unicode);
       }
     }
@@ -253,8 +280,19 @@ export class VectorFontGenerator extends FontGenerator {
     const validContours = flattenedContours.filter((c) => c.length >= 3);
 
     // Step 2: HoneyGUI fills with even-odd parity, so overlaps must be merged first
-    const processedContours =
+    const mergedContours =
       this.config.removeOverlaps === false ? validContours : removeOverlaps(validContours);
+
+    // Step 3: winding lengths are uint8, so long windings are split losslessly
+    const processedContours = splitLongWindings(mergedContours, BINARY_FORMAT.MAX_WINDING_LENGTH);
+    if (processedContours.length > BINARY_FORMAT.MAX_WINDING_COUNT) {
+      throw new FontConverterError(
+        ErrorCode.GLYPH_RENDER_FAILED,
+        `Glyph U+${outline.unicode.toString(16).toUpperCase().padStart(4, '0')} needs ` +
+          `${processedContours.length} windings, exceeding the format limit of ` +
+          `${BINARY_FORMAT.MAX_WINDING_COUNT}.`
+      );
+    }
 
     // Prepare winding data
     const windingCount = processedContours.length;
@@ -632,7 +670,7 @@ export class VectorFontGenerator extends FontGenerator {
     size += 2; // sy1 (int16)
     size += 2; // advance (uint16)
     size += 1; // windingCount (uint8 - C++ compatibility)
-    size += Math.min(data.windingCount, 255) * 1; // windingLengths (uint8 each - C++ compatibility)
+    size += data.windingCount * 1; // windingLengths (uint8 each - C++ compatibility)
     size += data.windings.length * 2; // points (int16 each)
     return size;
   }
@@ -696,9 +734,20 @@ export class VectorFontGenerator extends FontGenerator {
   /**
    * Write glyph data fields to the binary writer
    *
-   * IMPORTANT: C++ uses uint8 for winding_count and winding_lengths (not uint16)
+   * IMPORTANT: C++ uses uint8 for winding_count and winding_lengths (not uint16).
+   * Truncating either would misalign every following point, so overflow throws.
    */
   private writeGlyphDataFields(writer: BinaryWriter, data: VectorGlyphData): void {
+    if (
+      data.windingCount > BINARY_FORMAT.MAX_WINDING_COUNT ||
+      data.windingLengths.some((length) => length > BINARY_FORMAT.MAX_WINDING_LENGTH)
+    ) {
+      throw new FontConverterError(
+        ErrorCode.BINARY_FORMAT_ERROR,
+        `Glyph winding data exceeds the uint8 limits of the vector format.`
+      );
+    }
+
     // Write bounding box (4 × int16)
     writer.writeInt16LE(data.sx0);
     writer.writeInt16LE(data.sy0);
@@ -709,25 +758,11 @@ export class VectorFontGenerator extends FontGenerator {
     writer.writeUint16LE(data.advance);
 
     // Write winding count (uint8 - C++ compatibility)
-    const clampedCount = Math.min(data.windingCount, 255);
-    if (data.windingCount > 255) {
-      console.warn(
-        `Glyph has ${data.windingCount} contours, exceeds uint8 max (255). ` +
-          `Only first 255 contours will be written.`
-      );
-    }
-    writer.writeUint8(clampedCount);
+    writer.writeUint8(data.windingCount);
 
     // Write winding lengths (uint8 each - C++ compatibility)
-    const clampedLengths = data.windingLengths.slice(0, clampedCount);
-    for (const length of clampedLengths) {
-      if (length > 255) {
-        console.warn(
-          `Contour has ${length} points, exceeds uint8 max (255). ` +
-            `Data will be truncated in C++ reader.`
-        );
-      }
-      writer.writeUint8(Math.min(length, 255));
+    for (const length of data.windingLengths) {
+      writer.writeUint8(length);
     }
 
     // Write all points (int16 each)
