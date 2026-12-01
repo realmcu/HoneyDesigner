@@ -107,11 +107,18 @@ def ourspawn(sh, escape, cmd, args, e):
 if is_windows_target and sys.platform == 'win32':
     env['SPAWN'] = ourspawn
 
-# Include app SConscripts
+# Include app SConscripts. The engine and the simulator libraries are part of
+# this repository; example/ is a submodule, so it may not be checked out. Say
+# so, because the build otherwise succeeds with an engine-only binary and no
+# hint at all about the demos that are missing.
 for path in [RTK_GUI_ENGINE, GUI_EXAMPLE, GUI_SIM_LIBS]:
     sconscript = os.path.join(path, 'SConscript')
     if os.path.exists(sconscript):
         objs.extend(SConscript(sconscript))
+    elif path == GUI_EXAMPLE:
+        print('WARNING: %s is empty, so no demo will be built.\n'
+              "         Run 'git submodule update --init' to get the demos."
+              % GUI_EXAMPLE)
 
 # Platform-specific libraries
 if is_windows_target:

@@ -101,8 +101,21 @@ else()
 endif()
 
 add_subdirectory(../../realgui realgui)
-include(${CMAKE_CURRENT_SOURCE_DIR}/../../lib/add_example_demos.cmake)
-gui_add_example_demos()
+
+# example/ is a submodule. A build without it is engine-only, which is a
+# legitimate configuration, so this warns instead of failing -- but it must not
+# pass silently, or a .config that selects a demo ends up linking an engine-only
+# binary that looks like a successful build. Each demo gates its own sources on
+# its own CONFIG_ option, so adding the whole tree compiles only what was
+# selected.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../example/CMakeLists.txt)
+    add_subdirectory(../../example example)
+else()
+    message(WARNING
+        "example/ is empty, so no demo will be built. "
+        "Run 'git submodule update --init' to get the demos.")
+endif()
+
 add_subdirectory(../../lib/sim sim)
 add_subdirectory(port port)
 
