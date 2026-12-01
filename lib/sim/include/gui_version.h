@@ -9,8 +9,8 @@
 
 #define VERSION_TAG "0.0.0"
 #define VERSION_BRANCH "main"
-#define VERSION_COMMIT "51484e28"
-#define VERSION_BUILD_DATE "2026-12-01 06:21:31"
+#define VERSION_COMMIT "4598e4cd"
+#define VERSION_BUILD_DATE "2026-12-01 09:58:36"
 #define VERSION_REPO_STATUS "clean"
 
 #endif // GUI_VERSION_H
