@@ -12,6 +12,7 @@ import { ConversionConfigService, AssetRoot, ASSET_ROOT_ID_ROOT, VideoFormat, Co
 import { SamplingFactor } from '../../tools/image-to-jpeg-converter/src/index';
 import { ProjectConfig, DEFAULT_ROMFS_BASE_ADDR } from '../common/ProjectConfig';
 import { RomfsConfig } from '../common/RomfsConfig';
+import { ROMFS_VERSION_FILE, computeAssetId, formatVersionFile } from '../common/AssetVersion';
 import { generateRomfsC, romfsRootName } from './RomfsC';
 import { ConversionCache } from './ConversionCache';
 import { FontManifestGroup, loadFontManifest, manifestCovers, saveFontManifest } from './FontManifest';
@@ -389,6 +390,10 @@ Return('objs')
 
         // 清理非运行时文件（规则见 ROMFS_CLEANUP_PATTERNS）
         this.cleanupNonRuntimeFiles(outputDir);
+
+        // 资源包标识：属于 assets 目录本身，不管这一轮打不打包 romfs 都要写，
+        // 否则入口文件的校验会一直报「版本文件缺失」
+        this.writeRomfsVersionFile(outputDir, selected);
 
         if (options.packRomfs !== false) {
             await this.packRomfs(selected);
@@ -986,6 +991,45 @@ Return('objs')
 
         if (groups.length > 0) {
             this.checkFlashOverlap(groups);
+        }
+    }
+
+    /**
+     * 写 romfs 根目录的 version.txt。
+     *
+     * 内容取自**源资源目录**，与 CodeGenerator 生成入口文件时用的是同一个
+     * computeAssetId —— 固件里记下的标识和烧进去的资源包必须对得上。
+     *
+     * 有分组时根 romfs 不挂载（见 EntryFileGenerator），改为每个分组各写一份：
+     * 分组 bin 内部是不带目录层级的，version.txt 落在它自己的根部，
+     * 挂到 /<name> 后就是 /<name>/version.txt。
+     */
+    private writeRomfsVersionFile(assetsDir: string, roots?: AssetRoot[]): void {
+        const sourceRoots = this.listAssetRoots();
+        const rootAsset = sourceRoots.find(r => !r.isGroup);
+
+        if (rootAsset) {
+            const assetId = computeAssetId(rootAsset.dir);
+            if (!assetId) {
+                this.logger.log(vscode.l10n.t('Assets directory not found, romfs version file skipped: {0}', rootAsset.dir));
+                return;
+            }
+            fs.writeFileSync(path.join(assetsDir, ROMFS_VERSION_FILE), formatVersionFile(assetId), 'utf-8');
+            return;
+        }
+
+        const selected = (roots || sourceRoots).filter(r => r.isGroup);
+        for (const root of selected) {
+            const source = sourceRoots.find(r => r.id === root.id);
+            const assetId = source ? computeAssetId(source.dir) : undefined;
+            if (!assetId) {
+                continue;
+            }
+            const groupDir = path.join(assetsDir, root.id);
+            if (!fs.existsSync(groupDir)) {
+                continue;
+            }
+            fs.writeFileSync(path.join(groupDir, ROMFS_VERSION_FILE), formatVersionFile(assetId), 'utf-8');
         }
     }
 

@@ -120,6 +120,7 @@
   "Code copied": "Code copied",
   "romfs C file generated": "romfs C file generated",
   "romfs binary file generated (base address: {0})": "romfs binary file generated (base address: {0})",
+  "Assets directory not found, romfs version file skipped: {0}": "Assets directory not found, romfs version file skipped: {0}",
   "Failed to generate romfs C file: {0}": "Failed to generate romfs C file: {0}",
   "Failed to generate romfs binary file: {0}": "Failed to generate romfs binary file: {0}",
   "Simulator started in terminal": "Simulator started in terminal",

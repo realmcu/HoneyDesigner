@@ -13,6 +13,8 @@ import { logger } from '../utils/Logger';
 import { loadProjectI18nCatalog } from '../project-i18n/files';
 import { validateProject, ProjectIssue, ProjectDesign } from '../codegen/projectValidation';
 import { COMPONENT_ENGINE_SUPPORT } from '../codegen/engineSupport';
+import { ConversionConfigService } from './ConversionConfigService';
+import { AssetVersionInfo, computeAssetId } from '../common/AssetVersion';
 
 export interface GenerationResult {
     success: boolean;
@@ -146,7 +148,8 @@ export class CodeGenerator {
                     config.name || 'HoneyGUI',
                     entryViewId,
                     config.romfsBaseAddr,
-                    config.resourceGroups
+                    config.resourceGroups,
+                    this.collectAssetVersion(projectRoot)
                 );
                 logger.info(vscode.l10n.t('Entry file: {0}', path.basename(entryFile)));
             } catch (error) {
@@ -334,6 +337,36 @@ export class CodeGenerator {
             }
         }
         return undefined;
+    }
+
+    /**
+     * 计算资源包标识，写进入口文件供运行时校验。
+     *
+     * 输入是**源资源目录**（不是 build/assets 里转换后的产物）：打包 romfs 时
+     * BuildCore 用同一个 computeAssetId 算出同一个值写进 version.txt。
+     * 资源目录缺失时返回 undefined，入口文件就不生成校验代码。
+     */
+    private collectAssetVersion(projectRoot: string): AssetVersionInfo | undefined {
+        try {
+            const roots = ConversionConfigService.getInstance().listAssetRoots(projectRoot);
+            const root = roots.find(r => !r.isGroup);
+            if (root) {
+                const rootId = computeAssetId(root.dir);
+                return rootId ? { rootId } : undefined;
+            }
+
+            const groupIds: Record<string, string> = {};
+            for (const group of roots.filter(r => r.isGroup)) {
+                const id = computeAssetId(group.dir);
+                if (id) {
+                    groupIds[group.id] = id;
+                }
+            }
+            return Object.keys(groupIds).length > 0 ? { groupIds } : undefined;
+        } catch (error) {
+            logger.warn(`[CodeGenerator] Failed to compute asset id: ${error}`);
+            return undefined;
+        }
     }
 
     /**

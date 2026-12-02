@@ -120,6 +120,7 @@
   "Code copied": "代码复制完成",
   "romfs C file generated": "romfs C 文件生成完成",
   "romfs binary file generated (base address: {0})": "romfs 二进制文件生成完成 (基地址: {0})",
+  "Assets directory not found, romfs version file skipped: {0}": "资源目录不存在，跳过 romfs 版本文件: {0}",
   "Failed to generate romfs C file: {0}": "生成 romfs C 文件失败: {0}",
   "Failed to generate romfs binary file: {0}": "生成 romfs 二进制文件失败: {0}",
   "Simulator started in terminal": "仿真器已在终端中启动",
