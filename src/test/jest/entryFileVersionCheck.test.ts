@@ -76,4 +76,13 @@ describe('EntryFileGenerator resource version check', () => {
     expect(code).toContain('#define APP_ROMFS_VERSION_PATH_MY_GROUP_V2 "/my-group.v2/version.txt"');
     expect(code).toContain('APP_ROMFS_VERSION_ID_MY_GROUP_V2');
   });
+
+  it('shows the mismatch message without creating an unregistered view', () => {
+    const code = generate(undefined, { rootId: '0123456789abcdef' });
+
+    // gui_view_create() asserts for a name that has no registered descriptor,
+    // so the error text has to be attached to the root.
+    expect(code).toContain('gui_text_create(gui_obj_get_root(), "RomfsMismatchText"');
+    expect(code).not.toContain('gui_view_create(gui_obj_get_root(), "RomfsMismatch"');
+  });
 });

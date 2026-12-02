@@ -184,8 +184,8 @@ static int app_romfs_check(const char *path, const char *expect)
         }
     }
 
-    gui_text_t *text = gui_text_create(gui_view_create(gui_obj_get_root(), "RomfsMismatch", 0, 0, 0, 0),
-                                       "RomfsMismatchText", 16, 16, 0, 0);
+    gui_text_t *text = gui_text_create(gui_obj_get_root(), "RomfsMismatchText",
+                                       24, 160, 312, 32);
     gui_text_set(text, "ROMFS NOT MATCH", GUI_FONT_SRC_BMP, gui_rgb(255, 96, 96),
                  (uint16_t)(sizeof("ROMFS NOT MATCH") - 1), 24);
     gui_text_type_set(text, (void *)default_font_bitmap, FONT_SRC_MEMADDR);
