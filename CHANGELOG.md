@@ -4,6 +4,25 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.12] - 2026-12-02
+
+### Added
+
+- 资源包标识校验:打包 romfs 时在根目录写入 `version.txt`(源资源内容哈希),生成的 `{ProjectName}Entry.c` 在 `app_init` 中读取比对,不一致时显示一屏编译进固件的 ASCII 提示并不再创建主界面;资源分组项目按分组各打一份
+
+### Changed
+
+- 生成的 `{ProjectName}Entry.c` 不再强制屏幕常亮(`gui_set_keep_active_time`),需要常亮的应用可在保护区中自行调用
+- 同步 font-converter 至 v3.3.1:输出前合并重叠字形轮廓,不再需要 FontForge 预处理;移除未使用的 rvd 标志位
+
+### Fixed
+
+- 升级到自带新转换器的版本后不再复用旧转换器产出的字体,转换器版本号纳入指纹
+
+### Internal
+
+- 仿真资源改为从 HoneyGUI main 分支构建
+
 ## [2.2.10] - 2026-11-27
 
 ### Added
