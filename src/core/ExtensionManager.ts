@@ -5,6 +5,7 @@ import { HmlEditorProvider } from '../hml/HmlEditorProvider';
 import { EnvironmentViewProvider } from '../ui/EnvironmentViewProvider';
 import { StatusBarManager } from '../ui/StatusBarManager';
 import { ProjectValidationReporter } from '../services/ProjectValidationReporter';
+import { GenerateTool } from '../designer/GenerateTool';
 import * as path from 'path';
 import * as fs from 'fs';
 
@@ -269,12 +270,17 @@ export class ExtensionManager {
                 // 故不受 aiAssets 开关控制。仅当 assets 无任何字体时补一份默认字体（见 ensureDefaultFont）。
                 setImmediate(() => this.ensureDefaultFont(workspaceRoot));
 
+                const targetEngine = config.targetEngine === 'lvgl' ? 'lvgl' : 'honeygui';
                 if (config.aiAssets === false) {
                     this.cleanupAiAssets(workspaceRoot);
                 } else {
-                    const targetEngine = config.targetEngine === 'lvgl' ? 'lvgl' : 'honeygui';
                     // 推迟到当前事件循环结束后执行，不阻塞扩展初始化关键路径
                     setImmediate(() => this.setupAiAssets(workspaceRoot, targetEngine));
+                }
+
+                // 命令行生成工具：打开工程即同步，无条件覆盖（见 syncGenerateTool）
+                if (targetEngine === 'honeygui') {
+                    setImmediate(() => this.syncGenerateTool(workspaceRoot));
                 }
             } else {
                 logger.info('未检测到项目配置文件');
@@ -282,6 +288,29 @@ export class ExtensionManager {
 
         } catch (error) {
             logger.warn(`环境检查失败: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    /**
+     * 把命令行生成工具（generate.mjs）同步到工程根目录，无条件覆盖。
+     *
+     * 即使工程里那份已经是当前版本也重写一遍：成本只是一次 2MB 拷贝，换来的是
+     * 「打开工程即可用」，不会留下过期文件，也不需要用户点任何东西。
+     * 工程的 README 里那一节由 GenerateTool.install 一并补齐/刷新。
+     */
+    private syncGenerateTool(projectRoot: string): void {
+        const status = GenerateTool.status(this.context.extensionPath, projectRoot);
+        if (status.state === 'unavailable') {
+            // 开发态没跑 build:generate-tool：没有可写的源文件，静默跳过
+            return;
+        }
+        try {
+            GenerateTool.install(this.context.extensionPath, projectRoot);
+            if (status.state !== 'current') {
+                logger.info(`[GenerateTool] Synced generate.mjs (${status.installed ?? 'missing'} -> ${status.bundled})`);
+            }
+        } catch (error) {
+            logger.warn(`[GenerateTool] Sync failed: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 

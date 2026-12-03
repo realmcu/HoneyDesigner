@@ -661,5 +661,8 @@
   "Build stopped: project validation found {0} error(s) that would fail compilation. See the Problems panel.": "已停止构建：工程校验发现 {0} 个会导致编译失败的错误，详见“问题”面板。",
   "Another design file has the same name as {0}: {1}. Both would generate the same C files; rename one of them.": "存在与 {0} 同名的设计文件：{1}。两者会生成同名的 C 文件并互相覆盖，请重命名其中一个。",
   "A design with this name already exists: {0}": "已存在同名设计文件：{0}",
-  "Failed to save shared styles: {0}": "保存共享样式失败：{0}"
+  "Failed to save shared styles: {0}": "保存共享样式失败：{0}",
+  "generate.mjs added next to project.json. On any machine with Node, run \"node generate.mjs\" in the project folder.": "generate.mjs 已放在 project.json 旁边。在任何装了 Node 的机器上，进入工程目录执行 \"node generate.mjs\" 即可。",
+  "Failed to add generate.mjs: {0}": "添加 generate.mjs 失败：{0}",
+  "Open a project folder containing project.json first": "请先打开包含 project.json 的工程目录"
 }

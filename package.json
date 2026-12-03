@@ -147,6 +147,11 @@
         "category": "HoneyGUI"
       },
       {
+        "command": "honeygui.addGenerateTool",
+        "title": "%command.addGenerateTool%",
+        "category": "HoneyGUI"
+      },
+      {
         "command": "honeygui.openInTextEditor",
         "title": "%command.openInTextEditor%",
         "category": "HoneyGUI"
@@ -307,7 +312,7 @@
     "update:deps": "node scripts/update-vscodeignore.js",
     "test:video-formats": "npx ts-node scripts/test-three-formats.ts",
     "test:video-formats:quick": "node test-formats-quick.js",
-    "vscode:prepublish": "npm run compile && npm run build:webview",
+    "vscode:prepublish": "npm run compile && npm run build:webview && npm run build:generate-tool",
     "compile": "node scripts/prepare-video-converter.js && npm run clean:src && tsc -p ./",
     "watch": "tsc -watch -p ./",
     "lint": "eslint . --ignore-pattern \"**/dist/**\" --ignore-pattern \"src/**/*.js\"",

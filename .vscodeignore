@@ -21,6 +21,8 @@ eslint.config.js
 
 # 浏览器版静态站点产物（npm run build:web），独立部署，不随插件发布
 dist/**
+# 但要带上命令行生成工具：建工程/open 老工程时要把它拷进工程目录
+!dist/generate-tool/**
 webpack.web.config.js
 tsconfig.web.json
 # 浏览器版仿真引擎（scripts/prepare-web-sim.js 部署到站点），插件不使用

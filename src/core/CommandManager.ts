@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import { StatusBarManager } from '../ui/StatusBarManager';
 import { ProjectUtils } from '../utils/ProjectUtils';
 import { HmlTemplateManager } from '../hml/HmlTemplateManager';
+import { GenerateTool } from '../designer/GenerateTool';
 import { scanHmlFilesRecursive } from '../designer/navGraphScanner';
 
 /**
@@ -209,6 +210,25 @@ export class CommandManager {
             } catch (error) {
                 logger.error(`代码生成失败: ${error instanceof Error ? error.message : String(error)}`);
                 vscode.window.showErrorMessage(vscode.l10n.t('Code generation failed: {0}', error instanceof Error ? error.message : vscode.l10n.t('Unknown error')));
+            }
+        });
+
+        // 添加命令行生成工具（generate.mjs）到工程根目录
+        this.registerCommand('honeygui.addGenerateTool', async () => {
+            try {
+                logger.info('执行命令: honeygui.addGenerateTool');
+                const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+                const projectRoot = workspaceRoot ? ProjectUtils.findProjectRoot(workspaceRoot) : undefined;
+                if (!projectRoot) {
+                    vscode.window.showWarningMessage(vscode.l10n.t('Open a project folder containing project.json first'));
+                    return;
+                }
+                const target = GenerateTool.install(this.context.extensionPath, projectRoot);
+                logger.info(`[GenerateTool] Installed ${target}`);
+                vscode.window.showInformationMessage(vscode.l10n.t('generate.mjs added next to project.json. On any machine with Node, run "node generate.mjs" in the project folder.'));
+            } catch (error) {
+                logger.error(`添加命令行生成工具失败: ${error instanceof Error ? error.message : String(error)}`);
+                vscode.window.showErrorMessage(vscode.l10n.t('Failed to add generate.mjs: {0}', error instanceof Error ? error.message : String(error)));
             }
         });
 

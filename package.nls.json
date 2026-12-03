@@ -6,6 +6,7 @@
   "command.openProject": "HoneyDesigner: Open Project",
   "command.createNewHml": "HoneyDesigner: New Design",
   "command.tools": "HoneyDesigner: Resource Conversion Tools",
+  "command.addGenerateTool": "HoneyDesigner: Add Command-Line Generator",
   "command.codegen": "HoneyDesigner: Generate Code",
   "command.simulation": "HoneyDesigner: Compile & Simulate",
   "command.simulationDebug": "HoneyDesigner: Debug Simulation",

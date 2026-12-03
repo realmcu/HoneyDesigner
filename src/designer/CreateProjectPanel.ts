@@ -11,6 +11,7 @@ import { logger } from '../utils/Logger';
 import { AVAILABLE_TEMPLATES } from '../template/TemplateConfig';
 import { ProjectUtils } from '../utils/ProjectUtils';
 import { removePathWithRetry } from '../utils/removePath';
+import { GenerateTool } from './GenerateTool';
 
 /**
  * 项目创建面板管理类
@@ -559,6 +560,18 @@ export class CreateProjectPanel {
             JSON.stringify(projectConfig, null, 2),
             'utf8'
         );
+
+        // 命令行生成工具：工程目录拷到只有 Node 的机器上也能生成 C 与 romfs。
+        // LVGL 工程的资源转换仍依赖 Python，这个工具覆盖不到，不写。
+        if (targetEngine === 'honeygui') {
+            try {
+                const toolPath = GenerateTool.install(this._context.extensionPath, projectPath);
+                logger.info(`[CreateProjectPanel] Added command-line generator: ${toolPath}`);
+            } catch (error) {
+                // 开发态没跑 build:generate-tool 时会走到这里，不影响建工程
+                logger.warn(`[CreateProjectPanel] Failed to add generate.mjs: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
 
         // 创建 VSCode 工作区文件
         const workspaceConfig = {

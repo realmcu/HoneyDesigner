@@ -6,6 +6,7 @@
   "command.openProject": "HoneyDesigner: 打开项目",
   "command.createNewHml": "HoneyDesigner: 新建设计",
   "command.tools": "HoneyDesigner: 资源转换工具",
+  "command.addGenerateTool": "HoneyDesigner: 添加命令行生成工具",
   "command.codegen": "HoneyDesigner: 生成代码",
   "command.simulation": "HoneyDesigner: 编译仿真",
   "command.simulationDebug": "HoneyDesigner: 调试仿真",
