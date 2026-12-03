@@ -4,6 +4,12 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.14] - 2026-12-03
+
+### Fixed
+
+- 资源包不匹配时生成的提示页改为直接挂在 root 上,避免 `gui_view_create()` 对未注册的 view 触发断言、导致设备反复复位
+
 ## [2.2.12] - 2026-12-02
 
 ### Added
@@ -18,7 +24,6 @@ All notable changes to HoneyDesigner will be documented in this file.
 ### Fixed
 
 - 升级到自带新转换器的版本后不再复用旧转换器产出的字体,转换器版本号纳入指纹
-- 资源包不匹配时生成的提示页改为直接挂在 root 上,避免 `gui_view_create()` 对未注册的 view 触发断言、导致设备反复复位
 
 ### Internal
 
