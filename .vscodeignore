@@ -58,7 +58,6 @@ out/src/designer/CollaborationController.js.map
 # Tools - 只保留运行时需要的工具
 tools/**
 !tools/mpcli_meta_tool_py_v4.0.0.4/**
-!tools/mkromfs_for_honeygui.py
 # LVGL 字体转换器（fork 版，带 pixel-order / extract-glyph-bitmap）
 # 缺失会导致 findFontConvTool() 返回 null，字体转换被静默跳过并 fallback
 !tools/lv-font-conv/**

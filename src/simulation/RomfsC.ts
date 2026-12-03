@@ -1,9 +1,9 @@
 /**
- * romfs C 源文件生成（tools/mkromfs_for_honeygui.py 的 C 输出模式的 TypeScript 移植）
+ * romfs C 源文件生成（HoneyGUI mkromfs 算法的 TypeScript 实现）
  *
  * 浏览器版没有 Python，仿真构建需要在页面里把资源目录打包成 app_romfs.c。
  * 纯函数，不依赖 fs / path，输入是「相对路径 → 文件内容」的映射，
- * 与 Python 脚本逐字节一致（由 src/test/jest/RomfsC.test.ts 对照校验）。
+ * 输出与历史 Python 脚本逐字节一致（由 src/test/jest/RomfsC.test.ts 对照校验）。
  */
 
 export interface RomfsFile {
@@ -11,23 +11,26 @@ export interface RomfsFile {
     data: Uint8Array;
 }
 
-interface FolderNode {
+/** 一个 romfs 节点：目录（有 children）或文件（有 data） */
+export type RomfsNode = RomfsFolderNode | RomfsFile;
+
+export interface RomfsFolderNode {
     name: string;
-    children: Array<FolderNode | RomfsFile>;
+    children: RomfsNode[];
 }
 
-function isFolder(node: FolderNode | RomfsFile): node is FolderNode {
+export function isRomfsFolder(node: RomfsNode): node is RomfsFolderNode {
     return 'children' in node;
 }
 
 /** 与 Python 的 str.isalnum 对齐：Unicode 字母/数字都算（ASCII 之外的名字少见，仍保持一致） */
-function isAlnum(ch: string): boolean {
+export function isRomfsAlnum(ch: string): boolean {
     return /^[\p{L}\p{N}]$/u.test(ch);
 }
 
 /** 标识符化：非字母数字替换为下划线；首字符不是数字时加 '_' 前缀，否则加 '_f_' */
-function cName(name: string): string {
-    const sanitized = Array.from(name).map(ch => (isAlnum(ch) ? ch : '_')).join('');
+export function romfsCName(name: string): string {
+    const sanitized = Array.from(name).map(ch => (isRomfsAlnum(ch) ? ch : '_')).join('');
     if (sanitized && !/^\p{N}/u.test(sanitized)) {
         return '_' + sanitized;
     }
@@ -49,14 +52,14 @@ function compareNames(a: string, b: string): number {
     return ca.length - cb.length;
 }
 
-function buildTree(files: Map<string, Uint8Array>): FolderNode {
-    const root: FolderNode = { name: 'romfs_root', children: [] };
+export function buildRomfsTree(files: Map<string, Uint8Array>): RomfsFolderNode {
+    const root: RomfsFolderNode = { name: 'romfs_root', children: [] };
 
     for (const [filePath, data] of files) {
         const parts = filePath.split('/').filter(Boolean);
         let node = root;
         for (const dir of parts.slice(0, -1)) {
-            let child = node.children.find((c): c is FolderNode => isFolder(c) && c.name === dir);
+            let child = node.children.find((c): c is RomfsFolderNode => isRomfsFolder(c) && c.name === dir);
             if (!child) {
                 child = { name: dir, children: [] };
                 node.children.push(child);
@@ -66,16 +69,16 @@ function buildTree(files: Map<string, Uint8Array>): FolderNode {
         node.children.push({ name: parts[parts.length - 1], data });
     }
 
-    const sortNode = (node: FolderNode): void => {
+    const sortNode = (node: RomfsFolderNode): void => {
         node.children.sort((x, y) => compareNames(x.name, y.name));
-        node.children.forEach(c => { if (isFolder(c)) { sortNode(c); } });
+        node.children.forEach(c => { if (isRomfsFolder(c)) { sortNode(c); } });
     };
     sortNode(root);
     return root;
 }
 
 function fileCData(file: RomfsFile, prefix: string): string {
-    const head = `static const uint8_t ${prefix + cName(file.name)}[] = {\n`;
+    const head = `static const uint8_t ${prefix + romfsCName(file.name)}[] = {\n`;
     const hex: string[] = new Array(file.data.length);
     for (let i = 0; i < file.data.length; i++) {
         hex[i] = '0x' + (file.data[i] < 16 ? '0' : '') + file.data[i].toString(16);
@@ -83,17 +86,17 @@ function fileCData(file: RomfsFile, prefix: string): string {
     return head + hex.join(',') + '\n};';
 }
 
-function folderCData(folder: FolderNode, prefix: string): string {
-    const head = `static const struct romfs_dirent ${prefix + cName(folder.name)}[] = {\n`;
-    const cpf = prefix + cName(folder.name);
+function folderCData(folder: RomfsFolderNode, prefix: string): string {
+    const head = `static const struct romfs_dirent ${prefix + romfsCName(folder.name)}[] = {\n`;
+    const cpf = prefix + romfsCName(folder.name);
     const body: string[] = [];
     const payload: string[] = [];
 
     for (const child of folder.children) {
-        const type = isFolder(child) ? 'ROMFS_DIRENT_DIR' : 'ROMFS_DIRENT_FILE';
-        const data = cpf + cName(child.name);
+        const type = isRomfsFolder(child) ? 'ROMFS_DIRENT_DIR' : 'ROMFS_DIRENT_FILE';
+        const data = cpf + romfsCName(child.name);
         body.push(`    {${type}, "${child.name}", (uint8_t *)${data}, sizeof(${data})/sizeof(${data}[0])}`);
-        payload.push(isFolder(child) ? folderCData(child, cpf) : fileCData(child, cpf));
+        payload.push(isRomfsFolder(child) ? folderCData(child, cpf) : fileCData(child, cpf));
     }
 
     payload.push(head + body.join(',\n') + '\n};');
@@ -106,8 +109,8 @@ function folderCData(folder: FolderNode, prefix: string): string {
  * @param rootName 根变量名（如 'app_romfs_root'）
  */
 export function generateRomfsC(files: Map<string, Uint8Array>, rootName: string): string {
-    const tree = buildTree(files);
-    const rootVar = cName(tree.name);
+    const tree = buildRomfsTree(files);
+    const rootVar = romfsCName(tree.name);
     return `/* Generated by mkromfs. Edit with caution. */
 #include "hg_romfs.h"
 
@@ -122,5 +125,5 @@ const struct romfs_dirent ${rootName} = {
 /** 与 Python 脚本一致：由输出文件名推出根变量名（'app_romfs.c' → 'app_romfs_root'） */
 export function romfsRootName(outputFileName: string): string {
     const base = outputFileName.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');
-    return Array.from(base).map(ch => (isAlnum(ch) || ch === '_' ? ch : '_')).join('') + '_root';
+    return Array.from(base).map(ch => (isRomfsAlnum(ch) || ch === '_' ? ch : '_')).join('') + '_root';
 }

@@ -13,7 +13,7 @@ import { SamplingFactor } from '../../tools/image-to-jpeg-converter/src/index';
 import { ProjectConfig, DEFAULT_ROMFS_BASE_ADDR } from '../common/ProjectConfig';
 import { RomfsConfig } from '../common/RomfsConfig';
 import { ROMFS_VERSION_FILE, computeAssetId, formatVersionFile } from '../common/AssetVersion';
-import { generateRomfsC, romfsRootName } from './RomfsC';
+import { writeRomfsArtifacts } from './RomfsPack';
 import { ConversionCache } from './ConversionCache';
 import { FontManifestGroup, loadFontManifest, manifestCovers, saveFontManifest } from './FontManifest';
 import { buildSConstruct } from './SConstructTemplate';
@@ -901,22 +901,14 @@ Return('objs')
         return process.platform === ('browser' as NodeJS.Platform);
     }
 
-    /** 读取目录下全部文件，生成 romfs 的 C 源码（与 tools/mkromfs_for_honeygui.py 一致） */
-    private generateRomfsCSource(assetsDir: string, outputFileName: string): string {
-        const files = new Map<string, Uint8Array>();
-        const walk = (dir: string, rel: string): void => {
-            for (const name of fs.readdirSync(dir)) {
-                const full = path.join(dir, name);
-                const relPath = rel ? `${rel}/${name}` : name;
-                if (fs.statSync(full).isDirectory()) {
-                    walk(full, relPath);
-                } else {
-                    files.set(relPath, new Uint8Array(fs.readFileSync(full)));
-                }
-            }
-        };
-        walk(assetsDir, '');
-        return generateRomfsC(files, romfsRootName(outputFileName));
+    /** 生成 romfs 的 C 源文件（mkromfs C 模式） */
+    private writeRomfsC(assetsDir: string, outputPath: string): void {
+        writeRomfsArtifacts({ inputDir: assetsDir, cOutputPath: outputPath });
+    }
+
+    /** 生成 romfs 二进制镜像与 ui_resource.h（mkromfs -b 模式） */
+    private writeRomfsBin(assetsDir: string, outputPath: string, baseAddr: string): void {
+        writeRomfsArtifacts({ inputDir: assetsDir, binOutputPath: outputPath, baseAddr });
     }
 
     /**
@@ -942,51 +934,31 @@ Return('objs')
         // 二进制文件名带上基地址后缀，例如 app_romfs_0x70536400.bin
         const romfsBinOutput = path.join(this.buildDir, RomfsConfig.getBinFileName(baseAddr));
 
-        // 浏览器版没有 Python，用 TypeScript 移植（与脚本输出逐字节一致）直接生成 C 文件，
-        // 也不生成仅用于 UART 下载的二进制文件。
-        if (BuildCore.isBrowser()) {
-            try {
-                fs.writeFileSync(romfsOutput, this.generateRomfsCSource(assetsDir, RomfsConfig.getFileName()));
-                this.logger.log(vscode.l10n.t('romfs C file generated'));
-            } catch (error) {
-                throw new Error(vscode.l10n.t('Failed to generate romfs C file: {0}', String(error)));
-            }
-            return;
-        }
-
-        // 使用 Python 版本的 mkromfs_for_honeygui.py
-        const mkromfsScript = path.join(__dirname, '..', '..', '..', 'tools', 'mkromfs_for_honeygui.py');
-        const { execSync } = require('child_process');
-
-        // Windows 使用 python，Linux/Mac 使用 python3
-        const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
-
         // 生成 C 文件
         try {
-            execSync(`${pythonCmd} "${mkromfsScript}" -i "${assetsDir}" -o "${romfsOutput}" -a ${baseAddr}`, {
-                stdio: 'pipe',  // 改为 pipe 避免继承父进程的 stdio
-                windowsHide: true  // Windows 上隐藏命令行窗口
-            });
+            this.writeRomfsC(assetsDir, romfsOutput);
             this.logger.log(vscode.l10n.t('romfs C file generated'));
         } catch (error) {
             throw new Error(vscode.l10n.t('Failed to generate romfs C file: {0}', String(error)));
         }
 
+        // 浏览器版没有可下载的 flash 镜像：仿真直接读 build/assets，跳过二进制与分组
+        if (BuildCore.isBrowser()) {
+            return;
+        }
+
         // 生成二进制文件（用于 UART 下载）
         try {
-            execSync(`${pythonCmd} "${mkromfsScript}" -i "${assetsDir}" -o "${romfsBinOutput}" -a ${baseAddr} -b`, {
-                stdio: 'pipe',  // 改为 pipe 避免继承父进程的 stdio
-                windowsHide: true  // Windows 上隐藏命令行窗口
-            });
+            this.writeRomfsBin(assetsDir, romfsBinOutput, baseAddr);
             this.logger.log(vscode.l10n.t('romfs binary file generated (base address: {0})', baseAddr));
         } catch (error) {
             throw new Error(vscode.l10n.t('Failed to generate romfs binary file: {0}', String(error)));
         }
 
-        // 分组独立 bin（真机 OTA 用）。浏览器版没有 Python，跳过。
+        // 分组独立 bin（真机 OTA 用）
         const groups = (roots || []).filter(r => r.isGroup);
         for (const group of groups) {
-            await this.packGroupRomfs(group, pythonCmd, mkromfsScript);
+            await this.packGroupRomfs(group);
         }
 
         if (groups.length > 0) {
@@ -1117,11 +1089,7 @@ Return('objs')
      * 输入是 build/assets/<name>（已转换产物），但打包时内容位于 romfs 根，
      * 不带 <name> 层级——运行时由 mount_romfs("/<name>", baseAddr, 0) 拼回完整路径。
      */
-    private async packGroupRomfs(
-        group: AssetRoot,
-        pythonCmd: string,
-        mkromfsScript: string
-    ): Promise<void> {
+    private async packGroupRomfs(group: AssetRoot): Promise<void> {
         const sourceDir = path.join(this.buildDir, 'assets', group.id);
         if (!fs.existsSync(sourceDir)) {
             this.logger.log(vscode.l10n.t('Group "{0}" has no converted assets, skipped', group.id), false, true);
@@ -1136,17 +1104,10 @@ Return('objs')
 
         const cOutput = path.join(outDir, `app_${group.id}_romfs.c`);
         const binOutput = path.join(outDir, `app_${group.id}_romfs_${baseAddr}.bin`);
-        const { execSync } = require('child_process');
 
         try {
-            execSync(`${pythonCmd} "${mkromfsScript}" -i "${sourceDir}" -o "${cOutput}" -a ${baseAddr}`, {
-                stdio: 'pipe',
-                windowsHide: true
-            });
-            execSync(`${pythonCmd} "${mkromfsScript}" -i "${sourceDir}" -o "${binOutput}" -a ${baseAddr} -b`, {
-                stdio: 'pipe',
-                windowsHide: true
-            });
+            this.writeRomfsC(sourceDir, cOutput);
+            this.writeRomfsBin(sourceDir, binOutput, baseAddr);
             const size = fs.statSync(binOutput).size;
             this.logger.log(vscode.l10n.t(
                 'Group "{0}" romfs generated: {1} ({2} bytes, base address: {3})',

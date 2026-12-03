@@ -1,5 +1,5 @@
 /**
- * generateRomfsC 必须与 tools/mkromfs_for_honeygui.py 的 C 输出逐字节一致：
+ * generateRomfsC 必须与历史 Python 脚本（tools/mkromfs_for_honeygui.py，已移除）的 C 输出逐字节一致：
  * 浏览器版没有 Python，用它代替脚本生成 app_romfs.c，输出不同会让仿真行为与桌面版分叉。
  */
 import { generateRomfsC, romfsRootName } from '../../simulation/RomfsC';

@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { logger } from '../utils/Logger';
 import { RomfsConfig } from '../common/RomfsConfig';
+import { writeRomfsArtifacts } from '../simulation/RomfsPack';
 import { ImageConverterService } from '../services/ImageConverterService';
 import { VideoConverterService } from '../services/VideoConverterService';
 import { Model3DConverterService } from '../services/Model3DConverterService';
@@ -1384,45 +1385,19 @@ export class ToolsPanel {
         }
 
         try {
-            const { execSync } = require('child_process');
-            const mkromfsScript = path.join(__dirname, '..', '..', '..', 'tools', 'mkromfs_for_honeygui.py');
-            
-            if (!fs.existsSync(mkromfsScript)) {
-                return { success: false, error: 'mkromfs 脚本不存在', fileName: 'romfs' };
-            }
-
-            // 检测 Python 命令
-            let pythonCmd = 'python';
-            try {
-                execSync('python --version', { stdio: 'pipe' });
-            } catch {
-                try {
-                    execSync('python3 --version', { stdio: 'pipe' });
-                    pythonCmd = 'python3';
-                } catch {
-                    return { success: false, error: 'Python 未安装或不在 PATH 中', fileName: 'romfs' };
-                }
-            }
-
             const romfsCOutput = path.join(targetDir, 'app_romfs.c');
             // 二进制文件名带上基地址后缀，例如 app_romfs_0x70536400.bin
             const romfsBinName = RomfsConfig.getBinFileName(baseAddr);
             const romfsBinOutput = path.join(targetDir, romfsBinName);
 
-            // 生成 C 文件
-            execSync(`${pythonCmd} "${mkromfsScript}" -i "${targetDir}" -o "${romfsCOutput}" -a ${baseAddr}`, {
-                cwd: targetDir,
-                stdio: 'pipe',
-                windowsHide: true
+            // C 与二进制一次性生成，ui_resource.h 与 bin 同目录
+            writeRomfsArtifacts({
+                inputDir: targetDir,
+                cOutputPath: romfsCOutput,
+                binOutputPath: romfsBinOutput,
+                baseAddr
             });
             logger.info(`ROMFS C 文件生成完成: ${romfsCOutput}`);
-
-            // 生成二进制文件（同时会生成 ui_resource.h）
-            execSync(`${pythonCmd} "${mkromfsScript}" -i "${targetDir}" -o "${romfsBinOutput}" -a ${baseAddr} -b`, {
-                cwd: targetDir,
-                stdio: 'pipe',
-                windowsHide: true
-            });
             logger.info(`ROMFS 二进制文件生成完成: ${romfsBinOutput}`);
             
             // 检查 ui_resource.h 是否生成

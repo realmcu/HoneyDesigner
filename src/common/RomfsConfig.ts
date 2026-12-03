@@ -33,7 +33,7 @@ export class RomfsConfig {
     }
 
     /**
-     * 根据 mkromfs_for_honeygui.py 的逻辑计算 romfs root 变量名
+     * 按 romfs 打包器的规则计算 romfs root 变量名（与 RomfsC.romfsRootName 一致）
      * 规则：去掉扩展名，转换为合法 C 标识符，加 _root 后缀
      */
     static getRootName(): string {
