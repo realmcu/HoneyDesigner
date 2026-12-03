@@ -1,273 +1,110 @@
-# HML 常见错误和修复方法
+# HML 常见错误
 
-生成 HML 时最高频的错误。**完整规范以 `HML-Spec.md` 为准**——本文件只覆盖最常被写错的点。
+生成 HML 时最常出现、且会导致验证失败或仿真失败的写法。完整规则以 `hml-spec.md` 为准。
 
-## 目录
+## 方言
 
-- [1. 方言错误（最高频）](#1-方言错误最高频)
-- [2. 组件可用性错误（引擎相关）](#2-组件可用性错误引擎相关)
-- [3. 结构与约束错误](#3-结构与约束错误)
-- [4. 语法与属性错误](#4-语法与属性错误)
-- [5. 验证流程错误](#5-验证流程错误)
+| 错误 | 正确 |
+| --- | --- |
+| `w="120" h="48"` | `width="120" height="48"` |
+| `textAlign="center"` | `hAlign="CENTER"`（`LEFT` / `CENTER` / `RIGHT`），垂直用 `vAlign`（`TOP` / `MID` / `BOTTOM`） |
+| `<project><resolution>454x454</resolution></project>` | `<project name="App" resolution="454x454" pixelMode="RGB565" />` |
+| `<hg_button onClick="go" />` | `<events><event type="onClick"><action type="switchView" target="view_x" /></event></events>`；内联 `on*` 属性会被保留，但不生成代码 |
+| `color="red"` | `color="#FF0000"`，或带透明度的 `#RRGGBBAA` |
 
----
+## 资源路径
 
-## 1. 方言错误（最高频）
-
-AI 最常凭其他 UI 框架的习惯写 HML，导致方言不对。务必照下表。
-
-### ❌ 错误 1.1：用 `w` / `h` 而非 `width` / `height`
+图像与字体是两种不同的写法：
 
 ```xml
-<!-- ❌ 错误 -->
-<hg_button id="btn1" x="100" y="200" w="120" h="48" ... />
-<!-- ✅ 正确 -->
-<hg_button id="btn1" x="100" y="200" width="120" height="48" ... />
-```
+<!-- 图像：assets/ + 源文件（png/jpg/gif/svg...），不写 .bin -->
+<hg_image id="img_icon" x="20" y="20" width="96" height="96" src="assets/icon.png" />
 
-### ❌ 错误 1.2：用 `textAlign` 而非 `hAlign`
-
-```xml
-<!-- ❌ 错误 -->
-<hg_label id="lbl1" text="Hi" textAlign="center" fontFile="/font.ttf" />
-<!-- ✅ 正确：hAlign 取 LEFT / CENTER / RIGHT（大写）；垂直用 vAlign（TOP / MID / BOTTOM） -->
-<hg_label id="lbl1" text="Hi" hAlign="CENTER" fontFile="/font.ttf" />
-```
-
-### ❌ 错误 1.3：meta 写成嵌套 `<title>` / `<resolution>`
-
-```xml
-<!-- ❌ 错误 -->
-<meta>
-  <title>My App</title>
-  <project><resolution>454x454</resolution></project>
-</meta>
-<!-- ✅ 正确：project 是带属性的自闭合标签，可选 author -->
-<meta>
-  <project name="My App" appId="com.example.myapp"
-           resolution="454x454" pixelMode="RGB565" />
-  <author name="Developer" email="dev@example.com" />
-</meta>
-```
-
-### ❌ 错误 1.4：内联事件属性（`onClick="fn"`）
-
-HML 没有内联事件属性，所有交互必须用 `<events>` 结构。
-
-```xml
-<!-- ❌ 错误 -->
-<hg_button id="btn_go" ... onClick="goSettings" />
-
-<!-- ✅ 正确 -->
-<hg_button id="btn_go" x="177" y="380" width="100" height="48"
-           imageOn="/btn_go_on.bin" imageOff="/btn_go_off.bin">
-  <events>
-    <event type="onClick">
-      <action type="switchView" target="view_settings"
-              switchOutStyle="SWITCH_OUT_TO_LEFT_USE_TRANSLATION"
-              switchInStyle="SWITCH_IN_FROM_RIGHT_USE_TRANSLATION" />
-    </event>
-  </events>
-</hg_button>
-```
-
-- 调 C 回调用 `<action type="callFunction" functionName="my_handler" />`。
-- `callFunction` 引用的函数需先在 `src/user/...` 写空实现，否则仿真编译失败。
-
-### ❌ 错误 1.5：`hg_button` 当成带文字 / 带子组件的容器
-
-`hg_button` 是**图片按钮**（非容器），用 `imageOn`/`imageOff`，**没有 `src` / `text`，不能嵌子组件**。
-
-```xml
-<!-- ❌ 错误：src + text + 内嵌 image -->
-<hg_button id="btn1" src="/btn.bin" text="OK">
-  <hg_image id="ic" src="/icon.bin" />
-</hg_button>
-
-<!-- ✅ 正确：普通按钮 -->
-<hg_button id="btn_ok" x="100" y="200" width="120" height="48"
-           imageOn="/btn_ok_pressed.bin" imageOff="/btn_ok_default.bin"
-           clickCallback="on_btn_ok_click" />
-
-<!-- ✅ 正确：toggle 按钮 -->
-<hg_button id="btn_power" x="100" y="200" width="80" height="80"
-           toggleMode="true" initialState="off"
-           imageOn="/power_on.bin" imageOff="/power_off.bin"
-           onCallback="power_on_handler" offCallback="power_off_handler" />
-```
-
-> 若需要"图标 + 文字"的按钮外观，把 `hg_image` + `hg_label` 放在一个 `hg_view` 里，
-> 并把点击事件挂在该 `hg_view` 上。
-
----
-
-## 2. 组件可用性错误（引擎相关）
-
-每个项目在 `project.json` 的 `targetEngine` 锁定一个引擎。**只用 `HML-Spec.md` 中标注当前引擎
-可用（✓ / ready）的组件。** 用错会在 codegen / 仿真编译阶段失败。
-
-### ❌ 错误 2.1：使用不存在的虚构组件
-
-`hg_container`、`hg_grid`、`hg_tab` **在任何引擎都不存在**，永远勿用。
-
-```xml
-<!-- ❌ 错误 -->
-<hg_container ...>...</hg_container>
-<hg_grid rows="3" columns="3">...</hg_grid>
-
-<!-- ✅ 正确：用 hg_view 做布局容器，用坐标摆放实现网格效果 -->
-<hg_view id="view_grid" x="0" y="0" width="454" height="454">
-  <hg_image id="app_1" x="57"  y="77"  width="100" height="100" src="/app1.bin" />
-  <hg_image id="app_2" x="177" y="77"  width="100" height="100" src="/app2.bin" />
-  <hg_image id="app_3" x="297" y="77"  width="100" height="100" src="/app3.bin" />
-</hg_view>
-<!-- 可滚动列表用 hg_list + hg_list_item -->
-```
-
-### ❌ 错误 2.2：在 HoneyGUI 项目用 LVGL-only 输入控件
-
-`hg_input` / `hg_checkbox` / `hg_radio` / `hg_switch` / `hg_slider` / `hg_progressbar` 是
-**仅 LVGL** 可用（HoneyGUI 上是 planned，codegen 出 stub）。HoneyGUI 项目勿用。
-
-```xml
-<!-- ❌ 错误（HoneyGUI 项目里）：开关 / 滑块 / 进度条 -->
-<hg_switch id="sw_wifi" value="true" />
-<hg_slider id="sl_bright" min="0" max="100" value="70" />
-
-<!-- ✅ 替代：用图片 toggle 按钮表达开关；用 hg_arc / hg_rect 表达进度 -->
-<hg_button id="btn_wifi" x="334" y="15" width="60" height="30"
-           toggleMode="true" initialState="on"
-           imageOn="/switch_on.bin" imageOff="/switch_off.bin"
-           onCallback="wifi_on" offCallback="wifi_off" />
-```
-
-> 反之，LVGL 项目勿用 `hg_video` / `hg_3d`（planned）与 `hg_glass` / `hg_particle` / `hg_menu_cellular`（unsupported / planned）。
-> `hg_canvas` 两端都未实现，一律勿用——绘图改用 `hg_image` / `hg_rect` / `hg_arc` / `hg_svg`。
-
----
-
-## 3. 结构与约束错误
-
-### ❌ 错误 3.1：`hg_view` 嵌套 `hg_view`
-
-```xml
-<!-- ❌ 错误 -->
-<hg_view id="view_main" entry="true">
-  <hg_view id="view_inner">...</hg_view>
-</hg_view>
-
-<!-- ✅ 正确：用多个平级 hg_view 代表不同屏幕，靠 x 偏移区分 -->
-<view>
-  <hg_view id="view_main" entry="true" x="0" y="0" width="454" height="454">...</hg_view>
-  <hg_view id="view_settings" x="0" y="0" width="454" height="454">...</hg_view>
-</view>
-```
-
-> 可嵌套的容器是 `hg_window` / `hg_list`：`hg_view` 内可放 `hg_window`，但不可放 `hg_view`。
-
-### ❌ 错误 3.2：非容器组件包含子元素
-
-只有 `hg_view` / `hg_window` / `hg_list` / `hg_list_item` 可含子组件；`hg_label` / `hg_image` /
-`hg_button` 等非容器控件不可嵌任何元素，且必须放在容器内（不能直接作 `<view>` 子节点）。
-
-### ❌ 错误 3.3：缺少 / 多个 Entry View
-
-必须有且**仅有一个** `hg_view` 设 `entry="true"`。
-
-```xml
-<view>
-  <hg_view id="view_home" entry="true" ...>...</hg_view>
-  <hg_view id="view_settings" ...>...</hg_view>
-</view>
-```
-
-### ❌ 错误 3.4：资源路径缺 `/` 前缀 / 带 `assets/` 前缀
-
-资源路径 = `/` + "从 assets 文件夹起的相对路径"。文件在 `assets/icon.bin` 则路径写 `/icon.bin`。
-
-```xml
-<!-- ❌ icon.bin（缺 /）、assets/icon.bin（多余前缀） -->
-<!-- ✅ -->
-<hg_image id="img1" src="/icon.bin" />
-<hg_label id="lbl1" text="Hi" fontFile="/NotoSansSC-Medium.ttf" />
-```
-
-### ❌ 错误 3.5：`hg_label` 缺 `fontFile`
-
-`hg_label` / `hg_time_label` / `hg_timer_label` 必须设 `fontFile`，且该字体文件须存在于 assets 中。
-
-```xml
-<hg_label id="lbl_title" text="Dashboard" fontSize="26" color="#FFFFFF"
+<!-- 字体：/ + assets 内的路径 -->
+<hg_label id="lbl_title" x="20" y="130" width="200" height="40" text="Hi"
           fontFile="/NotoSansSC-Medium.ttf" />
 ```
 
-> 回退：assets 中无字体时，从 fallback 字体目录复制一份到 assets 再引用。
+- 错误的图像路径：`/icon.bin`、`icon.png`、`/icon.png`。
+- 错误的字体路径：`NotoSansSC-Medium.ttf`、`assets/NotoSansSC-Medium.ttf`。
+- 引用的文件必须真实存在于 `assets/`；验证器只查格式，不查文件是否存在。
+- 项目声明了 `resourceGroups` 时，`assets/<组名>/x.png` 是正确写法，不要改回 `assets/x.png`。
 
-### ❌ 错误 3.6：组件 ID 格式 / 重复
+## 组件与引擎
 
-ID 须符合 C 标识符规则（小写字母开头，仅含 `a-z` `0-9` `_`），且全局唯一。
-推荐前缀：`btn_*` `lbl_*` `img_*` `view_*`。
+- 只用 `hml-spec.md` §5 矩阵中当前引擎为 ✅ 的组件。
+  - HoneyGUI 上不可用：`hg_input`、`hg_checkbox`、`hg_radio`、`hg_switch`、`hg_slider`、`hg_progressbar`、`hg_canvas`。
+  - LVGL 上不可用：`hg_menu_cellular`、`hg_progress`、`hg_glass`、`hg_particle`、`hg_video`、`hg_streaming`、`hg_3d`、`hg_canvas`。
+- `hg_container`、`hg_grid`、`hg_tab` 不存在。网格用 `hg_view` / `hg_window` 内按坐标摆放，滚动列表用 `hg_list`。
+- HoneyGUI 上的替代：
+  - 开关用 toggle 模式的 `hg_button`，或 `buttonMode="dual-state"` 的 `hg_rect` / `hg_image`；
+  - 进度用 `hg_progress`；
+  - 数值调节用 加/减 按钮配数值 label。
 
-```xml
-<!-- ❌ 1btn（数字开头）、btn-confirm（连字符）、重复 id -->
-<!-- ✅ -->
-<hg_button id="btn_confirm" .../>
-<hg_button id="btn_cancel" .../>
-```
+## 结构
 
----
-
-## 4. 语法与属性错误
-
-### ❌ 错误 4.1：XML 未闭合 / 属性值缺引号
-
-```xml
-<!-- ❌ --> <hg_button id="btn1" width="100" height="50"
-<!-- ❌ --> <hg_label id=lbl1 text="Hi" fontFile="/font.ttf" />
-<!-- ✅ --> <hg_button id="btn1" width="100" height="50" imageOff="/b.bin" />
-```
-
-### ❌ 错误 4.2：特殊字符未转义
-
-`&`→`&amp;`，`<`→`&lt;`，`>`→`&gt;`，`"`→`&quot;`，`'`→`&apos;`。
+- `hg_view` 不能嵌套 `hg_view`。多页面用 `<view>` 下的平级 `hg_view`；页内分组、卡片、可点击区域用 `hg_window`。
 
 ```xml
-<hg_label id="lbl1" text="A &amp; B" fontFile="/font.ttf" />
+<!-- 错误：用 hg_view 包裹"图标 + 文字"的可点击项 -->
+<hg_view id="view_menu" entry="true" x="0" y="0" width="454" height="454">
+  <hg_view id="tile_music" x="277" y="100" width="120" height="120">...</hg_view>
+</hg_view>
+
+<!-- 正确：用 hg_window，事件挂在 window 上 -->
+<hg_view id="view_menu" entry="true" x="0" y="0" width="454" height="454">
+  <hg_window id="tile_music" x="277" y="100" width="120" height="120">
+    <events>
+      <event type="onClick"><action type="switchView" target="view_music" /></event>
+    </events>
+    <hg_image id="ic_music" x="35" y="20" width="50" height="50" src="assets/icon_music.png" />
+    <hg_label id="lbl_music" x="0" y="80" width="120" height="25" text="Music" fontSize="16"
+              hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
+  </hg_window>
+</hg_view>
 ```
 
-### ❌ 错误 4.3：颜色用名称而非十六进制
+- 非容器组件（`hg_label`、`hg_image`、`hg_button` 等）不能包含子组件，也不能直接放在 `<view>` 下。
+  `<events>` 不算子组件，可以放在任何组件里。
+- 整个项目只能有一个 `hg_view entry="true"`。
+- id 是小写 C 标识符（`a-z0-9_`，字母开头）且全局唯一；`hg_view` 必须显式给 id。
+
+## 按钮
+
+`hg_button` 是图片按钮：没有 `text`、`src`，不能嵌子组件。
 
 ```xml
-<!-- ❌ color="red"  ✅ -->
-<hg_label id="lbl1" text="T" color="#FF0000" fontFile="/font.ttf" />
+<!-- 普通按钮：按下显示 imageOn，松开调用 clickCallback；也可挂 events -->
+<hg_button id="btn_ok" x="100" y="200" width="120" height="48"
+           imageOn="assets/btn_ok_pressed.png" imageOff="assets/btn_ok.png"
+           clickCallback="on_btn_ok_click" />
+
+<!-- toggle 按钮 -->
+<hg_button id="btn_power" x="100" y="200" width="80" height="80"
+           toggleMode="true" initialState="off"
+           imageOn="assets/power_on.png" imageOff="assets/power_off.png"
+           onCallback="power_on" offCallback="power_off" />
 ```
 
-支持 `#RRGGBB` 或 `#RRGGBBAA`（含透明度）。
+文字按钮用 `hg_window` 或 `hg_rect` 作底，`hg_label` 写字，事件挂在底层组件上。
 
-### ❌ 错误 4.4：坐标 / 尺寸越界或为负
+## 字体
 
-坐标与尺寸应为非负整数，且组件应在屏幕范围内（如 454x454 屏，`x + width ≤ 454`）。
+- `hg_label`、`hg_time_label`、`hg_timer_label` 必须有 `fontFile`，且文件在 `assets/` 中。
+- 默认字体是扩展放入的 `NotoSansSC-Medium.ttf`。不要引用项目里不存在的字体（如 `NotoSansSC-Regular.ttf`），
+  也不要从扩展安装目录或系统目录复制字体；assets 没有字体时请用户添加。
 
----
+## C 回调
 
-## 5. 验证流程错误
+`clickCallback`、`onCallback`、`offCallback`、`callFunction` 引用的函数要在 `src/user/<HML 文件名>_user.c` 中实现，
+签名是 `void fn(void *obj, gui_event_t *e)`，否则仿真链接失败。
 
-### ❌ 错误 5.1：生成后未验证
+## XML
 
-生成 HML 后**必须**调用 `POST http://localhost:38912/api/validate-hml`，修复所有 errors 后重验。
+- 特殊字符要转义：`&` → `&amp;`，`<` → `&lt;`，`"` → `&quot;`。
+- 属性值必须加引号，标签必须闭合。
 
-### ❌ 错误 5.2：误以为 "valid:true" = 完全正确
+## 验证
 
-验证器只查 8 条结构规则，**不查组件白名单、不查属性名**。
-用了不存在/不可用的组件，或写错属性名（如把 `width` 写成 `w`），也可能 `valid:true`。
-
-➡️ `valid:true` 后仍须对照 `HML-Spec.md` 人工核对：① 组件在当前引擎可用；② 属性名正确（见第 1、2 节）。
-
----
-
-## 相关文档
-
-- **唯一真相源（组件 / 属性 / 事件 / 引擎矩阵）**：`HML-Spec.md`
-- **HTTP API 文档**：`references/http-api.md`
-- **布局模式**：`references/layout-patterns.md`
-- **设计原则**：`references/design-principles.md`
+`validate-hml` 返回 `valid:true` 只说明结构正确。组件是否适用当前引擎、属性名是否存在、资源文件是否存在，
+需要另行核对。

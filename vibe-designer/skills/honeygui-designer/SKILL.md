@@ -1,242 +1,189 @@
 ---
 name: honeygui-designer
 description: |
-  Generate HoneyGUI HML (XML-based UI markup) files for embedded devices from natural language descriptions.
+  Generate or edit HoneyGUI HML files (the XML UI markup of the HoneyGUI Visual Designer)
+  for embedded displays such as smartwatches, wearables and IoT panels.
 
-  Use when user wants to:
-  - Create/design GUI interfaces for embedded systems, wearables, or IoT devices
-  - Generate HML files from descriptions like "design a settings screen" or "create a dashboard"
-  - Build UI layouts for HoneyGUI projects with components like buttons, images, text, labels, etc.
-  - Convert UI requirements into structured HML format
-
-  Trigger keywords: "design", "create interface/screen/UI/page", "generate HML",
-  "smart watch/wearable interface", "embedded GUI", "build UI", "make a screen",
-  or any request describing GUI layouts for embedded/IoT devices.
+  Use when the work involves HML / `ui/*.hml`, a HoneyGUI project (`project.json` with
+  `targetEngine`), the HoneyGUI designer's "Copy for AI" selection packets, or a request to
+  design a screen for a HoneyGUI device. Do not use for general web, mobile or desktop UI work.
 ---
 
 # HoneyGUI Designer Skill
 
-根据自然语言描述生成生产级的 HoneyGUI HML 文件。
+根据自然语言描述生成可直接仿真的 HoneyGUI HML。
 
-## ⚠️ 唯一真相源：HML-Spec.md
+## 规范与引擎
 
-**组件清单、属性名、事件结构、引擎矩阵一律以规范全文为准**，不要凭记忆或本文件的概述生成 HML。
+规范是 **`references/hml-spec.md`**（本 skill 目录内）。扩展分发到项目时会在文件头注明当前
+`targetEngine`；直接读 `project.json` 的 `targetEngine` 也可。本 skill 内各文件或示例与规范不一致时，
+以规范为准。
 
-- **在项目里工作时**：规范是**项目根 `HML-Spec.md`**（打开项目时自动分发，已按当前项目 `targetEngine`
-  过滤并注入引擎说明；任何 agent 用 Read 即可）。这是项目内唯一一份规范，下文所有 `HML-Spec.md` 均指它。
-- **维护本 skill / 改规范时**：唯一真相源是扩展仓库内 `references/hml-spec.md`，直接编辑此文件
-  （分发到项目时不再复制它，改由项目根那份承载，避免两份不一致）。
+规范约 1,700 行，**不必通读**：先读 §1–§5（结构、通用属性、组件矩阵、嵌套），再按用到的组件
+读对应章节，涉及交互时读 §11 事件、§13 切换动画。字体、路径、C 函数等跨组件规则在 §1 之前的
+"Key rules" 一节。
 
-**生成或修改任何 HML 前，先 Read 规范全文。** 本 SKILL.md 只讲工作流与最易踩的坑；
-组件/属性细节、引擎可用性、事件/定时器/动画全在规范里。
+HML 是一套语言、两个 codegen 后端（`honeygui` / `lvgl`），每个项目锁定一个。只用 §5 矩阵中当前引擎
+为 ✅ 的组件；❌ 的组件在该引擎上 codegen 不产出，仿真会失败。`hg_container` / `hg_grid` / `hg_tab`
+在两个引擎都不存在。
 
-### 引擎决定可用组件（关键）
+## 工作流
 
-HML 是**一套语言、两个 codegen 后端**：`honeygui` 与 `lvgl`，每个项目在 `project.json` 的
-`targetEngine` 锁定一个。**只用规范中标注当前引擎 ✓（ready）的组件**；标 `planned`（🚧 / "暂不支持"）
-或 `unsupported`（❌）的一律勿用——codegen 会产出 stub 或根本不支持，仿真编译会失败。
+1. **理解需求**：设备形态、分辨率（读 `project.json`；未知时智能手表默认 454x454）、功能、视觉风格。
+2. **盘点项目**：列出 `assets/`（可用图像与字体）和 `ui/` 现有页面；修改已有页面时保留无关组件的 id 与属性。
+3. **生成 HML**：按下方速记与规范章节写出完整文件。
+4. **验证**：调用 `validate-hml`（见下）修复全部 errors；再自查验证器不覆盖的项目（组件引擎可用性、
+   属性名、引用的资源文件确实存在）。
+5. **交付**：说明设计意图、需要用户补充的素材，以及引用的 C 回调。
 
-- HoneyGUI 项目**勿用**：`hg_input` / `hg_checkbox` / `hg_radio` / `hg_switch` / `hg_slider` /
-  `hg_progressbar`（这些是 **LVGL-only**）、`hg_canvas`。
-- LVGL 项目**勿用**：`hg_video` / `hg_3d`（planned）、`hg_glass` / `hg_particle` / `hg_menu_cellular`。
-- **任何引擎都不存在、永远勿用**：`hg_container`、`hg_grid`、`hg_tab`。需要布局时用
-  `hg_view` / `hg_window` / `hg_list`。
+## HML 速记
 
-> 注意：`validate-hml` 通过**不等于**组件/属性正确——验证器只查 8 条结构规则（见下），
-> **不校验组件白名单、不校验属性名**。组件与属性的正确性必须对照 `HML-Spec.md` 人工确认。
+| 维度 | 正确写法 | 常见误写 |
+| --- | --- | --- |
+| 尺寸 | `width="120"` `height="48"` | `w` / `h` |
+| 文本对齐 | `hAlign="LEFT\|CENTER\|RIGHT"`、`vAlign="TOP\|MID\|BOTTOM"` | `textAlign="center"` |
+| meta | `<project name=".." resolution="454x454" pixelMode="RGB565"/>` + 可选 `<author/>` | 把分辨率写成嵌套 `<resolution>` 元素 |
+| 事件 | `<events><event type="onClick"><action type="switchView" target="view_x"/></event></events>` | 内联 `onClick="fn"`（会被保留但不生成代码） |
+| 图像路径 | `src` / `imageOn` / `imageOff` = `assets/` + 源文件，如 `assets/icon.png` | `/icon.bin`、`icon.png` |
+| 字体路径 | `fontFile` = `/` + assets 内路径，如 `/NotoSansSC-Medium.ttf` | `assets/x.ttf`、缺 `/` |
+| 文字组件 | `hg_label` / `hg_time_label` / `hg_timer_label` 必须有 `fontFile` | 省略 `fontFile` |
+| 入口 | 整个项目恰好一个 `hg_view entry="true"` | 缺失或多个 |
+| id | 小写 C 标识符、全局唯一；`hg_view` 必须显式给 id | `btn-ok`、`1btn` |
+| 颜色 | `#RRGGBB` / `#RRGGBBAA` | `red` |
 
-## 快速开始
+资源组：`project.json` 声明了 `resourceGroups` 时，`assets/ota/bg.png` 这类组内路径是正确的，
+且新资源应放进组目录（规范 Key rules → File path convention）。`svg-to-image` 只写到 `assets/` 根目录，
+这类项目需要把生成的 PNG 移进组目录，再按新路径引用。
 
-当用户请求 UI 设计时：
+## 结构规则（验证器会查）
 
-1. **理解需求** — 设备类型、屏幕分辨率（智能手表默认 454x454）、所需功能、视觉风格。
-2. **Read 规范** — 打开 `HML-Spec.md`，确认要用的组件在当前引擎可用、属性名与事件结构。
-3. **规划布局** — 在脑海构思组件层次；考虑触摸目标、可读性；多屏则规划导航。
-4. **生成 HML** — 用规范方言（见下"方言速记"），包含 `<meta>` 与 `<view>`，事件用 `<events>` 结构。
-5. **验证 HML** ⚠️ — **必须调用** `POST http://localhost:38912/api/validate-hml`，修复所有 errors 后重验；
-   再对照规范矩阵人工核对组件/属性（验证器不查这两项）。若连接失败，见"HML 验证"一节的降级步骤。详见"HML 验证"。
-6. **迭代优化** — 呈现 HML，接受反馈改进，基于嵌入式最佳实践提建议。
+- 容器只有 `hg_view`、`hg_window`、`hg_list`、`hg_list_item`；其他组件不能有子组件，也不能直接放在 `<view>` 下。
+- `hg_view` 不能嵌套 `hg_view`。页面是 `<view>` 下的平级 `hg_view`；页内分组、卡片、可点击的
+  "图标 + 文字"区域用 `hg_window`。
+- `hg_list` 的子节点是 `hg_list_item`。
+- `<events>` 是事件声明，不算子组件，`hg_button` 等非容器组件也可以带。
 
-## HML 方言速记（最常被写错，务必照此）
+## 组件选择要点
 
-这些是 AI 最容易用错的写法。完整规则见 `HML-Spec.md`。
+- **按钮**：`hg_button` 是图片按钮，用 `imageOn`/`imageOff`，没有 `text`。普通模式回调 `clickCallback`；
+  toggle 模式 `toggleMode="true"` + `onCallback`/`offCallback`。也可以挂 `<events>` 做 `switchView`。
+  需要文字按钮时，用 `hg_window`（或 `hg_rect`）作底、`hg_label` 写字、事件挂在底层组件上。
+- **不需要图片的可点击元素**：`hg_rect` / `hg_circle` / `hg_window` 等可以直接挂 `onClick` 事件；
+  非容器组件可加 `pressEffect` 做按压反馈。HoneyGUI 上 `hg_rect` / `hg_circle` / `hg_image` 还支持 `buttonMode`
+  （`opacity` 按压变透明、`dual-state` 双色或双图切换，§9.2）。
+- **进度、仪表、加载**：HoneyGUI 用 `hg_progress`（线性、分段、圆弧、仪表、圆点、加载动画共 8 种模式）；
+  LVGL 用 `hg_progressbar` / `hg_slider`。简单圆环可用 `hg_arc`。
+- **时间与计时**：实时时钟用 `hg_time_label`，秒表或倒计时用 `hg_timer_label`；`controlTimer` 动作可以
+  start/stop 计时器。`hg_timer_label` 省略 `timerAutoStart` 时会自动启动，需要按钮触发时写 `timerAutoStart="false"`。
+- **页面导航**：`hg_view` 上挂 `onSwipeLeft/Right/Up/Down` 或在控件上挂 `onClick` → `switchView`。
+  多个 view 在画布上建议按滑动方向平铺（x 或 y 步长约为屏幕尺寸 × 1.2），只影响设计器画布，不影响生成代码。
 
-| 维度 | ✅ 正确 | ❌ 错误 |
-|------|--------|--------|
-| 尺寸 | `width="120"` `height="48"` | `w="120"` `h="48"` |
-| 文本对齐 | `hAlign="CENTER"`（`LEFT`/`CENTER`/`RIGHT`）、`vAlign="MID"`（`TOP`/`MID`/`BOTTOM`） | `textAlign="center"` |
-| meta | `<project name="App" resolution="454x454" pixelMode="RGB565" />` + `<author .../>` | `<title>` + 嵌套 `<resolution>` |
-| 事件 | `<events><event type="onClick"><action type="callFunction" functionName="fn"/></event></events>` | 内联 `onClick="fn"` |
-| 按钮 | `hg_button` 用 `imageOn`/`imageOff` + `clickCallback`（普通）或 `onCallback`/`offCallback`（toggle），**非容器、无子组件** | `hg_button src=`、内嵌子组件、`text=` |
-| entry | 恰好一个 `hg_view entry="true"` | 缺 entry 或多个 entry |
-| 图像路径 | `src`/`imageOn`/`imageOff` 以 `assets/` 开头，如 `assets/icon.png`（与设计器一致，预览/仿真都认） | `/icon.bin`、`icon.png` |
-| 字体路径 | `fontFile` 以 `/` 开头（从 assets 起算），如 `/NotoSansSC-Medium.ttf` | `NotoSansSC-Medium.ttf`、`assets/x.ttf` |
-| 字体 | `hg_label` 必须有 `fontFile`，且字体文件须在 assets 中 | 缺 `fontFile` |
+## 提升质感的能力
 
-## 字体处理（`hg_label` 系列必读）
+这些能力合适时主动使用，细节和引擎差异见规范对应章节：
 
-`hg_label` / `hg_time_label` / `hg_timer_label` 必须有 `fontFile`，且文件须**真实存在于 `assets/`**，
-否则仿真编译失败。⚠️ `validate-hml` 只查路径以 `/` 开头、**不查文件是否存在**，会对不存在的字体误报 `valid:true`。
+- `pressEffect="pop|press"`：非容器组件的按压反馈（§4）。
+- `entranceAnim` 等：页面进入时子组件按位置分组依次弹入（§6.1）。
+- 设计器转场 `SWITCH_IN_DEPTH_ZOOM` / `SWITCH_IN_SHEET_UP` / `SWITCH_IN_CIRCLE_REVEAL`，配合 `sharedTag`
+  做跨页共享元素飞行（§13；LVGL 退化为普通转场，共享元素仅 HoneyGUI）。
+- `styles.json` + `styleName`：项目级共享样式，多页统一配色与字号（§4）。
+- `hg_rect` / `hg_circle` 的渐变，以及外发光、阴影（仅 HoneyGUI）；`hg_label` 的渐变文字（仅 HoneyGUI 且 `fontType="vector"`）。
+- `timers`：预设的位移、缩放、透明度、旋转等动画（§12）。
 
-确定 `fontFile` 时（**只在项目内操作，不读插件目录或系统字体**）：
+## 字体
 
-1. **列出 `assets/`，用里面已有的字体源**。扩展在打开项目时，若 assets 没有任何字体，
-   会自动放入默认字体 `NotoSansSC-Medium.ttf`（Noto Sans 简体中文，覆盖中文+英文+数字），
-   所以正常情况下 assets 至少有它，直接以 `/NotoSansSC-Medium.ttf` 引用即可。
-2. **`fontFile` 引用 ttf 源文件**；`.bin` 是 build 时由 ttf 转换出的产物，不是字体源，别引用。
-3. **万一 assets 一个字体都没有**，提示用户在设计器资源管理器中添加字体，
-   **不要凭空引用不存在的字体名**。
+- 只使用 `assets/` 中真实存在的字体。扩展打开项目时，如果 assets 没有任何字体会放入
+  `NotoSansSC-Medium.ttf`（覆盖中英文和数字），所以通常可以直接用 `fontFile="/NotoSansSC-Medium.ttf"`。
+- `fontFile` 引用 ttf 等源文件；`.bin` 是构建产物，不要引用。
+- 盘点时仍然一个字体都没有，就请用户在设计器资源管理器中添加，不要引用不存在的字体名，
+  也不要从扩展安装目录或系统目录复制。
+- 中文需要覆盖 CJK 的字体；纯拉丁字体渲染中文会缺字。
+- 位图字体只收录各 label 的 `text` 和 `characterSets` 里的字符。运行时才变化的文字（时钟、计时器、
+  由 C 更新的数值）要加 `characterSets`，例如
+  `characterSets='[{"type":"string","value":"0123456789:- "}]'`，否则仿真时数字缺字。
 
-> 中文文本必须用覆盖 CJK 的字体（如 NotoSansSC）；纯拉丁字体（如 Inter）渲染中文会缺字/豆腐块。
+## 图像
 
-## 多语言处理（`hg_label` 文案词条化）
+先复用 `assets/` 已有图像。确实缺失的图标从开源图标库检索现成矢量图，交扩展栅格化为 PNG，
+不要手写 SVG 去画实物图标。流程与版权说明见 `references/icon-sourcing.md`。
 
-`hg_label` 可加 `i18nKey` 关联 `i18n/strings.json` 词条，设计器多语言预览与 codegen 据此取当前语言文案；
-`i18nKey` **只整串替换、无占位符插值**，缺 key/翻译时回落到 `text`，且**仅 `hg_label` 生效**。
-词条化、批量加语言、混排文本、字体覆盖等完整流程见 **`references/i18n.md`**。
+缺少素材又不想阻塞设计时，可以先用 `hg_rect` / `hg_circle` / `hg_arc` 等纯图形组件表达，
+并在交付时列出建议补充的素材。
 
-> ⚠️ 两个必记的坑：① 解析顺序是 catalog → `text`，给已绑 `i18nKey` 的 label 改 `text=` **无效**，
-> 要改 `strings.json` 里的词条翻译（或换/清空 `i18nKey`）；② 混排文本（"行程: 126.5 km"）因无插值别整串词条化，
-> 静态标签用 `i18nKey`、动态数值另用 `characterSets`。
+## C 回调
 
-## 按需检索图像（先盘点，确实缺失才取）
+`clickCallback`、`onCallback`、`offCallback`、`callFunction` 引用的函数由 codegen 以 `extern` 调用，
+函数体需要写在 `src/user/<HML 文件名>_user.c`（`ui/main.hml` → `src/user/main_user.c`），签名：
 
-**设计前先盘点 `assets/`：已有图像够用就复用**（减法优先）。确实缺失的图标/插画，
-**不要手写 SVG 画**，而是从开源图标库（Iconify 聚合两百多个集）检索现成矢量图，
-经清洗/适配后交扩展栅格化为 PNG。流程：搜索 → 验证（渲染回看）→ 适配（清洗/调色/风格对齐），
-详见 **`references/icon-sourcing.md`**。
-
-## HML 结构骨架
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<hml>
-  <meta>
-    <project name="MyApp" appId="com.example.myapp"
-             resolution="454x454" pixelMode="RGB565" />
-    <author name="Developer" email="dev@example.com" />
-  </meta>
-  <view>
-    <hg_view id="view_main" entry="true" x="0" y="0" width="454" height="454"
-             backgroundColor="#000000">
-      <hg_label id="lbl_title" x="127" y="40" width="200" height="40"
-                text="Hello" fontSize="24" color="#FFFFFF"
-                hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
-    </hg_view>
-  </view>
-</hml>
+```c
+void my_handler(void *obj, gui_event_t *e) { GUI_UNUSED(obj); GUI_UNUSED(e); }
 ```
 
-## 嵌套规则（关键，验证器会查）
+`src/user/` 中已有的内容不要覆盖，只追加。其他 C 文件会重新生成，只有 `USER CODE BEGIN/END`
+保护区内的代码会保留。
+只是页面跳转时直接用 `switchView` 动作，不需要 C 回调。
 
-1. **只有容器** (`hg_view`、`hg_window`、`hg_list`、`hg_list_item`) 能包含子组件。
-2. **非容器控件必须放在容器内**——不能直接作 `<view>` 的子节点。
-3. **非容器控件不能有子组件**（如 `hg_label`/`hg_image`/`hg_button` 内不可嵌任何元素）。
-4. `hg_view` **不能嵌套** `hg_view`。
-5. `hg_list` 的子节点应为 `hg_list_item`；`hg_list_item` 可含任意非容器控件。
+## 多语言
 
-## 事件处理
+`hg_label` 可以加 `i18nKey` 关联 `i18n/strings.json`。两个易错点：
 
-事件用 `<events>` 子节点声明，模型是 **event → action**：
+- 已绑定 `i18nKey` 的 label，改 `text=` 不会生效，要改 `strings.json` 里的翻译。
+- 文案里混有动态数值（如 "行程: 126.5 km"）时，要拆成静态标签和数值标签两个组件。
 
-```xml
-<hg_view id="view_home" x="0" y="0" width="454" height="454" entry="true">
-  <events>
-    <event type="onSwipeLeft">
-      <action type="switchView" target="view_settings"
-              switchOutStyle="SWITCH_OUT_TO_LEFT_USE_TRANSLATION"
-              switchInStyle="SWITCH_IN_FROM_RIGHT_USE_TRANSLATION" />
-    </event>
-  </events>
-  <!-- 子组件 -->
-</hg_view>
-```
+完整流程见 `references/i18n.md`。
 
-- 常用事件：`onClick`、`onLongPress`、`onSwipeLeft/Right/Up/Down`、`onShow`/`onHide`（仅 `hg_view`）。
-- 常用动作：`switchView`（切视图）、`callFunction`（调 C 回调）、`sendMessage`、`controlTimer`。
-- `callFunction` 引用的 C 函数需先在 `src/user/...` 写空实现（仅为仿真编译通过）。
-- 完整事件/动作/切换动画清单见 `HML-Spec.md` §12 / §14。
-
-## HML 验证
-
-生成 HML 后，调用 Extension HTTP API 验证：
+## 验证
 
 ```bash
-# 方法 1：验证 HML 内容字符串
 curl -X POST http://localhost:38912/api/validate-hml \
-  -H "Content-Type: application/json" \
-  -d '{"hmlContent":"<?xml version=\"1.0\"?><hml>...</hml>"}'
-
-# 方法 2：通过文件路径验证
-curl -X POST http://localhost:38912/api/validate-hml \
-  -H "Content-Type: application/json" \
-  -d '{"filePath":"ui/main.hml"}'
-```
-
-**验证器的 8 条规则**（必要不充分）：内容非空、XML 语法、文档结构（meta+view）、组件 ID 唯一性与格式、
-组件嵌套规则、`hg_view` 不嵌套、图像路径 `assets/` 开头（字体 `fontFile` 以 `/` 开头）、Entry View 唯一性。
-
-> ⚠️ 验证器**不查组件白名单、不查属性名**。用了不存在/当前引擎不可用的组件，或写错属性名（如把 `width` 写成 `w`），也可能 `valid:true`。
-> 因此 `valid:true` 后仍须对照 `HML-Spec.md` 核对：组件在当前引擎可用、属性名正确。
-
-> 🔌 **降级：服务连不上怎么办** — 该 API 由 HoneyGUI Visual Designer 扩展在本机 38912 端口提供，
-> 只有在装了该扩展的 VS Code 里打开 HoneyGUI 项目时才会运行（例如脱离扩展单独使用本 skill 时就没有）。
-> 若请求连接失败/超时：**不要**假装验证通过、也**不要**跳过校验，改为逐条对照上面的 8 条规则 +
-> `HML-Spec.md` 的组件/属性矩阵人工核查，并在交付时明确告知用户"本次未执行自动结构校验（服务不可用），
-> 已改为人工核对，建议在装有该扩展的环境中重新验证"。
-
-详细 API：`references/http-api.md`。
-
-## 启动仿真
-
-用户要求运行或查看实际效果时，Agent 可调用 Extension HTTP API：
-
-```bash
-# 先打开目标项目的 HML，避免多项目工作区选错项目
-curl -X POST http://localhost:38912/api/open-text-editor \
   -H "Content-Type: application/json" -d '{"filePath":"ui/main.hml"}'
+```
 
+也可以传 `{"hmlContent":"..."}`。服务由 HoneyGUI Visual Designer 扩展在本机 38912 端口提供。
+Windows PowerShell 中 `curl` 是 `Invoke-WebRequest` 的别名，要写 `curl.exe`；body 含引号时
+写入文件再用 `--data-binary @file`，详见 `references/http-api.md`。
+
+验证器覆盖的是结构规则：XML 语法、meta/view、id 唯一与格式、嵌套、`hg_view` 不嵌套、
+资源路径格式、入口唯一，以及 `hg_view` id 与 `switchView` 目标的警告。它**不检查**组件是否适用当前引擎、
+属性名是否存在、资源文件是否真实存在，这三项需要自查。
+
+服务连不上时按上述规则人工核对，并在交付时说明本次没有执行自动校验。
+
+## 仿真
+
+用户要求运行或查看效果时：
+
+```bash
+curl http://localhost:38912/health
+curl -X POST http://localhost:38912/api/open-text-editor \
+  -H "Content-Type: application/json" -d '{"filePath":"ui/main.hml"}'   # 多项目工作区先打开目标文件
 curl -X POST http://localhost:38912/api/simulation/run
-# 验证完成后停止
 curl -X POST http://localhost:38912/api/simulation/stop
 ```
 
-启动前检查 `/health`；若需判断画面是否正确，必须查看仿真器窗口或截图，不能只凭 API 成功响应。服务不可用时明确告知用户，不能声称已运行仿真。
+判断画面是否正确要看仿真窗口或截图，API 返回成功只代表启动了。
 
 ## 从设计器选区编辑（Copy for AI）
 
-用户在设计器里右键「复制给 AI」后，剪贴板会得到一段英文文本包，形如：
+用户在设计器里右键「复制给 AI」后，粘贴的文本包含：
 
-- 首行 `# HoneyGUI Designer selection — file: ui/Xxx.hml` 指明要改的 HML 文件。
-- `Screenshot:` 下面是一张 PNG 的**绝对路径**——用你的读文件能力读它；图中**红框=用户选中的控件、框上标签=组件 id**。
-- `Pointed controls:` 列出用户指向的控件：`id (type) parent=.. x=.. y=.. w=.. h=.. 关键属性`。`id` 唯一，可直接在 HML 里定位。
+- 首行 `# HoneyGUI Designer selection — file: ui/Xxx.hml`：要修改的文件。
+- `Screenshot:` 下的 PNG 绝对路径：读取它；红框是选中控件，框上标签是组件 id。
+- `Pointed controls:`：`id (type) parent=.. x=.. y=.. w=.. h=..` 和关键属性；id 唯一，可直接定位。
 
-据此修改对应 `ui/*.hml`（`id` 不变，改几何/属性/文本）。改完调用
-`POST http://localhost:38912/api/validate-hml {"filePath":"ui/Xxx.hml"}` 验证（连不上见"HML 验证"一节的降级步骤）；
-组件/属性仍以项目根 `HML-Spec.md` 为准。用户的具体指令在文本包之后另行给出。
+据此修改对应 `ui/*.hml`，保持 id 不变，改完验证。用户的具体指令在文本包之后。
 
-> ⚠️ 若被指控件是带 `i18nKey` 的 `hg_label`，用户让改文案时**改 `text=` 不生效**（预览/codegen 优先取 catalog）——
-> 要改 `i18n/strings.json` 里对应词条的翻译，详见"多语言处理"节。
+## 设计提示
 
-## 文件参考
+- 圆屏的四角会被裁掉，内容保持在内切圆内（454 圆屏半径 227），重要信息居中。
+- 触摸目标不小于 44x44，相邻目标留间距；正文字号不小于 16。
+- 资源成本：大图和多字号都会占用固件空间，同一字体尽量复用少数几个字号。
+- `assets/examples/` 是语法参考，不要照搬其布局、配色或文案；其中的图像是占位路径，项目里没有对应文件。
 
-- **`HML-Spec.md`**（项目根）— **唯一真相源**：全部组件、属性、事件、引擎矩阵。
-- **`references/icon-sourcing.md`** — 图标取材：Iconify 检索 → 验证 → 适配 → 栅格化，版权分类，调用方式。
-- **`references/i18n.md`** — 多语言：词条化、批量加语言、混排文本拆分、字体覆盖、I18n Manager 定位。
-- **`references/design-principles.md`** — 嵌入式 UI 设计方法论（spec 不涵盖）。
-- **`references/layout-patterns.md`** — 常见布局模式与代码示例（spec 不涵盖）。
-- **`references/common-mistakes.md`** — 高频错误与修复。
-- **`references/http-api.md`** — Extension HTTP API 完整文档。
+## 参考文件
 
-## 示例使用提示（防照抄）
-
-`assets/examples/` 中的示例**仅示范语法结构与组件用法**——必须按用户的**具体需求原创设计**，
-**不要套用示例的布局、配色或文案**。优先参考演示单一语法点的小片段，而非整屏成品界面。
-
-## 使用提示
-
-- **先 Read 规范，再生成**：组件/属性以 `HML-Spec.md` 为准。
-- **从简单开始**：先完成基本布局，再增加复杂性。
-- **边做边验证**：验证 + 对照规范双重确认。
-- **考虑嵌入式特性**：电池、有限资源、手指友好的触摸目标（≥44x44px）。
-- **快速迭代**：生成 → 验证 → 反馈 → 改进。
+- `references/hml-spec.md`：组件、属性、事件、动画、引擎矩阵（唯一规范）。
+- `references/icon-sourcing.md`：图标检索、校验、适配、栅格化与版权。
+- `references/i18n.md`：词条化、批量加语言、混排文本、字体覆盖。
+- `references/http-api.md`：扩展 HTTP API 与 Windows 调用注意事项。
+- `assets/examples/*.hml`：能通过 `validate-hml` 的完整示例（图像为占位路径）。

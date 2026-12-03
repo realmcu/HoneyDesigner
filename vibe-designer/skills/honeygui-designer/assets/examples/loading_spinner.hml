@@ -3,7 +3,7 @@
   示例片段：加载动画（HoneyGUI 引擎方言）· 聚焦"timer 驱动动画"
   演示点：用 timers 属性（JSON 数组字符串）给组件绑定定时动画——此处 preset 模式下
           让 hg_image 持续旋转（rotation 0→360，interval=16ms 约 60fps，reload 循环）；
-          外圈 hg_arc 作静态环形底，中心 hg_label 显示进度文案。
+          外圈 hg_arc 作静态环形底，下方 hg_label 显示进度文案。
 
   timers 字段：id/name/enabled/interval/reload/mode + segments[].actions[]（type=rotation 等）。
   注意 timers 值是 JSON，故 XML 属性用单引号包裹：timers='[{"...":...}]'。
@@ -32,10 +32,10 @@
                 src="assets/spinner.png" zIndex="1"
                 timers='[{"id":"spin","name":"Spin","enabled":true,"runImmediately":true,"interval":16,"reload":true,"mode":"preset","segments":[{"duration":3000,"actions":[{"type":"rotation","from":0,"to":360}]}]}]' />
 
-      <!-- 中心进度文案 -->
+      <!-- 下方进度文案 -->
       <hg_label id="lbl_loading" x="127" y="350" width="200" height="32"
                 text="Loading..." fontSize="20" color="#FFFFFF"
-                hAlign="CENTER" fontFile="/NotoSansSC-Regular.ttf" zIndex="2" />
+                hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="2" />
     </hg_view>
   </view>
 </hml>

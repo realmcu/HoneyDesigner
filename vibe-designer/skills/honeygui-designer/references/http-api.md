@@ -124,7 +124,7 @@ curl http://localhost:38912/api/version
 curl -X POST http://localhost:38912/api/validate-hml \
   -H "Content-Type: application/json" \
   -d '{
-    "hmlContent": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<hml>\n  <meta>\n    <project name=\"Test\" resolution=\"454x454\" pixelMode=\"RGB565\" />\n  </meta>\n  <view>\n    <hg_view id=\"view_main\" entry=\"true\" x=\"0\" y=\"0\" width=\"454\" height=\"454\">\n      <hg_button id=\"btn1\" x=\"100\" y=\"200\" width=\"120\" height=\"48\" imageOn=\"/btn_on.bin\" imageOff=\"/btn_off.bin\" clickCallback=\"on_btn1_click\" />\n    </hg_view>\n  </view>\n</hml>"
+    "hmlContent": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<hml>\n  <meta>\n    <project name=\"Test\" resolution=\"454x454\" pixelMode=\"RGB565\" />\n  </meta>\n  <view>\n    <hg_view id=\"view_main\" entry=\"true\" x=\"0\" y=\"0\" width=\"454\" height=\"454\">\n      <hg_button id=\"btn1\" x=\"100\" y=\"200\" width=\"120\" height=\"48\" imageOn=\"assets/btn_on.png\" imageOff=\"assets/btn_off.png\" clickCallback=\"on_btn1_click\" />\n    </hg_view>\n  </view>\n</hml>"
   }'
 ```
 
@@ -150,12 +150,14 @@ curl -X POST http://localhost:38912/api/validate-hml \
     "validationRules": [
       "内容非空检查",
       "XML 语法验证",
-      "文档结构验证",
-      "组件 ID 唯一性和格式验证",
-      "组件嵌套规则验证",
-      "hg_view 不嵌套验证",
-      "资源路径格式验证",
-      "Entry View 唯一性验证"
+      "文档结构验证（<meta> 和 <view> 必须存在）",
+      "组件 ID 唯一性和格式验证（C 标识符规范）",
+      "组件嵌套规则验证（容器/非容器规则）",
+      "hg_view 不嵌套规则验证",
+      "资源路径格式验证（图像 assets/ 开头、字体 / 开头）",
+      "Entry View 唯一性验证（必须有且只有一个 entry=\"true\"）",
+      "hg_view id 必填警告验证",
+      "switchView 跳转目标存在性警告验证"
     ]
   }
 }
@@ -175,7 +177,7 @@ curl -X POST http://localhost:38912/api/validate-hml \
       },
       {
         "type": "attribute",
-        "message": "Resource path must start with '/', got: 'logo.bin'",
+        "message": "Image resource path must start with 'assets/', got: '/logo.bin'",
         "componentId": "img1",
         "attribute": "src"
       }
@@ -379,25 +381,14 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 # 1. 检查服务是否运行
 curl http://localhost:38912/health
 
-# 2. 生成 HML 内容（由 AI 完成）
-HML_CONTENT='<?xml version="1.0" encoding="UTF-8"?>
-<hml>
-  <meta><title>My App</title></meta>
-  <view>
-    <hg_view id="view_main" entry="true" x="0" y="0" w="454" h="454">
-      <hg_label id="lbl_title" x="100" y="50" width="254" height="40"
-                text="Hello World" fontFile="/NotoSansSC-Medium.ttf" />
-    </hg_view>
-  </view>
-</hml>'
+# 2. 把 HML 写入项目文件（由 AI 用文件写入工具完成），例如 ui/main.hml
 
-# 3. 验证 HML
+# 3. 按文件路径验证（比内联 hmlContent 省去 JSON 转义）
 curl -X POST http://localhost:38912/api/validate-hml \
   -H "Content-Type: application/json" \
-  -d "{\"hmlContent\":\"$HML_CONTENT\"}"
+  -d '{"filePath":"ui/main.hml"}'
 
-# 4. 如果验证通过，保存文件到项目
-# （保存文件由 AI 使用 Write tool 完成）
+# 4. 修复 errors 后重新验证，直到 valid 为 true
 
 # 5. 生成 C 代码
 curl -X POST http://localhost:38912/api/codegen

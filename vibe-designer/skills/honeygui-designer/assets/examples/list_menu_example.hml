@@ -16,68 +16,68 @@
   </meta>
 
   <view>
-    <!-- 入口视图：可滚动应用列表；上滑跳到详情视图 -->
+    <!-- 入口视图：可滚动应用列表；左滑跳到详情视图（列表纵向滚动，翻页用横向手势避免冲突） -->
     <hg_view id="view_menu" entry="true" x="0" y="0" width="454" height="454"
              backgroundColor="#000000">
       <events>
-        <event type="onSwipeUp">
+        <event type="onSwipeLeft">
           <action type="switchView" target="view_detail"
-                  switchOutStyle="SWITCH_OUT_TO_TOP_USE_TRANSLATION"
-                  switchInStyle="SWITCH_IN_FROM_BOTTOM_USE_TRANSLATION" />
+                  switchOutStyle="SWITCH_OUT_TO_LEFT_USE_TRANSLATION"
+                  switchInStyle="SWITCH_IN_FROM_RIGHT_USE_TRANSLATION" />
         </event>
       </events>
 
-      <hg_list id="list_apps" x="40" y="40" width="374" height="374"
+      <hg_list id="list_apps" x="67" y="77" width="320" height="300"
                direction="VERTICAL" style="LIST_CLASSIC"
-               itemWidth="374" itemHeight="90" space="6"
+               itemWidth="320" itemHeight="90" space="6"
                noteNum="4" autoAlign="true" inertia="true" loop="false">
 
-        <hg_list_item id="row_activity" x="0" y="0" width="374" height="90">
+        <hg_list_item id="row_activity" x="0" y="0" width="320" height="90">
           <hg_image id="icon_activity" x="12" y="15" width="60" height="60" src="assets/icon_activity.png" />
-          <hg_label id="lbl_activity" x="88" y="30" width="250" height="30"
+          <hg_label id="lbl_activity" x="84" y="30" width="220" height="30"
                     text="Activity" fontSize="22" color="#FFFFFF"
-                    hAlign="LEFT" fontFile="/NotoSansSC-Regular.ttf" />
+                    hAlign="LEFT" fontFile="/NotoSansSC-Medium.ttf" />
         </hg_list_item>
 
-        <hg_list_item id="row_heart" x="0" y="0" width="374" height="90">
+        <hg_list_item id="row_heart" x="0" y="0" width="320" height="90">
           <hg_image id="icon_heart" x="12" y="15" width="60" height="60" src="assets/icon_heart.png" />
-          <hg_label id="lbl_heart" x="88" y="30" width="250" height="30"
+          <hg_label id="lbl_heart" x="84" y="30" width="220" height="30"
                     text="Heart Rate" fontSize="22" color="#FFFFFF"
-                    hAlign="LEFT" fontFile="/NotoSansSC-Regular.ttf" />
+                    hAlign="LEFT" fontFile="/NotoSansSC-Medium.ttf" />
         </hg_list_item>
 
-        <hg_list_item id="row_weather" x="0" y="0" width="374" height="90">
+        <hg_list_item id="row_weather" x="0" y="0" width="320" height="90">
           <hg_image id="icon_weather" x="12" y="15" width="60" height="60" src="assets/icon_weather.png" />
-          <hg_label id="lbl_weather" x="88" y="30" width="250" height="30"
+          <hg_label id="lbl_weather" x="84" y="30" width="220" height="30"
                     text="Weather" fontSize="22" color="#FFFFFF"
-                    hAlign="LEFT" fontFile="/NotoSansSC-Regular.ttf" />
+                    hAlign="LEFT" fontFile="/NotoSansSC-Medium.ttf" />
         </hg_list_item>
 
-        <hg_list_item id="row_music" x="0" y="0" width="374" height="90">
+        <hg_list_item id="row_music" x="0" y="0" width="320" height="90">
           <hg_image id="icon_music" x="12" y="15" width="60" height="60" src="assets/icon_music.png" />
-          <hg_label id="lbl_music" x="88" y="30" width="250" height="30"
+          <hg_label id="lbl_music" x="84" y="30" width="220" height="30"
                     text="Music" fontSize="22" color="#FFFFFF"
-                    hAlign="LEFT" fontFile="/NotoSansSC-Regular.ttf" />
+                    hAlign="LEFT" fontFile="/NotoSansSC-Medium.ttf" />
         </hg_list_item>
       </hg_list>
     </hg_view>
 
-    <!-- 目标视图：下滑返回菜单 -->
-    <hg_view id="view_detail" x="0" y="0" width="454" height="454"
+    <!-- 目标视图：右滑返回菜单；画布上按滑动方向平铺在 x=545 -->
+    <hg_view id="view_detail" x="545" y="0" width="454" height="454"
              backgroundColor="#101820">
       <events>
-        <event type="onSwipeDown">
+        <event type="onSwipeRight">
           <action type="switchView" target="view_menu"
-                  switchOutStyle="SWITCH_OUT_TO_BOTTOM_USE_TRANSLATION"
-                  switchInStyle="SWITCH_IN_FROM_TOP_USE_TRANSLATION" />
+                  switchOutStyle="SWITCH_OUT_TO_RIGHT_USE_TRANSLATION"
+                  switchInStyle="SWITCH_IN_FROM_LEFT_USE_TRANSLATION" />
         </event>
       </events>
       <hg_label id="lbl_detail" x="77" y="200" width="300" height="40"
                 text="Detail Page" fontSize="26" color="#FFFFFF"
                 hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
       <hg_label id="lbl_hint" x="77" y="250" width="300" height="28"
-                text="Swipe down to go back" fontSize="15" color="#888888"
-                hAlign="CENTER" fontFile="/NotoSansSC-Regular.ttf" />
+                text="Swipe right to go back" fontSize="16" color="#888888"
+                hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
     </hg_view>
   </view>
 </hml>

@@ -26,12 +26,14 @@
       <!-- 头部容器：毛玻璃窗口，承载时间与标题 -->
       <hg_window id="win_header" x="0" y="0" width="454" height="110"
                  enableBlur="true" blurDegree="225">
-        <hg_time_label id="lbl_clock" x="300" y="24" width="120" height="40"
+        <!-- 圆屏顶部较窄，头部内容居中；时钟数字在运行时变化，用 characterSets 收字形 -->
+        <hg_time_label id="lbl_clock" x="147" y="22" width="160" height="44"
                        timeFormat="HH:mm" fontSize="36" color="#FFFFFF"
-                       hAlign="RIGHT" fontFile="/NotoSansSC-Medium.ttf" />
-        <hg_label id="lbl_greeting" x="24" y="34" width="200" height="32"
+                       hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf"
+                       characterSets='[{"type":"string","value":"0123456789:- "}]' />
+        <hg_label id="lbl_greeting" x="127" y="70" width="200" height="32"
                   text="My Home" fontSize="22" color="#E98F36"
-                  hAlign="LEFT" fontFile="/NotoSansSC-Regular.ttf" />
+                  hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
       </hg_window>
     </hg_view>
   </view>

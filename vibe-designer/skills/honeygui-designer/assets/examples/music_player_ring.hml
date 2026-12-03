@@ -2,8 +2,8 @@
 <!--
   示例片段：音乐播放器（HoneyGUI 引擎方言）· 聚焦"圆环进度"
   演示点：用两层 hg_arc 表达环形进度（底轨 0~360° + 进度弧 startAngle~endAngle）；
-          hg_button 用 imageOn/imageOff + clickCallback（非容器、无子组件，绝不用 src= 或内嵌子元素）。
-          注：HoneyGUI 无原生进度条/滑块，环形/线性进度用 hg_arc/hg_rect 叠放表达。
+          hg_button toggle 模式用 imageOn/imageOff + onCallback/offCallback。
+          注：带数值、分段或仪表样式的进度在 HoneyGUI 上优先用 hg_progress。
 
   ⚠️ examples 仅示范语法结构，勿照抄布局/配色/文案——请按用户需求原创设计。
   ⚠️ 图像路径（如 assets/album.png）是占位符，以 "assets/" 开头；实际项目需准备资源并放入 assets/。
@@ -42,7 +42,7 @@
                 hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="2" />
       <hg_label id="lbl_artist" x="77" y="324" width="300" height="26"
                 text="Artist Name" fontSize="16" color="#AAAAAA"
-                hAlign="CENTER" fontFile="/NotoSansSC-Regular.ttf" zIndex="2" />
+                hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="2" />
 
       <!-- 播放/暂停按钮（toggle 图片按钮，两态切换调不同回调） -->
       <hg_button id="btn_play" x="195" y="372" width="64" height="64"

@@ -17,8 +17,7 @@ Every component section is tagged with its per-engine status, in two synchronize
 1. A human-readable line right under the heading, e.g. `引擎: ✓HoneyGUI ✓LVGL`.
 2. A machine-parsable HTML comment on the next line, e.g. `<!-- engine: honeygui=ready lvgl=ready -->`.
 
-> ⚠️ The HTML-comment form is **consumed by tooling** (per-engine distribution filter + CI
-> drift-check). Keep its exact format: `<!-- engine: honeygui=<status> lvgl=<status> -->`,
+> Keep the HTML-comment form machine-parsable: `<!-- engine: honeygui=<status> lvgl=<status> -->`,
 > where `<status>` ∈ `ready` | `unsupported`. Do not free-text it.
 
 | Status | Meaning | Usable? |
@@ -36,24 +35,39 @@ Human-label shorthand used in headings:
 | `引擎: 仅LVGL` | honeygui=unsupported, lvgl=ready |
 | `引擎: 暂不支持，勿用` | honeygui=unsupported, lvgl=unsupported |
 
-> **Source of truth is code, not this document.** The matrix is derived from the two codegen
-> registries (`src/codegen/honeygui/components/index.ts`, `src/codegen/lvgl/components/index.ts`)
-> and `ComponentLibrary.tsx`'s `engineSupport`. When they disagree with an `unsupported` stub
-> Generator that exists in a registry, `engineSupport` wins (a registered Generator ≠ ready).
+> For maintainers: the matrix is derived from the two codegen registries
+> (`src/codegen/honeygui/components/index.ts`, `src/codegen/lvgl/components/index.ts`) and
+> `ComponentLibrary.tsx`'s `engineSupport`; when they disagree, `engineSupport` wins.
+> For HML authors this document is the reference: when an example elsewhere differs from a rule
+> here, follow this document.
 
 
-## hg_view can not nest hg_view!!!!
+## Key rules
 
-- no father-son hg_view
-- hg_view's xy only make sense on webview canvas, not on gui, so change xy to make views set being a grid effext (0,0;a,0;2a,0;0,b;a,b;.....)
+### Views
 
-## Only if font files is in assets folder, the hg_label can access them!!!
+- `hg_view` cannot contain another `hg_view`. Pages are sibling `hg_view` elements under `<view>`;
+  use `hg_window` for groups, cards and clickable regions inside a page.
+- `hg_view` x/y only position the page on the designer canvas; generated code ignores them.
+  Tile pages along the swipe direction so they do not overlap on the canvas, for example
+  a step of `round(screen size × 1.2)`: `x = 0, 545, 1090, …` on a 454×454 screen.
 
-- font: the extension auto-adds a default font NotoSansSC-Medium.ttf (Simplified Chinese, covers CJK + Latin + digits) into assets/ only when assets has no font at all, so normally assets already has a font — just reference it (e.g. `/NotoSansSC-Medium.ttf`). `fontFile` points to the ttf source; `.bin` is a build-time conversion product, not a font source. Operate only inside the project — never read the plugin install dir or the OS fonts.
+### Fonts
 
-## please setting hg_label's font file.
+- `hg_label`, `hg_time_label` and `hg_timer_label` need a `fontFile`, and the file must exist in `assets/`.
+- When a project is set up and `assets/` has no font, the extension adds `NotoSansSC-Medium.ttf`
+  (Simplified Chinese, covers CJK, Latin and digits), so `/NotoSansSC-Medium.ttf` is normally available.
+- `fontFile` points to the ttf source; `.bin` is a build-time product, not a font source.
+- If you still find no font in `assets/`, ask the user to add one in the designer. Do not copy fonts
+  from the extension install directory or the OS.
+- Bitmap fonts only contain the glyphs that are collected at build time: the `text` of every label
+  using that font, plus its `characterSets`. Text that changes at run time (clock, timer, sensor
+  values set from C) needs `characterSets`, a JSON array in a single-quoted attribute, e.g.
+  `characterSets='[{"type":"string","value":"0123456789:- "}]'` (`type` is `string` / `range`
+  such as `"0x20-0x7E"` / `file` / `codepage`). The designer adds the digit set above to
+  `hg_time_label` and `hg_timer_label` it creates; add it yourself when writing HML by hand.
 
-## file path convention (two kinds — do not mix them up)
+### File path convention (two kinds — do not mix them up)
 - image-like paths (`src` / `imageOn` / `imageOff`): MUST start with `assets/`, e.g. `assets/icon.png`.
   This matches what the designer produces; both canvas preview and codegen expect this form.
   Wrong: `/icon.bin`, `icon.png`.
@@ -66,16 +80,17 @@ Human-label shorthand used in headings:
   A project with resource groups converts ONLY the group directories; files directly under
   `assets/` are ignored, so new assets belong inside a group directory.
 
-## write empty user c func in src\user if needed (only for compile ok for gui simulater )
-- example: ``` void func1(void *a, void *b) { (void)a; (void)b; gui_log("func1\n"); } ```
-- if not needed, do not write.
-- in src\user\NewProjectxxxMain_user.c src\user\NewProjectxxx4Main_user.h
-- in evebts setting, if choose call function, the empty c function need to write first in src\user
-- the funcs can be empty inside or just print log
-- only in src\user folder !!! do not write in other folders.
-- other folder's c files are auto generated by tool, can not edited by you
+### User C functions
 
-
+- Functions named by `clickCallback`, `onCallback`, `offCallback` and `callFunction` are called
+  through `extern` declarations; their bodies must exist or the simulation fails to link.
+- Write them in `src/user/<design>_user.c` (and declare them in `<design>_user.h` if other files need them):
+  `void my_handler(void *obj, gui_event_t *e) { GUI_UNUSED(obj); GUI_UNUSED(e); }`
+- `switchInFunctionName` / `switchOutFunctionName` use `void fn(gui_view_t *view)` instead (§6.1).
+- Put your code in `src/user/`; append to existing user files, never overwrite them. Other C files are
+  regenerated, except code inside `/* USER CODE BEGIN x */ … /* USER CODE END x */` regions of
+  `src/callbacks/*_callbacks.c`, which is preserved (generated toggle handlers live there).
+- `<design>` is the HML file name without `.hml` (`ui/main.hml` → `src/user/main_user.c`).
 
 ---
 
@@ -180,9 +195,9 @@ The `<view>` node contains the UI component tree. Top-level children are typical
 ```xml
 <view>
     <hg_view id="view_home" x="0" y="0" width="454" height="454" entry="true">
-        <hg_label id="lbl1" x="10" y="10" width="100" height="24" text="Hello" />
+        <hg_label id="lbl1" x="10" y="10" width="100" height="24" text="Hello" fontFile="/NotoSansSC-Medium.ttf" />
     </hg_view>
-    <hg_view id="view_settings" x="0" y="0" width="454" height="454">
+    <hg_view id="view_settings" x="545" y="0" width="454" height="454">
         <!-- another screen -->
     </hg_view>
 </view>
@@ -235,7 +250,7 @@ The project root may contain `styles.json`, mapping a style id to a set of visua
 {
   "version": 1,
   "styles": [
-    { "id": "title_text", "name": "Title text", "props": { "fontSize": "32", "color": "#FFFFFF", "fontFile": "SourceHanSansCN_Medium" } },
+    { "id": "title_text", "name": "Title text", "props": { "fontSize": 32, "color": "#FFFFFF", "fontFile": "/NotoSansSC-Medium.ttf" } },
     { "id": "card_bg", "name": "Card background", "props": { "backgroundColor": "#22262B", "borderRadius": 12, "border": "1px solid #3A3F46" } }
   ]
 }
@@ -244,7 +259,8 @@ The project root may contain `styles.json`, mapping a style id to a set of visua
 Components reference a style by id:
 
 ```xml
-<hg_label id="lbl_title" styleName="title_text" x="20" y="16" width="200" height="40" text="Hello"/>
+<hg_label id="lbl_title" styleName="title_text" x="127" y="40" width="200" height="40" text="Hello"/>
+<!-- fontFile comes from the style; the label still needs one after expansion -->
 ```
 
 Resolution rules:
@@ -388,7 +404,7 @@ A windowed container with optional background and blur.
 
 
 
-### 6.4 `hg_list` — List Container
+### 6.3 `hg_list` — List Container
 
 引擎: ✓HoneyGUI ✓LVGL
 <!-- engine: honeygui=ready lvgl=ready -->
@@ -437,18 +453,19 @@ Scrollable list with multiple layout styles.
 - **Default size**: 300×400
 - **C API (HoneyGUI)**: `gui_list_create` · **C API (LVGL)**: `lv_list_create`
 
-### 6.5 `hg_list_item` — List Item
+### 6.4 `hg_list_item` — List Item
 
 引擎: ✓HoneyGUI ✓LVGL
 <!-- engine: honeygui=ready lvgl=ready -->
 
-Child of `hg_list`. Not available in the component library — managed automatically by the list.
+Child of `hg_list`. The designer adds items through the list rather than the component library;
+in HML write each item explicitly as a child of `hg_list`.
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `index` | number | auto-assigned | Item index (sorted by position) |
 
-### 6.6 `hg_menu_cellular` — Honeycomb Menu
+### 6.5 `hg_menu_cellular` — Honeycomb Menu
 
 引擎: 仅HoneyGUI（LVGL 暂未实现）
 <!-- engine: honeygui=ready lvgl=unsupported -->
@@ -464,7 +481,7 @@ A hexagonal scrolling menu. **LVGL projects: do not use (unsupported).**
 
 - **Default size**: dynamic (matches project resolution)
 
-### 6.7 `hg_canvas` — Canvas (NOT IMPLEMENTED)
+### 6.6 `hg_canvas` — Canvas (NOT IMPLEMENTED)
 
 引擎: 暂不支持，勿用
 <!-- engine: honeygui=unsupported lvgl=unsupported -->
@@ -540,7 +557,7 @@ Both modes use `gui_img` at runtime since the HoneyGUI SDK has no native button 
 
 Text display with optional scrolling and timer features.
 
-font: the extension auto-adds a default font NotoSansSC-Medium.ttf (Simplified Chinese, covers CJK + Latin + digits) into assets/ only when assets has no font at all, so normally assets already has a font — just reference it (e.g. `/NotoSansSC-Medium.ttf`). `fontFile` points to the ttf source; `.bin` is a build-time conversion product, not a font source. Operate only inside the project — never read the plugin install dir or the OS fonts.
+Font rules: see "Key rules → Fonts".
 
 #### Text & Layout
 
@@ -604,14 +621,14 @@ V202S pairing example:
 ```xml
 <hg_label id="asm_scan_text" x="40" y="110" width="280" height="40"
           text="Scan code pairing" i18nKey="pairing.scan_code"
-          fontFile="/font/Arial.ttf" fontSize="22" hAlign="CENTER" vAlign="MID" />
+          fontFile="/NotoSansSC-Medium.ttf" fontSize="22" hAlign="CENTER" vAlign="MID" />
 ```
 
 #### Font
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `fontFile` | string | — | Font file path (relative to assets) |
+| `fontFile` | string | — | Font path: `/` + path inside `assets/`, e.g. `/NotoSansSC-Medium.ttf` |
 | `fontSize` | number | 16 | Font size in pixels |
 | `fontType` | enum | bitmap | `bitmap` / `vector` |
 | `renderMode` | enum | 4 | Anti-alias bits: `1` / `2` / `4` / `8` |
@@ -657,7 +674,7 @@ V202S pairing example:
 | `timerType` | enum | stopwatch | `stopwatch` (count up) / `countdown` (count down) |
 | `timerInitialValue` | number | 0 | Initial value in seconds |
 | `timerFormat` | enum | HH:MM:SS | `HH:MM:SS` / `MM:SS` / `MM:SS:MS` / `SS` |
-| `timerAutoStart` | boolean | true | Auto-start the timer |
+| `timerAutoStart` | boolean | true | Auto-start the timer when the page is created |
 
 - **Default size**: 100×24
 - **C API**: `gui_text_create` / `gui_scroll_text_create`
@@ -669,7 +686,7 @@ V202S pairing example:
 
 Displays the current system time. Inherits all `hg_label` font, alignment and opacity attributes.
 
-font: the extension auto-adds a default font NotoSansSC-Medium.ttf (Simplified Chinese, covers CJK + Latin + digits) into assets/ only when assets has no font at all, so normally assets already has a font — just reference it (e.g. `/NotoSansSC-Medium.ttf`). `fontFile` points to the ttf source; `.bin` is a build-time conversion product, not a font source. Operate only inside the project — never read the plugin install dir or the OS fonts.
+Font rules: see "Key rules → Fonts".
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -696,12 +713,12 @@ font: the extension auto-adds a default font NotoSansSC-Medium.ttf (Simplified C
 引擎: ✓HoneyGUI ✓LVGL
 <!-- engine: honeygui=ready lvgl=ready -->
 
-Like `hg_label` with timer mode, but defaults to NOT auto-starting.
+Same attributes as `hg_label` timer mode (`timerType`, `timerFormat`, `timerInitialValue`,
+`timerAutoStart`), without `isTimerLabel`.
 
-| Attribute | Type | Default | Description |
-|-----------|------|---------|-------------|
-| *(inherits all hg_label timer attributes)* | | | |
-| `timerAutoStart` | boolean | **false** | Does NOT auto-start (unlike hg_label) |
+- An omitted `timerAutoStart` means auto-start (`true`). The designer writes `timerAutoStart="false"`
+  on timer labels it creates, so check the attribute rather than assuming.
+- With `timerAutoStart="false"`, start and stop the timer with a `controlTimer` action (§11.3).
 
 - **Default size**: 120×24
 
@@ -714,7 +731,7 @@ Image display with transform and blend mode support.
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `src` | string | — | Image file path (relative to assets) |
+| `src` | string | — | Image file path starting with `assets/` |
 | `blendMode` | string | — | Blend mode (see below) |
 | `fgColor` | string | — | Foreground recolor for A8 mode (format: `0xFFRRGGBB`) |
 | `bgColor` | string | — | Background color for A8 BGFG mode |
@@ -766,7 +783,7 @@ Displays an animated GIF file directly (no format conversion; raw GIF data packe
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `src` | string | — | GIF file path (relative to assets, e.g. `assets/anim.gif`) |
+| `src` | string | — | GIF file path starting with `assets/`, e.g. `assets/anim.gif` |
 
 - **Default size**: 100×100
 - **C API**: `gui_gif_create_from_fs`, header: `gui_gif.h`
@@ -784,7 +801,7 @@ Plays a video file using the HoneyGUI video API (standard or Lite Video).
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `src` | string | — | Video file path (relative to assets, e.g. `assets/clip.mp4`) |
+| `src` | string | — | Video file path starting with `assets/`, e.g. `assets/clip.mp4` |
 | `frameRate` | number | 30 | Playback frame rate (FPS) |
 | `autoPlay` | boolean | true | Start playing automatically after creation |
 | `loop` | boolean | false | Repeat playback indefinitely |
@@ -943,12 +960,13 @@ Progress indicator bar. **HoneyGUI projects: do not use (unsupported).**
 | Attribute | Type | Default | Range | Description |
 |-----------|------|---------|-------|-------------|
 | `radius` | number | 40 | ≥ 0 | Arc radius |
-| `startAngle` | number | 0 | — | Start angle in degrees |
+| `startAngle` | number | 0 | — | Start angle in degrees; 0° is 3 o'clock and angles grow clockwise, so 12 o'clock is 270 |
 | `endAngle` | number | 270 | — | End angle in degrees |
 | `strokeWidth` | number | 8 | ≥ 0 | Stroke width |
 | `color` | color | #007acc | — | Arc color |
 | `opacity` | number | 255 | 0–255 | Opacity |
 | `useGradient` | boolean | false | — | Enable gradient |
+| `gradientStops` | JSON array | — | — | Color stops `[{"position":0,"color":"#00FF88"},{"position":1,"color":"#00C2FF"}]`, used when `useGradient` is true |
 | `arcGroup` | string | "" | — | Arc group identifier (for grouping multiple arcs) |
 
 - **Default size**: 96×96
@@ -980,6 +998,22 @@ Progress indicator bar. **HoneyGUI projects: do not use (unsupported).**
 | `shadowDirection` | enum | bottom-right | HoneyGUI only: `top-left` / `top` / `top-right` / `left` / `center` / `right` / `bottom-left` / `bottom` / `bottom-right` |
 | `shadowDistance` | number | 4 | HoneyGUI only: shadow offset length (0–64 px) |
 
+
+#### Button mode
+
+HoneyGUI only: `hg_circle`, `hg_rect` and `hg_image` can act as buttons without separate images.
+LVGL keeps only the initial `dual-state` color and emits a TODO for the interaction.
+
+| Attribute | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `buttonMode` | enum | `none` | `none` / `opacity` (dim while pressed) / `dual-state` (click toggles between two states); `hg_image` also supports `blink` |
+| `buttonPressedOpacity` / `buttonReleasedOpacity` | number | 128 / 255 | `opacity` mode (`hg_circle` / `hg_rect`) |
+| `buttonInitialState` | `on` \| `off` | `off` | `dual-state` initial state |
+| `buttonStateOnColor` / `buttonStateOffColor` | color | #00FF00 / #FF0000 | `dual-state` fill colors (`hg_circle` / `hg_rect`) |
+| `buttonStateOnImage` / `buttonStateOffImage` | string | — | `dual-state` images (`hg_image`, `assets/` paths) |
+| `buttonBlinkOpacityMin` / `buttonBlinkOpacityMax` | number | 50 / 255 | `blink` mode (`hg_image`) |
+
+Click actions still go in `<events>`.
 
 - **Default size**: 80×80
 - **C API**: `gui_circle_create`
@@ -1015,7 +1049,7 @@ Progress indicator bar. **HoneyGUI projects: do not use (unsupported).**
 | `shadowDirection` | enum | bottom-right | HoneyGUI only: `top-left` / `top` / `top-right` / `left` / `center` / `right` / `bottom-left` / `bottom` / `bottom-right` |
 | `shadowDistance` | number | 4 | HoneyGUI only: shadow offset length (0–64 px) |
 
-> `hg_rect` also supports the same **button mode** attributes as `hg_circle`.
+> `hg_rect` supports the same button mode attributes as `hg_circle` (§9.2).
 
 - **Default size**: 120×80
 - **C API**: `gui_rect_create`
@@ -1069,7 +1103,7 @@ A refractive "glass" overlay built from a shape mask.
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `src` | string | — | Shape mask file path (relative to assets) |
+| `src` | string | — | Shape mask file path starting with `assets/` |
 | `distortion` | number | 10 | Distortion strength (%) |
 | `region` | number | 50 | Effect range (%) |
 | `movable` | boolean | false | Allow dragging the glass |
@@ -1093,6 +1127,111 @@ A preset particle animation (snow, etc.).
 - **Default size**: 200×200
 - **C API**: `effect_{particleEffect}_create` (e.g. `effect_snow_create`)
 
+### 9.8 `hg_progress` — Progress
+
+引擎: 仅HoneyGUI（LVGL 暂未实现）
+<!-- engine: honeygui=ready lvgl=unsupported -->
+
+LVGL projects use `hg_progressbar` instead. This is a leaf control, not a container.
+Internally it creates a window and either a track and fill (`linear`), up to 64
+rectangles (`segmented`), a track and fill arc (`arc` / `arc-gauge`), up to 64 arcs
+(`arc-segmented`), up to 64 circle dots (`arc-dots`), a rotating arc (`loading`),
+or a horizontal sliding block (`loading-slide`).
+Do not add HML children. Except for the loading modes, this is a display-only progress
+indicator, not a draggable slider. Numeric modes render their initial value on creation;
+runtime value updates require the generated C setter. Loading modes have no value.
+
+```xml
+<hg_progress id="volume_level" x="20" y="40" width="220" height="24"
+             progressMode="linear" orientation="horizontal" fillStart="left" borderRadius="12"
+             min="0" max="100" value="50"
+             activeColor="#3edb88" activeOpacity="255"
+             inactiveColor="#343b42" inactiveOpacity="255" />
+<hg_progress id="level_steps" x="20" y="80" width="220" height="24"
+             progressMode="segmented" segmentCount="12" segmentGap="3" fillStart="left"
+             borderRadius="4" min="0" max="100" value="50"
+             activeColor="#3edb88" activeOpacity="255"
+             inactiveColor="#343b42" inactiveOpacity="255" />
+<hg_progress id="battery" x="20" y="110" width="220" height="24"
+             progressMode="segmented" segmentCount="12" value="15"
+             colorMode="state" thresholdLow="20" thresholdHigh="50"
+             zoneLowColor="#e8564a" zoneMidColor="#f2b33d" zoneHighColor="#3edb88"
+             inactiveColor="#343b42" />
+<hg_progress id="dial_level" x="20" y="120" width="100" height="100"
+             progressMode="arc" arcStartAngle="-90" arcSweepAngle="360"
+             arcStrokeWidth="8" min="0" max="100" value="50"
+             showValueLabel="true" valueLabelFormat="percent" valueLabelColor="#ffffff"
+             fontSize="16" fontFile="/NotoSansSC-Medium.ttf" fontType="bitmap"
+             activeColor="#4945b5" inactiveColor="#dcd9ff" />
+<hg_progress id="dial_steps" x="140" y="120" width="100" height="100"
+             progressMode="arc-segmented" segmentCount="8" arcSegmentGap="8"
+             arcStartAngle="-90" arcSweepAngle="360" arcDirection="counterclockwise" arcStrokeWidth="8"
+             min="0" max="100" value="50"
+             activeColor="#4945b5" inactiveColor="#dcd9ff" />
+<hg_progress id="dial_gauge" x="20" y="240" width="100" height="100"
+             progressMode="arc-gauge" arcStartAngle="-45" arcSweepAngle="270"
+             arcDirection="counterclockwise" arcStrokeWidth="8" value="58"
+             showValueLabel="true" activeColor="#3edb88" inactiveColor="#343b42" />
+<hg_progress id="dial_dots" x="140" y="240" width="100" height="100"
+             progressMode="arc-dots" segmentCount="24" arcStrokeWidth="6"
+             arcStartAngle="-90" arcSweepAngle="360" value="62"
+             showValueLabel="true" colorMode="positional"
+             thresholdLow="30" thresholdHigh="70"
+             zoneLowColor="#3edb88" zoneMidColor="#f2b33d" zoneHighColor="#e8564a"
+             inactiveColor="#343b42" />
+<hg_progress id="busy" x="260" y="240" width="64" height="64"
+             progressMode="loading" spinArcLen="90" spinPeriod="1600"
+             spinAutostart="true" showTrack="true" arcStartAngle="-90"
+             arcDirection="clockwise" arcStrokeWidth="8"
+             activeColor="#3edb88" inactiveColor="#343b42" />
+<hg_progress id="busy_bar" x="20" y="350" width="220" height="24"
+             progressMode="loading-slide" spinPeriod="1600"
+             spinAutostart="true" slideLengthPercent="25" borderRadius="12"
+             activeColor="#3edb88" inactiveColor="#343b42" />
+```
+
+| Attribute | Type | Default | Meaning |
+|-----------|------|---------|---------|
+| `progressMode` | enum | linear | `linear`, `segmented`, `arc`, `arc-segmented`, `arc-gauge` (270° counterclockwise preset), `arc-dots` (circle dots), `loading` (rotating arc), or `loading-slide` (horizontal sliding block) |
+| `segmentCount` | integer (1-64) | 12; `arc-dots`: 24 | Number of segments or dots; segmented and dotted modes only |
+| `segmentGap` | integer (>=0) | 3 | Gap in pixels; linear segmented mode only |
+| `arcStartAngle` | number (-360 to 360) | -90; `arc-gauge`: -45 | Arc/dot start angle in degrees (0 at right, positive clockwise) |
+| `arcSweepAngle` | number (1-360) | 360; `arc-gauge`: 270 | Arc/dot sweep in degrees |
+| `arcDirection` | enum | clockwise; `arc-gauge`: counterclockwise | `clockwise` or `counterclockwise`; progress starts at `arcStartAngle` |
+| `arcStrokeWidth` | integer (>=1) | 8; `arc-dots`: 6 | Arc stroke width or dot diameter in pixels; limited by widget size |
+| `spinArcLen` | integer (10-180) | 90 | `loading` only: rotating arc length in degrees |
+| `spinPeriod` | integer (400-10000) | 1600 | `loading`: milliseconds per revolution; `loading-slide`: milliseconds per full round trip. Both use elapsed time. |
+| `slideLengthPercent` | integer (5-90) | 25 | `loading-slide` only: sliding block width as a percentage of track width |
+| `spinAutostart` | boolean | true | Both loading modes: start moving on creation |
+| `showTrack` | boolean | true | `loading` only: show a fixed full 360° track; the track never rotates |
+| `arcSegmentGap` | number (>=0) | 8 | Gap in degrees between arc segments; limited to leave at least one degree per segment |
+| `orientation` | enum | horizontal | Linear modes only: `horizontal` or `vertical` (fills bottom to top); changing direction in the designer swaps width and height |
+| `fillStart` | enum | left (horizontal), bottom (vertical) | Linear modes only: horizontal `left` / `right`, vertical `bottom` / `top` |
+| `borderRadius` | integer (>=0) | 12 | Linear and `loading-slide` modes: track/fill or each segment; clamped to half the shorter side |
+| `min`, `max`, `value` | int32 | 0, 100, 50 | Range and initial value; value is clamped |
+| `activeColor`, `inactiveColor` | #RRGGBB | #3edb88, #343b42 | Filled and unfilled colors |
+| `activeOpacity`, `inactiveOpacity` | integer (0-255) | 255 | Filled and unfilled opacity (0 transparent, 255 opaque) |
+| `colorMode` | enum | single | Segmented and dotted modes only: `single` uses `activeColor`; `positional` colors lit segments by position; `state` colors all lit segments by the current value. Continuous modes ignore it. |
+| `thresholdLow`, `thresholdHigh` | integer (0-100) | positional: 30, 70; state: 20, 50 | Percent of the configured `min`-`max` range. `thresholdHigh` is clamped to at least `thresholdLow`; equality enters the next zone. In positional mode each segment is classified by its start position in fill order. |
+| `zoneLowColor`, `zoneMidColor`, `zoneHighColor` | #RRGGBB | positional: #3edb88, #f2b33d, #e8564a; state: #e8564a, #f2b33d, #3edb88 | Colors of the three lit zones; unlit segments always use `inactiveColor` / `inactiveOpacity`, lit segments use `activeOpacity`. |
+| `showValueLabel` | boolean | false | Create a centered numeric label in any of the four modes |
+| `valueLabelFormat` | enum | percent | `percent` shows rounded range percentage (e.g. `72%`); `value` shows the current integer |
+| `valueLabelColor` | #RRGGBB | #ffffff | Numeric label color |
+| `fontSize`, `fontFile`, `fontType`, `renderMode` | font settings | 16, empty, bitmap, 4 | Numeric label font; supply a project font in `assets/` as `fontFile="/name.ttf"` for firmware rendering. Bitmap fonts are converted at this size. |
+| `valueLabelOffsetX`, `valueLabelOffsetY` | integer | 0 | Label position offset in pixels relative to center |
+
+The generated `<design>_ui.h` declares `void volume_level_set_value(int32_t value);`.
+Call it after the view has been created (for example from user callbacks); the
+implementation clamps the value and updates the linear fill, arc sweep, or segment colors and the
+optional numeric label. Both loading modes have no value, numeric label, or `set_value`;
+their generated `<id>_start(void)` and `<id>_stop(void)` functions resume and pause motion.
+Both use a repeating 33 ms timer but compute phase using elapsed milliseconds.
+For `loading`, `arcStartAngle` is the initial phase and `arcDirection` controls rotation.
+`loading-slide` eases out and back inside the horizontal track and ignores
+`orientation`, `fillStart`, and `showTrack`.
+The generated APIs do not mutate the HML file. In the designer, select the control and drag its
+corner or edge handles to resize it.
+
 ---
 
 ## 10. Multimedia Controls
@@ -1109,7 +1248,7 @@ Plays a Lottie (vector JSON) animation.
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `src` | string | — | Animation file path (relative to assets) |
+| `src` | string | — | Animation file path starting with `assets/` |
 | `autoplay` | boolean | true | Start playing automatically |
 | `loop` | boolean | true | Loop playback |
 
@@ -1127,7 +1266,7 @@ Renders a 3D model with camera and transform control.
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `modelPath` | string | — | Model file path (relative to assets) |
+| `modelPath` | string | — | Model file path starting with `assets/` |
 | `drawType` | enum | L3_DRAW_FRONT_AND_SORT | `L3_DRAW_FRONT_ONLY` / `L3_DRAW_FRONT_AND_BACK` / `L3_DRAW_FRONT_AND_SORT` |
 | `worldX` / `worldY` / `worldZ` | number | 0 / 0 / 30 | World position |
 | `rotationX` / `rotationY` / `rotationZ` | number | 0 | Rotation (degrees) |
@@ -1145,10 +1284,10 @@ Renders a 3D model with camera and transform control.
 
 HML uses an **event → action** model. Events are declared inside an `<events>` child node of any component.
 
-### 12.1 XML Syntax
+### 11.1 XML Syntax
 
 ```xml
-<hg_xxx id="btn1" x="0" y="0" width="100" height="40" text="Go">
+<hg_window id="win_go" x="0" y="0" width="100" height="44">
     <events>
         <event type="onClick">
             <action type="switchView" target="view2"
@@ -1156,7 +1295,7 @@ HML uses an **event → action** model. Events are declared inside an `<events>`
                     switchInStyle="SWITCH_IN_FROM_RIGHT_USE_TRANSLATION" />
         </event>
     </events>
-</hg_xxx>
+</hg_window>
 ```
 
 Multiple actions per event and multiple events per component are supported:
@@ -1173,7 +1312,7 @@ Multiple actions per event and multiple events per component are supported:
 </events>
 ```
 
-### 12.2 Event Types
+### 11.2 Event Types
 
 | Event | Description | Extra Attributes |
 |-------|-------------|------------------|
@@ -1187,11 +1326,12 @@ Multiple actions per event and multiple events per component are supported:
 | `onSwipeRight` | Right swipe | — |
 | `onSwipeUp` | Up swipe | — |
 | `onSwipeDown` | Down swipe | — |
+| `onSwipeLeftQuick` / `onSwipeRightQuick` / `onSwipeUpQuick` / `onSwipeDownQuick` | Fast edge swipe | `hg_view` / `hg_list` |
 | `onShow` | View shown | `hg_view` only |
 | `onHide` | View hidden | `hg_view` only |
 | `onMessage` | Message received | `message` (message name) |
 
-### 12.3 Action Types
+### 11.3 Action Types
 
 | Action | Attributes | Description |
 |--------|------------|-------------|
@@ -1209,15 +1349,22 @@ Multiple actions per event and multiple events per component are supported:
 ]
 ```
 
-### 12.4 Component Event Support Matrix
+### 11.4 Component Event Support Matrix
+
+Derived from `COMPONENT_SUPPORTED_EVENTS` in `src/hml/eventTypes.ts`. "Common" =
+`onClick`, `onLongPress`, `onKeyShortPress`, `onKeyLongPress`, `onMessage`; components not listed use Common.
 
 | Component | Supported Events |
 |-----------|-----------------|
-| `hg_view` | All (click, longPress, touch, key, swipe, lifecycle, message) |
-| `hg_button` | click (Normal: via press/release; Toggle: via clicked) |
-| `hg_label` | click, longPress, message |
-| `hg_image` | click, longPress, touchDown, touchUp, key, message |
+| `hg_view` | Common + `onTouchDown`, `onTouchUp`, all swipe events (incl. `*Quick`), `onShow`, `onHide` |
+| `hg_list` | Common + all swipe events (incl. `*Quick`) |
+| `hg_window`, `hg_button`, `hg_image` | Common + `onTouchDown`, `onTouchUp` |
+| `hg_label`, `hg_time_label`, `hg_timer_label`, `hg_rect`, `hg_circle`, `hg_arc`, `hg_svg`, `hg_lottie`, `hg_video`, `hg_3d`, `hg_menu_cellular`, `hg_qbcode`, and every component not listed | Common |
+| `hg_switch`, `hg_checkbox`, `hg_radio` (LVGL) | `onClick`, `onCheckedChange`, key events, `onMessage` |
+| `hg_slider`, `hg_progressbar`, `hg_input` (LVGL) | `onClick`, `onValueChange`, key events, `onMessage` |
 
+- `<events>` is an event declaration, not a child component, so non-container components may carry it.
+- `hg_button` `onClick` actions run in addition to `clickCallback` (Normal mode) or the toggle handler (Toggle mode).
 
 ---
 
@@ -1248,7 +1395,7 @@ when a frame jumps over a short segment.
 ### 12.1 XML Representation
 
 ```xml
-<hg_image id="img1" x="0" y="0" width="100" height="100" src="icon.png"
+<hg_image id="img1" x="0" y="0" width="100" height="100" src="assets/icon.png"
           timers='[{"id":"t1","name":"Rotate","enabled":true,"interval":16,"reload":true,"mode":"preset","segments":[{"duration":3000,"actions":[{"type":"rotation","from":0,"to":360}]}]}]' />
 ```
 
@@ -1405,6 +1552,7 @@ The designer generates C source code from HML. The create function depends on th
 | `hg_arc` | `gui_arc_create` | `lv_arc_create` |
 | `hg_circle` | `gui_circle_create` | `lv_obj_create` (circle) |
 | `hg_rect` | `gui_rect_create` | `lv_obj_create` (rect) |
+| `hg_progress` | custom generator (window + rect/arc/circle children) | — (unsupported) |
 | `hg_svg` | `gui_svg_create_from_file` | `lv_image_create` (ThorVG) |
 | `hg_list` | `gui_list_create` | `lv_list_create` |
 | `hg_glass` | `gui_glass_create_from_fs` | — (unsupported) |
@@ -1489,12 +1637,14 @@ These are limits of the preview only; generate HML for the full feature set desc
             <!-- Time display -->
             <hg_time_label id="lbl_time" x="127" y="160" width="200" height="70"
                            timeFormat="HH:mm" fontSize="56" color="#FFFFFF"
-                           hAlign="CENTER" fontFile="/roboto_56.ttf" zIndex="1" />
+                           hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="1"
+                           characterSets='[{"type":"string","value":"0123456789:- "}]' />
 
             <!-- Date display -->
             <hg_time_label id="lbl_date" x="152" y="230" width="150" height="30"
                            timeFormat="MM-DD HH:mm" fontSize="18" color="#AAAAAA"
-                           hAlign="CENTER" fontFile="/roboto_18.ttf" zIndex="2" />
+                           hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="2"
+                           characterSets='[{"type":"string","value":"0123456789:- "}]' />
 
             <!-- Steps arc -->
             <hg_arc id="arc_steps" x="179" y="300" width="96" height="96"
@@ -1505,26 +1655,26 @@ These are limits of the preview only; generate HML for the full feature set desc
         </hg_view>
 
         <!-- Menu screen -->
-        <hg_view id="view_menu" x="0" y="0" width="454" height="454"
+        <hg_view id="view_menu" x="545" y="0" width="454" height="454"
                  backgroundColor="#1a1a1a" zIndex="1">
 
 
 
-            <hg_list id="list_menu" x="20" y="60" width="414" height="380"
+            <hg_list id="list_menu" x="77" y="77" width="300" height="300"
                      direction="VERTICAL" style="LIST_CLASSIC"
-                     itemWidth="414" itemHeight="80" space="10"
+                     itemWidth="300" itemHeight="80" space="10"
                      noteNum="4" autoAlign="true" inertia="true" zIndex="1">
-                <hg_list_item id="item_0" x="0" y="0" width="414" height="80">
+                <hg_list_item id="item_0" x="0" y="0" width="300" height="80">
                     <hg_image id="icon_settings" x="20" y="15" width="50" height="50"
                               src="assets/icon_settings.png" zIndex="0" />
-                    <hg_label id="lbl_settings" x="90" y="25" width="200" height="30"
-                              text="Settings" fontSize="20" color="#FFFFFF" zIndex="1" />
+                    <hg_label id="lbl_settings" x="90" y="25" width="190" height="30"
+                              text="Settings" fontSize="20" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" zIndex="1" />
                 </hg_list_item>
-                <hg_list_item id="item_1" x="0" y="0" width="414" height="80">
+                <hg_list_item id="item_1" x="0" y="0" width="300" height="80">
                     <hg_image id="icon_health" x="20" y="15" width="50" height="50"
                               src="assets/icon_health.png" zIndex="0" />
-                    <hg_label id="lbl_health" x="90" y="25" width="200" height="30"
-                              text="Health" fontSize="20" color="#FFFFFF" zIndex="1" />
+                    <hg_label id="lbl_health" x="90" y="25" width="190" height="30"
+                              text="Health" fontSize="20" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" zIndex="1" />
                 </hg_list_item>
             </hg_list>
         </hg_view>
@@ -1553,7 +1703,7 @@ These are limits of the preview only; generate HML for the full feature set desc
 
 
 
-### 15.4 Swipe Navigation Between Views
+### 15.3 Swipe Navigation Between Views
 
 ```xml
 <hg_view id="view_page1" x="0" y="0" width="454" height="454" entry="true">
@@ -1565,10 +1715,10 @@ These are limits of the preview only; generate HML for the full feature set desc
         </event>
     </events>
     <hg_label id="lbl_p1" x="150" y="210" width="154" height="34"
-              text="Page 1 - Swipe Left" fontSize="20" color="#FFFFFF" hAlign="CENTER" />
+              text="Page 1 - Swipe Left" fontSize="20" color="#FFFFFF" hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
 </hg_view>
 
-<hg_view id="view_page2" x="0" y="0" width="454" height="454">
+<hg_view id="view_page2" x="545" y="0" width="454" height="454">
     <events>
         <event type="onSwipeRight">
             <action type="switchView" target="view_page1"
@@ -1577,115 +1727,12 @@ These are limits of the preview only; generate HML for the full feature set desc
         </event>
     </events>
     <hg_label id="lbl_p2" x="150" y="210" width="154" height="34"
-              text="Page 2 - Swipe Right" fontSize="20" color="#FFFFFF" hAlign="CENTER" />
+              text="Page 2 - Swipe Right" fontSize="20" color="#FFFFFF" hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
 </hg_view>
 ```
 
 ---
 
-### `hg_progress` - Progress (HoneyGUI only)
-
-Engine: HoneyGUI ready; LVGL unsupported. This is a leaf control, not a container.
-Internally it creates a window and either a track and fill (`linear`), up to 64
-rectangles (`segmented`), a track and fill arc (`arc` / `arc-gauge`), up to 64 arcs
-(`arc-segmented`), up to 64 circle dots (`arc-dots`), a rotating arc (`loading`),
-or a horizontal sliding block (`loading-slide`).
-Do not add HML children. Except for the loading modes, this is a display-only progress
-indicator, not a draggable slider. Numeric modes render their initial value on creation;
-runtime value updates require the generated C setter. Loading modes have no value.
-
-```xml
-<hg_progress id="volume_level" x="20" y="40" width="220" height="24"
-             progressMode="linear" orientation="horizontal" fillStart="left" borderRadius="12"
-             min="0" max="100" value="50"
-             activeColor="#3edb88" activeOpacity="255"
-             inactiveColor="#343b42" inactiveOpacity="255" />
-<hg_progress id="level_steps" x="20" y="80" width="220" height="24"
-             progressMode="segmented" segmentCount="12" segmentGap="3" fillStart="left"
-             borderRadius="4" min="0" max="100" value="50"
-             activeColor="#3edb88" activeOpacity="255"
-             inactiveColor="#343b42" inactiveOpacity="255" />
-<hg_progress id="battery" x="20" y="110" width="220" height="24"
-             progressMode="segmented" segmentCount="12" value="15"
-             colorMode="state" thresholdLow="20" thresholdHigh="50"
-             zoneLowColor="#e8564a" zoneMidColor="#f2b33d" zoneHighColor="#3edb88"
-             inactiveColor="#343b42" />
-<hg_progress id="dial_level" x="20" y="120" width="100" height="100"
-             progressMode="arc" arcStartAngle="-90" arcSweepAngle="360"
-             arcStrokeWidth="8" min="0" max="100" value="50"
-             showValueLabel="true" valueLabelFormat="percent" valueLabelColor="#ffffff"
-             fontSize="16" fontFile="/NotoSansSC-Medium.ttf" fontType="bitmap"
-             activeColor="#4945b5" inactiveColor="#dcd9ff" />
-<hg_progress id="dial_steps" x="140" y="120" width="100" height="100"
-             progressMode="arc-segmented" segmentCount="8" arcSegmentGap="8"
-             arcStartAngle="-90" arcSweepAngle="360" arcDirection="counterclockwise" arcStrokeWidth="8"
-             min="0" max="100" value="50"
-             activeColor="#4945b5" inactiveColor="#dcd9ff" />
-<hg_progress id="dial_gauge" x="20" y="240" width="100" height="100"
-             progressMode="arc-gauge" arcStartAngle="-45" arcSweepAngle="270"
-             arcDirection="counterclockwise" arcStrokeWidth="8" value="58"
-             showValueLabel="true" activeColor="#3edb88" inactiveColor="#343b42" />
-<hg_progress id="dial_dots" x="140" y="240" width="100" height="100"
-             progressMode="arc-dots" segmentCount="24" arcStrokeWidth="6"
-             arcStartAngle="-90" arcSweepAngle="360" value="62"
-             showValueLabel="true" colorMode="positional"
-             thresholdLow="30" thresholdHigh="70"
-             zoneLowColor="#3edb88" zoneMidColor="#f2b33d" zoneHighColor="#e8564a"
-             inactiveColor="#343b42" />
-<hg_progress id="busy" x="260" y="240" width="64" height="64"
-             progressMode="loading" spinArcLen="90" spinPeriod="1600"
-             spinAutostart="true" showTrack="true" arcStartAngle="-90"
-             arcDirection="clockwise" arcStrokeWidth="8"
-             activeColor="#3edb88" inactiveColor="#343b42" />
-<hg_progress id="busy_bar" x="20" y="350" width="220" height="24"
-             progressMode="loading-slide" spinPeriod="1600"
-             spinAutostart="true" slideLengthPercent="25" borderRadius="12"
-             activeColor="#3edb88" inactiveColor="#343b42" />
-```
-
-| Attribute | Type | Default | Meaning |
-|-----------|------|---------|---------|
-| `progressMode` | enum | linear | `linear`, `segmented`, `arc`, `arc-segmented`, `arc-gauge` (270° counterclockwise preset), `arc-dots` (circle dots), `loading` (rotating arc), or `loading-slide` (horizontal sliding block) |
-| `segmentCount` | integer (1-64) | 12; `arc-dots`: 24 | Number of segments or dots; segmented and dotted modes only |
-| `segmentGap` | integer (>=0) | 3 | Gap in pixels; linear segmented mode only |
-| `arcStartAngle` | number (-360 to 360) | -90; `arc-gauge`: -45 | Arc/dot start angle in degrees (0 at right, positive clockwise) |
-| `arcSweepAngle` | number (1-360) | 360; `arc-gauge`: 270 | Arc/dot sweep in degrees |
-| `arcDirection` | enum | clockwise; `arc-gauge`: counterclockwise | `clockwise` or `counterclockwise`; progress starts at `arcStartAngle` |
-| `arcStrokeWidth` | integer (>=1) | 8; `arc-dots`: 6 | Arc stroke width or dot diameter in pixels; limited by widget size |
-| `spinArcLen` | integer (10-180) | 90 | `loading` only: rotating arc length in degrees |
-| `spinPeriod` | integer (400-10000) | 1600 | `loading`: milliseconds per revolution; `loading-slide`: milliseconds per full round trip. Both use elapsed time. |
-| `slideLengthPercent` | integer (5-90) | 25 | `loading-slide` only: sliding block width as a percentage of track width |
-| `spinAutostart` | boolean | true | Both loading modes: start moving on creation |
-| `showTrack` | boolean | true | `loading` only: show a fixed full 360° track; the track never rotates |
-| `arcSegmentGap` | number (>=0) | 8 | Gap in degrees between arc segments; limited to leave at least one degree per segment |
-| `orientation` | enum | horizontal | Linear modes only: `horizontal` or `vertical` (fills bottom to top); changing direction in the designer swaps width and height |
-| `fillStart` | enum | left (horizontal), bottom (vertical) | Linear modes only: horizontal `left` / `right`, vertical `bottom` / `top` |
-| `borderRadius` | integer (>=0) | 12 | Linear and `loading-slide` modes: track/fill or each segment; clamped to half the shorter side |
-| `min`, `max`, `value` | int32 | 0, 100, 50 | Range and initial value; value is clamped |
-| `activeColor`, `inactiveColor` | #RRGGBB | #3edb88, #343b42 | Filled and unfilled colors |
-| `activeOpacity`, `inactiveOpacity` | integer (0-255) | 255 | Filled and unfilled opacity (0 transparent, 255 opaque) |
-| `colorMode` | enum | single | Segmented and dotted modes only: `single` uses `activeColor`; `positional` colors lit segments by position; `state` colors all lit segments by the current value. Continuous modes ignore it. |
-| `thresholdLow`, `thresholdHigh` | integer (0-100) | positional: 30, 70; state: 20, 50 | Percent of the configured `min`-`max` range. `thresholdHigh` is clamped to at least `thresholdLow`; equality enters the next zone. In positional mode each segment is classified by its start position in fill order. |
-| `zoneLowColor`, `zoneMidColor`, `zoneHighColor` | #RRGGBB | positional: #3edb88, #f2b33d, #e8564a; state: #e8564a, #f2b33d, #3edb88 | Colors of the three lit zones; unlit segments always use `inactiveColor` / `inactiveOpacity`, lit segments use `activeOpacity`. |
-| `showValueLabel` | boolean | false | Create a centered numeric label in any of the four modes |
-| `valueLabelFormat` | enum | percent | `percent` shows rounded range percentage (e.g. `72%`); `value` shows the current integer |
-| `valueLabelColor` | #RRGGBB | #ffffff | Numeric label color |
-| `fontSize`, `fontFile`, `fontType`, `renderMode` | font settings | 16, empty, bitmap, 4 | Numeric label font; supply a project font in `assets/` as `fontFile="/name.ttf"` for firmware rendering. Bitmap fonts are converted at this size. |
-| `valueLabelOffsetX`, `valueLabelOffsetY` | integer | 0 | Label position offset in pixels relative to center |
-
-The generated `<design>_ui.h` declares `void volume_level_set_value(int32_t value);`.
-Call it after the view has been created (for example from user callbacks); the
-implementation clamps the value and updates the linear fill, arc sweep, or segment colors and the
-optional numeric label. Both loading modes have no value, numeric label, or `set_value`;
-their generated `<id>_start(void)` and `<id>_stop(void)` functions resume and pause motion.
-Both use a repeating 33 ms timer but compute phase using elapsed milliseconds.
-For `loading`, `arcStartAngle` is the initial phase and `arcDirection` controls rotation.
-`loading-slide` eases out and back inside the horizontal track and ignores
-`orientation`, `fillStart`, and `showTrack`.
-The generated APIs do not mutate the HML file. In the designer, select the control and drag its
-corner or edge handles to resize it.
-
----
 
 ## Attribute Classification Reference
 

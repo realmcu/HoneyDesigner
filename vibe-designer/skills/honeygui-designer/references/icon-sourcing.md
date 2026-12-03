@@ -144,6 +144,8 @@ curl -X POST http://localhost:38912/api/svg-to-image -H "Content-Type: applicati
 | `overwrite` | 可选 | 默认 `false`；同名已存在返回 `ASSET_EXISTS`(409)，加此参数可强制替换 |
 
 成功返回 `data.assetPath`（形如 `assets/icon_bt.png`），直接填进 HML。
+项目在 `project.json` 声明了 `resourceGroups` 时，`assets/` 根目录不参与转换：把 PNG 移进组目录
+（如 `assets/ota/icon_bt.png`），HML 按新路径引用。
 
 > resvg 硬禁 `<image>` 与任何 `data:`/网络引用——Iconify 图标天然只是矢量 `path`，不含这些，无需担心。
 > **图标里别放文字**：图标取材走纯矢量图标，不涉及 `<text>`；界面文案一律用 HML 的 `hg_label` 渲染。

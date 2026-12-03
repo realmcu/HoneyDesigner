@@ -2,7 +2,7 @@
 <!--
   示例：设置页（HoneyGUI 引擎方言）
   演示点：可滚动 hg_list + hg_list_item、toggle 图片按钮（代替 LVGL 的 switch）、
-          值显示 + 调节按钮（代替 LVGL 的 slider）、<events> 事件结构。
+          值显示 + 调节按钮（代替 LVGL 的 slider）、clickCallback 回调。
 
   ⚠️ 图像路径（如 assets/icon_back.png）是占位符，仅演示结构。实际项目中需准备资源、
      放入 assets/ 目录；图像路径以 "assets/" 开头（仿真/编译时扩展自动把 png 转为 bin）。
@@ -19,65 +19,66 @@
              backgroundColor="#000000">
 
       <!-- 返回按钮（图片按钮，点击调用 C 回调） -->
-      <hg_button id="btn_back" x="20" y="20" width="44" height="44"
+      <!-- 圆屏：所有内容保持在半径 227 的内切圆内 -->
+      <hg_button id="btn_back" x="95" y="48" width="44" height="44"
                  imageOn="assets/icon_back_on.png" imageOff="assets/icon_back.png"
                  clickCallback="go_back" />
 
       <!-- 页面标题 -->
-      <hg_label id="lbl_title" x="127" y="24" width="200" height="40"
+      <hg_label id="lbl_title" x="147" y="50" width="180" height="40"
                 text="Settings" fontSize="24" color="#FFFFFF"
                 hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
 
       <!-- 可滚动设置列表 -->
-      <hg_list id="list_settings" x="20" y="80" width="414" height="354"
+      <hg_list id="list_settings" x="67" y="100" width="320" height="280"
                direction="VERTICAL" style="LIST_CLASSIC"
-               itemWidth="414" itemHeight="80" space="8"
+               itemWidth="320" itemHeight="80" space="8"
                noteNum="4" autoAlign="true" inertia="true">
 
         <!-- WiFi 开关（toggle 按钮：两张图片表达 on/off） -->
-        <hg_list_item id="row_wifi" x="0" y="0" width="414" height="80">
-          <hg_image id="icon_wifi" x="10" y="15" width="50" height="50" src="assets/icon_wifi.png" />
-          <hg_label id="lbl_wifi" x="75" y="25" width="180" height="30"
-                    text="WiFi" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Regular.ttf" />
-          <hg_button id="btn_wifi" x="334" y="25" width="60" height="30"
+        <hg_list_item id="row_wifi" x="0" y="0" width="320" height="80">
+          <hg_image id="icon_wifi" x="8" y="18" width="44" height="44" src="assets/icon_wifi.png" />
+          <hg_label id="lbl_wifi" x="62" y="25" width="180" height="30"
+                    text="WiFi" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" />
+          <hg_button id="btn_wifi" x="252" y="18" width="60" height="44"
                      toggleMode="true" initialState="on"
                      imageOn="assets/switch_on.png" imageOff="assets/switch_off.png"
                      onCallback="wifi_on" offCallback="wifi_off" />
         </hg_list_item>
 
         <!-- Bluetooth 开关 -->
-        <hg_list_item id="row_bt" x="0" y="0" width="414" height="80">
-          <hg_image id="icon_bt" x="10" y="15" width="50" height="50" src="assets/icon_bt.png" />
-          <hg_label id="lbl_bt" x="75" y="25" width="180" height="30"
-                    text="Bluetooth" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Regular.ttf" />
-          <hg_button id="btn_bt" x="334" y="25" width="60" height="30"
+        <hg_list_item id="row_bt" x="0" y="0" width="320" height="80">
+          <hg_image id="icon_bt" x="8" y="18" width="44" height="44" src="assets/icon_bt.png" />
+          <hg_label id="lbl_bt" x="62" y="25" width="180" height="30"
+                    text="Bluetooth" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" />
+          <hg_button id="btn_bt" x="252" y="18" width="60" height="44"
                      toggleMode="true" initialState="off"
                      imageOn="assets/switch_on.png" imageOff="assets/switch_off.png"
                      onCallback="bt_on" offCallback="bt_off" />
         </hg_list_item>
 
         <!-- 亮度：值显示 + 调节按钮（HoneyGUI 无原生 slider） -->
-        <hg_list_item id="row_brightness" x="0" y="0" width="414" height="80">
-          <hg_image id="icon_brightness" x="10" y="15" width="50" height="50" src="assets/icon_brightness.png" />
-          <hg_label id="lbl_brightness" x="75" y="25" width="150" height="30"
-                    text="Brightness" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Regular.ttf" />
-          <hg_label id="lbl_brightness_value" x="230" y="25" width="60" height="30"
+        <hg_list_item id="row_brightness" x="0" y="0" width="320" height="80">
+          <hg_image id="icon_brightness" x="8" y="18" width="44" height="44" src="assets/icon_brightness.png" />
+          <hg_label id="lbl_brightness" x="62" y="25" width="100" height="30"
+                    text="Brightness" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" />
+          <hg_label id="lbl_brightness_value" x="164" y="25" width="50" height="30"
                     text="70%" fontSize="18" color="#00FF88"
-                    hAlign="RIGHT" fontFile="/NotoSansSC-Regular.ttf" />
-          <hg_button id="btn_bright_down" x="300" y="25" width="40" height="40"
+                    hAlign="RIGHT" fontFile="/NotoSansSC-Medium.ttf" />
+          <hg_button id="btn_bright_down" x="220" y="18" width="44" height="44"
                      imageOn="assets/btn_minus_on.png" imageOff="assets/btn_minus.png"
                      clickCallback="brightness_down" />
-          <hg_button id="btn_bright_up" x="354" y="25" width="40" height="40"
+          <hg_button id="btn_bright_up" x="268" y="18" width="44" height="44"
                      imageOn="assets/btn_plus_on.png" imageOff="assets/btn_plus.png"
                      clickCallback="brightness_up" />
         </hg_list_item>
 
         <!-- 关于（图片按钮，点击调用回调） -->
-        <hg_list_item id="row_about" x="0" y="0" width="414" height="80">
-          <hg_image id="icon_about" x="10" y="15" width="50" height="50" src="assets/icon_info.png" />
-          <hg_label id="lbl_about" x="75" y="25" width="200" height="30"
-                    text="About" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Regular.ttf" />
-          <hg_button id="btn_about" x="334" y="25" width="60" height="40"
+        <hg_list_item id="row_about" x="0" y="0" width="320" height="80">
+          <hg_image id="icon_about" x="8" y="18" width="44" height="44" src="assets/icon_info.png" />
+          <hg_label id="lbl_about" x="62" y="25" width="180" height="30"
+                    text="About" fontSize="18" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" />
+          <hg_button id="btn_about" x="268" y="18" width="44" height="44"
                      imageOn="assets/icon_chevron_on.png" imageOff="assets/icon_chevron.png"
                      clickCallback="go_to_about" />
         </hg_list_item>

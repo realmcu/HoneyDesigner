@@ -7,7 +7,7 @@ HML 是一种基于 XML 的标记语言，由 HoneyGUI Design 用于描述嵌入
 HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui` 和 `lvgl`。
 每个项目通过 `project.json` → `targetEngine` 锁定唯一一个引擎。某个组件可能在两个引擎上
 都可用、仅在一个引擎上可用，或两个都不可用。**只能使用当前项目引擎下标记为可用（✓）的组件。**
-标记为 "暂不支持，勿用" / "planned" / "unsupported" 的组件
+标记为 "暂不支持，勿用" / "unsupported" 的组件
 对该引擎绝不可使用。
 
 ## 引擎支持模型（务必先读）
@@ -17,8 +17,7 @@ HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui
 1. 标题正下方的一行可读说明，例如 `引擎: ✓HoneyGUI ✓LVGL`。
 2. 下一行的机器可解析 HTML 注释，例如 `<!-- engine: honeygui=ready lvgl=ready -->`。
 
-> ⚠️ HTML 注释形式**由工具消费**（按引擎的分发过滤器 + CI
-> 漂移检查）。请保持其精确格式：`<!-- engine: honeygui=<status> lvgl=<status> -->`，
+> HTML 注释形式保持机器可解析的精确格式：`<!-- engine: honeygui=<status> lvgl=<status> -->`，
 > 其中 `<status>` ∈ `ready` | `unsupported`。不要随意自由书写。
 
 | 状态 | 含义 | 可用? |
@@ -36,37 +35,51 @@ HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui
 | `引擎: 仅LVGL` | honeygui=unsupported, lvgl=ready |
 | `引擎: 暂不支持，勿用` | honeygui=unsupported, lvgl=unsupported |
 
-> **真相来源是代码，而非本文档。** 该矩阵派生自两个代码生成
-> 注册表（`src/codegen/honeygui/components/index.ts`、`src/codegen/lvgl/components/index.ts`）
-> 以及 `ComponentLibrary.tsx` 的 `engineSupport`。当它们与某个存在于注册表中的 `unsupported`
-> Generator 不一致时，以 `engineSupport` 为准（已注册的 Generator ≠ ready）。
+> 维护者注意：该矩阵派生自两个代码生成注册表（`src/codegen/honeygui/components/index.ts`、
+> `src/codegen/lvgl/components/index.ts`）以及 `ComponentLibrary.tsx` 的 `engineSupport`，两者不一致时以 `engineSupport` 为准。
+> 对编写 HML 的人来说本文档就是依据：其他地方的示例与本文规则不一致时，以本文为准。
 
 
-## hg_view 不能嵌套 hg_view!!!!
+## 关键规则
 
-- 不能有父子 hg_view 关系
-- hg_view 的 xy 坐标只在 webview 画布上有意义，在 GUI 上没有意义，所以改变 xy 使视图集形成网格效果 (0,0;a,0;2a,0;0,b;a,b;.....)
+### 视图
 
-## 只有字体文件在 assets 文件夹中，hg_label 才能访问它们!!!
+- `hg_view` 不能包含另一个 `hg_view`。页面是 `<view>` 下平级的 `hg_view`；页内的分组、卡片、可点击区域用 `hg_window`。
+- `hg_view` 的 x/y 只决定页面在设计器画布上的位置，生成代码会忽略。多个页面按滑动方向平铺，避免在画布上重叠，
+  例如步长取 `round(屏幕尺寸 × 1.2)`：454×454 屏幕上 `x = 0, 545, 1090, …`。
 
-- 回退方案：如果 assets 文件夹中没有字体文件，将 fallback 文件夹中的字体文件复制到 assets 文件夹，并使用这些回退字体文件。
+### 字体
 
-## 请设置 hg_label 的字体文件。
+- `hg_label`、`hg_time_label`、`hg_timer_label` 必须设置 `fontFile`，且文件必须在 `assets/` 中。
+- 打开项目时如果 `assets/` 中没有任何字体，扩展会放入 `NotoSansSC-Medium.ttf`（简体中文，覆盖 CJK、拉丁字母和数字），
+  因此通常可以直接使用 `/NotoSansSC-Medium.ttf`。
+- `fontFile` 指向 ttf 源文件；`.bin` 是构建产物，不是字体源。
+- 如果 `assets/` 中仍然没有字体，请用户在设计器中添加，不要从扩展安装目录或系统目录复制。
+- 位图字体只包含构建时收集到的字形：使用该字体的所有 label 的 `text`，加上它们的 `characterSets`。
+  运行时才变化的文字（时钟、计时器、由 C 设置的传感器数值）需要 `characterSets`，值是写在单引号属性里的 JSON 数组，
+  例如 `characterSets='[{"type":"string","value":"0123456789:- "}]'`（`type` 可为 `string` / `range`（如 `"0x20-0x7E"`）/ `file` / `codepage`）。
+  设计器创建 `hg_time_label` 和 `hg_timer_label` 时会自动加上述数字集，手写 HML 时需要自己加。
 
-## 不能使用相对文件路径
-- 所有资源文件的路径是 '/' + '从 assets 文件夹开始的相对路径'
-- 示例：'/NotoSansSC-Bold.ttf' 是正确的，'NotoSansSC-Bold.ttf' 会出错。
+### 文件路径约定（两类，不要混用）
 
-## 如果需要，在 src\user 中编写空的用户 C 函数（仅用于 GUI 模拟器编译通过）
-- 示例：``` void func1(void *a, void *b) { (void)a; (void)b; gui_log("func1\n"); } ```
-- 如果不需要，就不要写。
-- 在 src\user\NewProjectxxxMain_user.c 和 src\user\NewProjectxxx4Main_user.h 中
-- 在事件设置中，如果选择调用函数，需要先在 src\user 中编写空的 C 函数
-- 这些函数内部可以为空或只打印日志
-- 只能在 src\user 文件夹中！！！不要在其他文件夹中写
-- 其他文件夹的 C 文件是工具自动生成的，不能被你编辑
+- 图像类路径（`src` / `imageOn` / `imageOff`）：必须以 `assets/` 开头，例如 `assets/icon.png`。
+  这与设计器生成的形式一致，画布预览和代码生成都按此解析。错误写法：`/icon.bin`、`icon.png`。
+- 字体路径（`fontFile`）：必须以 `/` 开头（相对 assets 文件夹），例如 `/NotoSansSC-Medium.ttf`。
+  错误写法：`NotoSansSC-Medium.ttf`、`assets/x.ttf`。
+- 图像引用源文件（`.png` / `.gif` / ...）；`.bin` 在构建时生成，不要引用 `.bin`。
+- **资源组**：项目可以在 `project.json` 中声明 `resourceGroups`，每个组是 `assets/` 下的一个子目录（例如 `ota`）。
+  组内路径 `assets/ota/bg.png` 是正确写法，不要改回 `assets/bg.png`。声明了资源组的项目只转换组目录，
+  `assets/` 根目录下的文件会被忽略，因此新资源应放进组目录。
 
+### 用户 C 函数
 
+- `clickCallback`、`onCallback`、`offCallback`、`callFunction` 引用的函数通过 `extern` 声明调用，必须有函数体，否则仿真链接失败。
+- 写在 `src/user/<design>_user.c`（其他文件需要时在 `<design>_user.h` 中声明）：
+  `void my_handler(void *obj, gui_event_t *e) { GUI_UNUSED(obj); GUI_UNUSED(e); }`
+- `switchInFunctionName` / `switchOutFunctionName` 的签名是 `void fn(gui_view_t *view)`（§6.1）。
+- 自己的代码写在 `src/user/`，向已有用户文件追加内容，不要覆盖。其他 C 文件会重新生成，
+  但 `src/callbacks/*_callbacks.c` 中 `/* USER CODE BEGIN x */ … /* USER CODE END x */` 区域内的代码会保留（生成的 toggle 处理函数就在这里）。
+- `<design>` 是 HML 文件名去掉 `.hml`（`ui/main.hml` → `src/user/main_user.c`）。
 
 ---
 
@@ -167,9 +180,9 @@ HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui
 ```xml
 <view>
     <hg_view id="view_home" x="0" y="0" width="454" height="454" entry="true">
-        <hg_label id="lbl1" x="10" y="10" width="100" height="24" text="Hello" />
+        <hg_label id="lbl1" x="10" y="10" width="100" height="24" text="Hello" fontFile="/NotoSansSC-Medium.ttf" />
     </hg_view>
-    <hg_view id="view_settings" x="0" y="0" width="454" height="454">
+    <hg_view id="view_settings" x="545" y="0" width="454" height="454">
         <!-- another screen -->
     </hg_view>
 </view>
@@ -221,7 +234,7 @@ HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui
 {
   "version": 1,
   "styles": [
-    { "id": "title_text", "name": "标题文字", "props": { "fontSize": "32", "color": "#FFFFFF", "fontFile": "SourceHanSansCN_Medium" } },
+    { "id": "title_text", "name": "标题文字", "props": { "fontSize": 32, "color": "#FFFFFF", "fontFile": "/NotoSansSC-Medium.ttf" } },
     { "id": "card_bg", "name": "卡片背景", "props": { "backgroundColor": "#22262B", "borderRadius": 12, "border": "1px solid #3A3F46" } }
   ]
 }
@@ -230,7 +243,8 @@ HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui
 组件用 `styleName` 引用：
 
 ```xml
-<hg_label id="lbl_title" styleName="title_text" x="20" y="16" width="200" height="40" text="Hello"/>
+<hg_label id="lbl_title" styleName="title_text" x="127" y="40" width="200" height="40" text="Hello"/>
+<!-- fontFile 由样式提供；样式展开后 label 仍需有 fontFile -->
 ```
 
 解析规则：
@@ -364,7 +378,7 @@ commit `340bc18`（2026-06-15）从 `engineSupport` 重新生成的快照。
 
 
 
-### 6.4 `hg_list` — 列表容器
+### 6.3 `hg_list` — 列表容器
 
 引擎: ✓HoneyGUI ✓LVGL
 <!-- engine: honeygui=ready lvgl=ready -->
@@ -413,18 +427,19 @@ commit `340bc18`（2026-06-15）从 `engineSupport` 重新生成的快照。
 - **默认尺寸**: 300×400
 - **C API（HoneyGUI）**: `gui_list_create` · **C API（LVGL）**: `lv_list_create`
 
-### 6.5 `hg_list_item` — 列表项
+### 6.4 `hg_list_item` — 列表项
 
 引擎: ✓HoneyGUI ✓LVGL
 <!-- engine: honeygui=ready lvgl=ready -->
 
-`hg_list` 的子元素。组件库中不提供——由列表自动管理。
+`hg_list` 的子元素。设计器通过列表添加列表项，组件库中不单独提供；
+在 HML 中把每个列表项显式写成 `hg_list` 的子元素。
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
 | `index` | number | auto-assigned | 列表项索引（按位置排序） |
 
-### 6.6 `hg_menu_cellular` — 蜂窝菜单
+### 6.5 `hg_menu_cellular` — 蜂窝菜单
 
 引擎: 仅HoneyGUI（LVGL 暂未实现）
 <!-- engine: honeygui=ready lvgl=unsupported -->
@@ -440,7 +455,7 @@ commit `340bc18`（2026-06-15）从 `engineSupport` 重新生成的快照。
 
 - **默认尺寸**: 动态（匹配项目分辨率）
 
-### 6.7 `hg_canvas` — 画布（未实现）
+### 6.6 `hg_canvas` — 画布（未实现）
 
 引擎: 暂不支持，勿用
 <!-- engine: honeygui=unsupported lvgl=unsupported -->
@@ -580,14 +595,14 @@ V202S 配对界面示例：
 ```xml
 <hg_label id="asm_scan_text" x="40" y="110" width="280" height="40"
           text="Scan code pairing" i18nKey="pairing.scan_code"
-          fontFile="/font/Arial.ttf" fontSize="22" hAlign="CENTER" vAlign="MID" />
+          fontFile="/NotoSansSC-Medium.ttf" fontSize="22" hAlign="CENTER" vAlign="MID" />
 ```
 
 #### 字体
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `fontFile` | string | — | 字体文件路径（相对于 assets） |
+| `fontFile` | string | — | 字体路径：`/` + `assets/` 内的路径，例如 `/NotoSansSC-Medium.ttf` |
 | `fontSize` | number | 16 | 字体大小（像素） |
 | `fontType` | enum | bitmap | `bitmap` / `vector` |
 | `renderMode` | enum | 4 | 抗锯齿位数：`1` / `2` / `4` / `8` |
@@ -633,7 +648,7 @@ V202S 配对界面示例：
 | `timerType` | enum | stopwatch | `stopwatch`（正计时）/ `countdown`（倒计时） |
 | `timerInitialValue` | number | 0 | 初始值（秒） |
 | `timerFormat` | enum | HH:MM:SS | `HH:MM:SS` / `MM:SS` / `MM:SS:MS` / `SS` |
-| `timerAutoStart` | boolean | true | 自动启动定时器 |
+| `timerAutoStart` | boolean | true | 页面创建时自动启动定时器 |
 
 - **默认尺寸**：100×24
 - **C API**：`gui_text_create` / `gui_scroll_text_create`
@@ -672,12 +687,10 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 引擎: ✓HoneyGUI ✓LVGL
 <!-- engine: honeygui=ready lvgl=ready -->
 
-类似带定时器模式的 `hg_label`，但默认**不**自动启动。
+属性与 `hg_label` 定时器模式相同（`timerType`、`timerFormat`、`timerInitialValue`、`timerAutoStart`），不需要 `isTimerLabel`。
 
-| 属性 | 类型 | 默认值 | 说明 |
-|-----------|------|---------|-------------|
-| *(继承所有 hg_label 定时器属性)* | | | |
-| `timerAutoStart` | boolean | **false** | 不自动启动（与 hg_label 不同） |
+- 省略 `timerAutoStart` 时自动启动（`true`）。设计器创建计时标签时会写上 `timerAutoStart="false"`，请以属性为准，不要凭默认值假设。
+- `timerAutoStart="false"` 时，用 `controlTimer` 动作启动和停止计时（§11.3）。
 
 - **默认尺寸**：120×24
 
@@ -690,7 +703,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `src` | string | — | 图像文件路径（相对于 assets） |
+| `src` | string | — | 以 `assets/` 开头的图像文件路径 |
 | `blendMode` | string | — | 混合模式（见下文） |
 | `fgColor` | string | — | A8 模式的前景重着色（格式：`0xFFRRGGBB`） |
 | `bgColor` | string | — | A8 BGFG 模式的背景色 |
@@ -742,7 +755,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `src` | string | — | GIF 文件路径（相对于 assets，例如 `assets/anim.gif`） |
+| `src` | string | — | 以 `assets/` 开头的 GIF 文件路径，例如 `assets/anim.gif` |
 
 - **默认尺寸**：100×100
 - **C API**：`gui_gif_create_from_fs`，头文件：`gui_gif.h`
@@ -760,7 +773,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `src` | string | — | 视频文件路径（相对于 assets，例如 `assets/clip.mp4`） |
+| `src` | string | — | 以 `assets/` 开头的视频文件路径，例如 `assets/clip.mp4` |
 | `frameRate` | number | 30 | 播放帧率（FPS） |
 | `autoPlay` | boolean | true | 创建后自动开始播放 |
 | `loop` | boolean | false | 无限循环播放 |
@@ -892,12 +905,13 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 | 属性 | 类型 | 默认值 | 范围 | 说明 |
 |-----------|------|---------|-------|-------------|
 | `radius` | number | 40 | ≥ 0 | 弧形半径 |
-| `startAngle` | number | 0 | — | 起始角度（度） |
+| `startAngle` | number | 0 | — | 起始角度（度）；0° 在 3 点钟方向，顺时针增大，12 点钟为 270 |
 | `endAngle` | number | 270 | — | 结束角度（度） |
 | `strokeWidth` | number | 8 | ≥ 0 | 描边宽度 |
 | `color` | color | #007acc | — | 弧形颜色 |
 | `opacity` | number | 255 | 0–255 | 不透明度 |
 | `useGradient` | boolean | false | — | 启用渐变 |
+| `gradientStops` | JSON array | — | — | 色标 `[{"position":0,"color":"#00FF88"},{"position":1,"color":"#00C2FF"}]`，`useGradient` 为 true 时生效 |
 | `arcGroup` | string | "" | — | 弧形组标识符（用于将多个弧形分组） |
 
 - **默认尺寸**：96×96
@@ -929,6 +943,22 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 | `shadowDirection` | enum | bottom-right | 仅 HoneyGUI：`top-left` / `top` / `top-right` / `left` / `center` / `right` / `bottom-left` / `bottom` / `bottom-right` |
 | `shadowDistance` | number | 4 | 仅 HoneyGUI：阴影偏移长度（0–64 像素） |
 
+
+#### 按钮模式
+
+仅 HoneyGUI：`hg_circle`、`hg_rect`、`hg_image` 不需要额外图片即可作为按钮使用。
+LVGL 只保留 `dual-state` 的初始颜色，交互部分生成 TODO 注释。
+
+| 属性 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `buttonMode` | enum | `none` | `none` / `opacity`（按下时变暗）/ `dual-state`（点击在两种状态间切换）；`hg_image` 还支持 `blink` |
+| `buttonPressedOpacity` / `buttonReleasedOpacity` | number | 128 / 255 | `opacity` 模式（`hg_circle` / `hg_rect`） |
+| `buttonInitialState` | `on` \| `off` | `off` | `dual-state` 初始状态 |
+| `buttonStateOnColor` / `buttonStateOffColor` | color | #00FF00 / #FF0000 | `dual-state` 填充色（`hg_circle` / `hg_rect`） |
+| `buttonStateOnImage` / `buttonStateOffImage` | string | — | `dual-state` 图片（`hg_image`，`assets/` 路径） |
+| `buttonBlinkOpacityMin` / `buttonBlinkOpacityMax` | number | 50 / 255 | `blink` 模式（`hg_image`） |
+
+点击动作仍写在 `<events>` 中。
 
 - **默认尺寸**：80×80
 - **C API**：`gui_circle_create`
@@ -964,7 +994,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 | `shadowDirection` | enum | bottom-right | 仅 HoneyGUI：`top-left` / `top` / `top-right` / `left` / `center` / `right` / `bottom-left` / `bottom` / `bottom-right` |
 | `shadowDistance` | number | 4 | 仅 HoneyGUI：阴影偏移长度（0–64 像素） |
 
-> `hg_rect` 同样支持与 `hg_circle` 相同的**按钮模式**属性。
+> `hg_rect` 支持与 `hg_circle` 相同的按钮模式属性（§9.2）。
 
 - **默认尺寸**：120×80
 - **C API**：`gui_rect_create`
@@ -1002,7 +1032,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `src` | string | — | SVG 文件路径（相对于 assets，必须以 `/` 开头） |
+| `src` | string | — | SVG 文件路径，必须以 `assets/` 开头，例如 `assets/shape.svg` |
 
 - **默认尺寸**：100×100
 - **C API (HoneyGUI)**：`gui_svg_create_from_file`
@@ -1018,7 +1048,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `src` | string | — | 形状蒙版文件路径（相对于 assets） |
+| `src` | string | — | 以 `assets/` 开头的形状蒙版文件路径 |
 | `distortion` | number | 10 | 扭曲强度（%） |
 | `region` | number | 50 | 效果范围（%） |
 | `movable` | boolean | false | 允许拖动玻璃 |
@@ -1042,6 +1072,99 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 - **默认尺寸**：200×200
 - **C API**：`effect_{particleEffect}_create`（如 `effect_snow_create`）
 
+### 9.8 `hg_progress` — 进度条
+
+引擎: 仅HoneyGUI（LVGL 暂未实现）
+<!-- engine: honeygui=ready lvgl=unsupported -->
+
+LVGL 项目改用 `hg_progressbar`。它是叶子控件，不是容器，也不能包含 HML 子控件。
+内部生成一个窗口；线性模式生成轨道与填充矩形，直线分段模式生成最多 64 个矩形段，圆弧及逆时针仪表盘模式生成轨道与填充弧，圆弧分段模式生成最多 64 个弧段，圆点刻度环模式生成最多 64 个圆点；`loading` 模式生成旋转弧，`loading-slide` 模式生成横向往返滑动的短条。
+这是只显示数值的进度条，不是可拖动滑块。
+数值模式的初始值在创建时显示，运行时更新必须调用生成的 C 接口；两种加载模式都没有数值。
+
+```xml
+<hg_progress id="volume_level" x="20" y="40" width="220" height="24"
+             progressMode="linear" orientation="horizontal" fillStart="left" borderRadius="12"
+             min="0" max="100" value="50"
+             activeColor="#3edb88" activeOpacity="255"
+             inactiveColor="#343b42" inactiveOpacity="255" />
+<hg_progress id="level_steps" x="20" y="80" width="220" height="24"
+             progressMode="segmented" segmentCount="12" segmentGap="3" fillStart="left"
+             borderRadius="4" min="0" max="100" value="50"
+             activeColor="#3edb88" activeOpacity="255"
+             inactiveColor="#343b42" inactiveOpacity="255" />
+<hg_progress id="battery" x="20" y="110" width="220" height="24"
+             progressMode="segmented" segmentCount="12" value="15"
+             colorMode="state" thresholdLow="20" thresholdHigh="50"
+             zoneLowColor="#e8564a" zoneMidColor="#f2b33d" zoneHighColor="#3edb88"
+             inactiveColor="#343b42" />
+<hg_progress id="dial_level" x="20" y="120" width="100" height="100"
+             progressMode="arc" arcStartAngle="-90" arcSweepAngle="360"
+             arcStrokeWidth="8" min="0" max="100" value="50"
+             showValueLabel="true" valueLabelFormat="percent" valueLabelColor="#ffffff"
+             fontSize="16" fontFile="/NotoSansSC-Medium.ttf" fontType="bitmap"
+             activeColor="#4945b5" inactiveColor="#dcd9ff" />
+<hg_progress id="dial_steps" x="140" y="120" width="100" height="100"
+             progressMode="arc-segmented" segmentCount="8" arcSegmentGap="8"
+             arcStartAngle="-90" arcSweepAngle="360" arcDirection="counterclockwise" arcStrokeWidth="8"
+             min="0" max="100" value="50"
+             activeColor="#4945b5" inactiveColor="#dcd9ff" />
+<hg_progress id="dial_gauge" x="20" y="240" width="100" height="100"
+             progressMode="arc-gauge" arcStartAngle="-45" arcSweepAngle="270"
+             arcDirection="counterclockwise" arcStrokeWidth="8" value="58"
+             showValueLabel="true" activeColor="#3edb88" inactiveColor="#343b42" />
+<hg_progress id="dial_dots" x="140" y="240" width="100" height="100"
+             progressMode="arc-dots" segmentCount="24" arcStrokeWidth="6"
+             arcStartAngle="-90" arcSweepAngle="360" value="62"
+             showValueLabel="true" colorMode="positional"
+             thresholdLow="30" thresholdHigh="70"
+             zoneLowColor="#3edb88" zoneMidColor="#f2b33d" zoneHighColor="#e8564a"
+             inactiveColor="#343b42" />
+<hg_progress id="busy" x="260" y="240" width="64" height="64"
+             progressMode="loading" spinArcLen="90" spinPeriod="1600"
+             spinAutostart="true" showTrack="true" arcStartAngle="-90"
+             arcDirection="clockwise" arcStrokeWidth="8"
+             activeColor="#3edb88" inactiveColor="#343b42" />
+<hg_progress id="busy_bar" x="20" y="350" width="220" height="24"
+             progressMode="loading-slide" spinPeriod="1600"
+             spinAutostart="true" slideLengthPercent="25" borderRadius="12"
+             activeColor="#3edb88" inactiveColor="#343b42" />
+```
+
+| 属性 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `progressMode` | 枚举 | linear | `linear`、`segmented`、`arc`、`arc-segmented`、`arc-gauge`（逆时针 270° 仪表盘）、`arc-dots`（圆点刻度环）、`loading`（旋转弧）或 `loading-slide`（横向滑动加载） |
+| `segmentCount` | 整数 (1-64) | 12；`arc-dots` 为 24 | 分段数或圆点数，仅分段和圆点模式适用 |
+| `segmentGap` | 非负整数 | 3 | 段间距（像素），仅直线分段模式 |
+| `arcStartAngle` | 数字 (-360 至 360) | -90；`arc-gauge` 为 -45 | 弧形/圆点起始角度（度；右侧为 0，顺时针为正） |
+| `arcSweepAngle` | 数字 (1-360) | 360；`arc-gauge` 为 270 | 弧形/圆点扫过角度（度） |
+| `arcDirection` | 枚举 | clockwise；`arc-gauge` 为 counterclockwise | `clockwise` 顺时针或 `counterclockwise` 逆时针，均从 `arcStartAngle` 开始 |
+| `arcStrokeWidth` | 正整数 | 8；`arc-dots` 为 6 | 弧线宽度或圆点直径（像素），受控件尺寸限制 |
+| `spinArcLen` | 整数 (10-180) | 90 | 仅 `loading`：旋转弧长（度） |
+| `spinPeriod` | 整数 (400-10000) | 1600 | `loading` 为转一圈所需毫秒数；`loading-slide` 为完整往返周期，均按真实经过时间计算 |
+| `slideLengthPercent` | 整数 (5-90) | 25 | 仅 `loading-slide`：短条宽度占轨道宽度的百分比，短条始终位于轨道内 |
+| `spinAutostart` | 布尔值 | true | 两种加载模式：创建后自动开始运动 |
+| `showTrack` | 布尔值 | true | 仅 `loading`：显示固定的完整 360° 底环，底环不会旋转 |
+| `arcSegmentGap` | 非负数字 | 8 | 弧段之间的角度间隙（度），每段至少保留 1 度 |
+| `orientation` | 枚举 | horizontal | 仅直线模式：`horizontal` 或 `vertical`（从下到上填充）；在设计器中切换方向会交换宽高 |
+| `fillStart` | 枚举 | 水平 left，垂直 bottom | 仅直线模式：水平 `left` / `right`，垂直 `bottom` / `top` |
+| `borderRadius` | 非负整数 | 12 | 直线与 `loading-slide` 模式：轨道/填充或每段的圆角半径，上限为较短边的一半 |
+| `min`、`max`、`value` | int32 | 0、100、50 | 范围及初始值，超出范围时截断 |
+| `activeColor`、`inactiveColor` | #RRGGBB | #3edb88、#343b42 | 已填充及未填充颜色 |
+| `activeOpacity`、`inactiveOpacity` | 整数 (0-255) | 255 | 已填充及未填充透明度（0 完全透明、255 不透明） |
+| `colorMode` | 枚举 | single | 仅分段与圆点模式：`single` 使用原有 `activeColor`；`positional` 按已点亮段的位置分区配色；`state` 按当前数值给所有已点亮段统一配色。连续模式忽略此项。 |
+| `thresholdLow`、`thresholdHigh` | 整数 (0-100) | 固定分区：30、70；状态阈值：20、50 | 按 `min`-`max` 区间的百分比计算，高阈值不能低于低阈值；等于阈值时进入下一档。固定分区按填充方向的每段起始位置判定。 |
+| `zoneLowColor`、`zoneMidColor`、`zoneHighColor` | #RRGGBB | 固定分区：#3edb88、#f2b33d、#e8564a；状态阈值：#e8564a、#f2b33d、#3edb88 | 三档已点亮颜色；未点亮段始终使用 `inactiveColor` / `inactiveOpacity`，已点亮段使用 `activeOpacity`。 |
+| `showValueLabel` | 布尔值 | false | 四种模式均可创建居中的数值标签 |
+| `valueLabelFormat` | 枚举 | percent | `percent` 显示四舍五入的区间百分比（如 `72%`）；`value` 显示当前整数值 |
+| `valueLabelColor` | #RRGGBB | #ffffff | 数值标签颜色 |
+| `fontSize`、`fontFile`、`fontType`、`renderMode` | 字体配置 | 16、空、bitmap、4 | 数值标签字体；固件显示需要指定 `assets/` 中的字体，如 `fontFile="/name.ttf"`；点阵字体按字号转换 |
+| `valueLabelOffsetX`、`valueLabelOffsetY` | 整数 | 0 | 相对于中心的标签位置偏移（像素） |
+
+生成的 `<design>_ui.h` 声明 `void volume_level_set_value(int32_t value);`。
+请在视图创建后（例如用户回调中）调用它更新直线填充、圆弧扫过角度、分段颜色及可选数值标签。`loading` 和 `loading-slide` 均没有数值、数值标签和 `set_value`，仅生成 `<id>_start(void)` 与 `<id>_stop(void)` 来继续或暂停运动。两种模式都使用 33ms 循环定时器，但相位由实际经过时间决定；旋转模式的 `arcStartAngle` 是初始相位，`arcDirection` 控制旋转方向；滑动模式在横向轨道内平滑往返，忽略 `orientation`、`fillStart` 和 `showTrack`。生成的接口不会修改 HML 文件。
+设计器中选中控件后，可拖动四角或四边的手柄缩放。
+
 ---
 
 ## 10. 多媒体控件
@@ -1058,7 +1181,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `src` | string | — | 动画文件路径（相对于 assets） |
+| `src` | string | — | 以 `assets/` 开头的动画文件路径 |
 | `autoplay` | boolean | true | 自动开始播放 |
 | `loop` | boolean | true | 循环播放 |
 
@@ -1076,7 +1199,7 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
-| `modelPath` | string | — | 模型文件路径（相对于 assets） |
+| `modelPath` | string | — | 以 `assets/` 开头的模型文件路径 |
 | `drawType` | enum | L3_DRAW_FRONT_AND_SORT | `L3_DRAW_FRONT_ONLY` / `L3_DRAW_FRONT_AND_BACK` / `L3_DRAW_FRONT_AND_SORT` |
 | `worldX` / `worldY` / `worldZ` | number | 0 / 0 / 30 | 世界坐标位置 |
 | `rotationX` / `rotationY` / `rotationZ` | number | 0 | 旋转（角度） |
@@ -1094,10 +1217,10 @@ fallback：如果 assets 文件夹中没有字体文件，则将 fallback 文件
 
 HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>` 子节点内。
 
-### 12.1 XML 语法
+### 11.1 XML 语法
 
 ```xml
-<hg_xxx id="btn1" x="0" y="0" width="100" height="40" text="Go">
+<hg_window id="win_go" x="0" y="0" width="100" height="44">
     <events>
         <event type="onClick">
             <action type="switchView" target="view2"
@@ -1105,7 +1228,7 @@ HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>
                     switchInStyle="SWITCH_IN_FROM_RIGHT_USE_TRANSLATION" />
         </event>
     </events>
-</hg_xxx>
+</hg_window>
 ```
 
 支持每个事件包含多个动作，以及每个组件包含多个事件：
@@ -1122,7 +1245,7 @@ HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>
 </events>
 ```
 
-### 12.2 事件类型
+### 11.2 事件类型
 
 | 事件 | 说明 | 额外属性 |
 |-------|-------------|------------------|
@@ -1136,11 +1259,12 @@ HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>
 | `onSwipeRight` | 向右滑动 | — |
 | `onSwipeUp` | 向上滑动 | — |
 | `onSwipeDown` | 向下滑动 | — |
+| `onSwipeLeftQuick` / `onSwipeRightQuick` / `onSwipeUpQuick` / `onSwipeDownQuick` | 边缘快速滑动 | `hg_view` / `hg_list` |
 | `onShow` | 视图显示 | 仅 `hg_view` |
 | `onHide` | 视图隐藏 | 仅 `hg_view` |
 | `onMessage` | 收到消息 | `message`（消息名称） |
 
-### 12.3 动作类型
+### 11.3 动作类型
 
 | 动作 | 属性 | 说明 |
 |--------|------------|-------------|
@@ -1158,14 +1282,22 @@ HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>
 ]
 ```
 
-### 12.4 组件事件支持矩阵
+### 11.4 组件事件支持矩阵
+
+来源于 `src/hml/eventTypes.ts` 的 `COMPONENT_SUPPORTED_EVENTS`。"通用" =
+`onClick`、`onLongPress`、`onKeyShortPress`、`onKeyLongPress`、`onMessage`；未列出的组件按通用处理。
 
 | 组件 | 支持的事件 |
-|-----------|-----------------|
-| `hg_view` | 全部（click、longPress、touch、key、swipe、lifecycle、message） |
-| `hg_button` | click（Normal：通过 press/release；Toggle：通过 clicked） |
-| `hg_label` | click、longPress、message |
-| `hg_image` | click、longPress、touchDown、touchUp、key、message |
+|------|-----------|
+| `hg_view` | 通用 + `onTouchDown`、`onTouchUp`、全部滑动事件（含 `*Quick`）、`onShow`、`onHide` |
+| `hg_list` | 通用 + 全部滑动事件（含 `*Quick`） |
+| `hg_window`、`hg_button`、`hg_image` | 通用 + `onTouchDown`、`onTouchUp` |
+| `hg_label`、`hg_time_label`、`hg_timer_label`、`hg_rect`、`hg_circle`、`hg_arc`、`hg_svg`、`hg_lottie`、`hg_video`、`hg_3d`、`hg_menu_cellular`、`hg_qbcode` 及所有未列出的组件 | 通用 |
+| `hg_switch`、`hg_checkbox`、`hg_radio`（LVGL） | `onClick`、`onCheckedChange`、按键事件、`onMessage` |
+| `hg_slider`、`hg_progressbar`、`hg_input`（LVGL） | `onClick`、`onValueChange`、按键事件、`onMessage` |
+
+- `<events>` 是事件声明，不是子组件，非容器组件也可以带。
+- `hg_button` 的 `onClick` 动作与 `clickCallback`（普通模式）或切换处理（切换模式）一起执行。
 
 
 ---
@@ -1191,7 +1323,7 @@ HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>
 ### 12.1 XML 表示
 
 ```xml
-<hg_image id="img1" x="0" y="0" width="100" height="100" src="icon.png"
+<hg_image id="img1" x="0" y="0" width="100" height="100" src="assets/icon.png"
           timers='[{"id":"t1","name":"Rotate","enabled":true,"interval":16,"reload":true,"mode":"preset","segments":[{"duration":3000,"actions":[{"type":"rotation","from":0,"to":360}]}]}]' />
 ```
 
@@ -1343,6 +1475,7 @@ HML 使用**事件 → 动作**模型。事件声明在任意组件的 `<events>
 | `hg_arc` | `gui_arc_create` | `lv_arc_create` |
 | `hg_circle` | `gui_circle_create` | `lv_obj_create` (circle) |
 | `hg_rect` | `gui_rect_create` | `lv_obj_create` (rect) |
+| `hg_progress` | 自定义生成器（窗口 + rect/arc/circle 子控件） | — (unsupported) |
 | `hg_svg` | `gui_svg_create_from_file` | `lv_image_create` (ThorVG) |
 | `hg_list` | `gui_list_create` | `lv_list_create` |
 | `hg_glass` | `gui_glass_create_from_fs` | — (unsupported) |
@@ -1417,12 +1550,14 @@ src/
             <!-- Time display -->
             <hg_time_label id="lbl_time" x="127" y="160" width="200" height="70"
                            timeFormat="HH:mm" fontSize="56" color="#FFFFFF"
-                           hAlign="CENTER" fontFile="roboto_56.bin" zIndex="1" />
+                           hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="1"
+                           characterSets='[{"type":"string","value":"0123456789:- "}]' />
 
             <!-- Date display -->
             <hg_time_label id="lbl_date" x="152" y="230" width="150" height="30"
                            timeFormat="MM-DD HH:mm" fontSize="18" color="#AAAAAA"
-                           hAlign="CENTER" fontFile="roboto_18.bin" zIndex="2" />
+                           hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" zIndex="2"
+                           characterSets='[{"type":"string","value":"0123456789:- "}]' />
 
             <!-- Steps arc -->
             <hg_arc id="arc_steps" x="179" y="300" width="96" height="96"
@@ -1433,26 +1568,26 @@ src/
         </hg_view>
 
         <!-- Menu screen -->
-        <hg_view id="view_menu" x="0" y="0" width="454" height="454"
+        <hg_view id="view_menu" x="545" y="0" width="454" height="454"
                  backgroundColor="#1a1a1a" zIndex="1">
 
 
 
-            <hg_list id="list_menu" x="20" y="60" width="414" height="380"
+            <hg_list id="list_menu" x="77" y="77" width="300" height="300"
                      direction="VERTICAL" style="LIST_CLASSIC"
-                     itemWidth="414" itemHeight="80" space="10"
+                     itemWidth="300" itemHeight="80" space="10"
                      noteNum="4" autoAlign="true" inertia="true" zIndex="1">
-                <hg_list_item id="item_0" x="0" y="0" width="414" height="80">
+                <hg_list_item id="item_0" x="0" y="0" width="300" height="80">
                     <hg_image id="icon_settings" x="20" y="15" width="50" height="50"
                               src="assets/icon_settings.png" zIndex="0" />
-                    <hg_label id="lbl_settings" x="90" y="25" width="200" height="30"
-                              text="Settings" fontSize="20" color="#FFFFFF" zIndex="1" />
+                    <hg_label id="lbl_settings" x="90" y="25" width="190" height="30"
+                              text="Settings" fontSize="20" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" zIndex="1" />
                 </hg_list_item>
-                <hg_list_item id="item_1" x="0" y="0" width="414" height="80">
+                <hg_list_item id="item_1" x="0" y="0" width="300" height="80">
                     <hg_image id="icon_health" x="20" y="15" width="50" height="50"
                               src="assets/icon_health.png" zIndex="0" />
-                    <hg_label id="lbl_health" x="90" y="25" width="200" height="30"
-                              text="Health" fontSize="20" color="#FFFFFF" zIndex="1" />
+                    <hg_label id="lbl_health" x="90" y="25" width="190" height="30"
+                              text="Health" fontSize="20" color="#FFFFFF" fontFile="/NotoSansSC-Medium.ttf" zIndex="1" />
                 </hg_list_item>
             </hg_list>
         </hg_view>
@@ -1481,7 +1616,7 @@ src/
 
 
 
-### 15.4 视图间滑动导航
+### 15.3 视图间滑动导航
 
 ```xml
 <hg_view id="view_page1" x="0" y="0" width="454" height="454" entry="true">
@@ -1493,10 +1628,10 @@ src/
         </event>
     </events>
     <hg_label id="lbl_p1" x="150" y="210" width="154" height="34"
-              text="Page 1 - Swipe Left" fontSize="20" color="#FFFFFF" hAlign="CENTER" />
+              text="Page 1 - Swipe Left" fontSize="20" color="#FFFFFF" hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
 </hg_view>
 
-<hg_view id="view_page2" x="0" y="0" width="454" height="454">
+<hg_view id="view_page2" x="545" y="0" width="454" height="454">
     <events>
         <event type="onSwipeRight">
             <action type="switchView" target="view_page1"
@@ -1505,103 +1640,12 @@ src/
         </event>
     </events>
     <hg_label id="lbl_p2" x="150" y="210" width="154" height="34"
-              text="Page 2 - Swipe Right" fontSize="20" color="#FFFFFF" hAlign="CENTER" />
+              text="Page 2 - Swipe Right" fontSize="20" color="#FFFFFF" hAlign="CENTER" fontFile="/NotoSansSC-Medium.ttf" />
 </hg_view>
 ```
 
 ---
 
-### `hg_progress` - 进度条（仅 HoneyGUI）
-
-引擎：HoneyGUI 就绪；LVGL 不支持。它是叶子控件，不是容器，也不能包含 HML 子控件。
-内部生成一个窗口；线性模式生成轨道与填充矩形，直线分段模式生成最多 64 个矩形段，圆弧及逆时针仪表盘模式生成轨道与填充弧，圆弧分段模式生成最多 64 个弧段，圆点刻度环模式生成最多 64 个圆点；`loading` 模式生成旋转弧，`loading-slide` 模式生成横向往返滑动的短条。
-这是只显示数值的进度条，不是可拖动滑块。
-数值模式的初始值在创建时显示，运行时更新必须调用生成的 C 接口；两种加载模式都没有数值。
-
-```xml
-<hg_progress id="volume_level" x="20" y="40" width="220" height="24"
-             progressMode="linear" orientation="horizontal" fillStart="left" borderRadius="12"
-             min="0" max="100" value="50"
-             activeColor="#3edb88" activeOpacity="255"
-             inactiveColor="#343b42" inactiveOpacity="255" />
-<hg_progress id="level_steps" x="20" y="80" width="220" height="24"
-             progressMode="segmented" segmentCount="12" segmentGap="3" fillStart="left"
-             borderRadius="4" min="0" max="100" value="50"
-             activeColor="#3edb88" activeOpacity="255"
-             inactiveColor="#343b42" inactiveOpacity="255" />
-<hg_progress id="battery" x="20" y="110" width="220" height="24"
-             progressMode="segmented" segmentCount="12" value="15"
-             colorMode="state" thresholdLow="20" thresholdHigh="50"
-             zoneLowColor="#e8564a" zoneMidColor="#f2b33d" zoneHighColor="#3edb88"
-             inactiveColor="#343b42" />
-<hg_progress id="dial_level" x="20" y="120" width="100" height="100"
-             progressMode="arc" arcStartAngle="-90" arcSweepAngle="360"
-             arcStrokeWidth="8" min="0" max="100" value="50"
-             showValueLabel="true" valueLabelFormat="percent" valueLabelColor="#ffffff"
-             fontSize="16" fontFile="/NotoSansSC-Medium.ttf" fontType="bitmap"
-             activeColor="#4945b5" inactiveColor="#dcd9ff" />
-<hg_progress id="dial_steps" x="140" y="120" width="100" height="100"
-             progressMode="arc-segmented" segmentCount="8" arcSegmentGap="8"
-             arcStartAngle="-90" arcSweepAngle="360" arcDirection="counterclockwise" arcStrokeWidth="8"
-             min="0" max="100" value="50"
-             activeColor="#4945b5" inactiveColor="#dcd9ff" />
-<hg_progress id="dial_gauge" x="20" y="240" width="100" height="100"
-             progressMode="arc-gauge" arcStartAngle="-45" arcSweepAngle="270"
-             arcDirection="counterclockwise" arcStrokeWidth="8" value="58"
-             showValueLabel="true" activeColor="#3edb88" inactiveColor="#343b42" />
-<hg_progress id="dial_dots" x="140" y="240" width="100" height="100"
-             progressMode="arc-dots" segmentCount="24" arcStrokeWidth="6"
-             arcStartAngle="-90" arcSweepAngle="360" value="62"
-             showValueLabel="true" colorMode="positional"
-             thresholdLow="30" thresholdHigh="70"
-             zoneLowColor="#3edb88" zoneMidColor="#f2b33d" zoneHighColor="#e8564a"
-             inactiveColor="#343b42" />
-<hg_progress id="busy" x="260" y="240" width="64" height="64"
-             progressMode="loading" spinArcLen="90" spinPeriod="1600"
-             spinAutostart="true" showTrack="true" arcStartAngle="-90"
-             arcDirection="clockwise" arcStrokeWidth="8"
-             activeColor="#3edb88" inactiveColor="#343b42" />
-<hg_progress id="busy_bar" x="20" y="350" width="220" height="24"
-             progressMode="loading-slide" spinPeriod="1600"
-             spinAutostart="true" slideLengthPercent="25" borderRadius="12"
-             activeColor="#3edb88" inactiveColor="#343b42" />
-```
-
-| 属性 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `progressMode` | 枚举 | linear | `linear`、`segmented`、`arc`、`arc-segmented`、`arc-gauge`（逆时针 270° 仪表盘）、`arc-dots`（圆点刻度环）、`loading`（旋转弧）或 `loading-slide`（横向滑动加载） |
-| `segmentCount` | 整数 (1-64) | 12；`arc-dots` 为 24 | 分段数或圆点数，仅分段和圆点模式适用 |
-| `segmentGap` | 非负整数 | 3 | 段间距（像素），仅直线分段模式 |
-| `arcStartAngle` | 数字 (-360 至 360) | -90；`arc-gauge` 为 -45 | 弧形/圆点起始角度（度；右侧为 0，顺时针为正） |
-| `arcSweepAngle` | 数字 (1-360) | 360；`arc-gauge` 为 270 | 弧形/圆点扫过角度（度） |
-| `arcDirection` | 枚举 | clockwise；`arc-gauge` 为 counterclockwise | `clockwise` 顺时针或 `counterclockwise` 逆时针，均从 `arcStartAngle` 开始 |
-| `arcStrokeWidth` | 正整数 | 8；`arc-dots` 为 6 | 弧线宽度或圆点直径（像素），受控件尺寸限制 |
-| `spinArcLen` | 整数 (10-180) | 90 | 仅 `loading`：旋转弧长（度） |
-| `spinPeriod` | 整数 (400-10000) | 1600 | `loading` 为转一圈所需毫秒数；`loading-slide` 为完整往返周期，均按真实经过时间计算 |
-| `slideLengthPercent` | 整数 (5-90) | 25 | 仅 `loading-slide`：短条宽度占轨道宽度的百分比，短条始终位于轨道内 |
-| `spinAutostart` | 布尔值 | true | 两种加载模式：创建后自动开始运动 |
-| `showTrack` | 布尔值 | true | 仅 `loading`：显示固定的完整 360° 底环，底环不会旋转 |
-| `arcSegmentGap` | 非负数字 | 8 | 弧段之间的角度间隙（度），每段至少保留 1 度 |
-| `orientation` | 枚举 | horizontal | 仅直线模式：`horizontal` 或 `vertical`（从下到上填充）；在设计器中切换方向会交换宽高 |
-| `fillStart` | 枚举 | 水平 left，垂直 bottom | 仅直线模式：水平 `left` / `right`，垂直 `bottom` / `top` |
-| `borderRadius` | 非负整数 | 12 | 直线与 `loading-slide` 模式：轨道/填充或每段的圆角半径，上限为较短边的一半 |
-| `min`、`max`、`value` | int32 | 0、100、50 | 范围及初始值，超出范围时截断 |
-| `activeColor`、`inactiveColor` | #RRGGBB | #3edb88、#343b42 | 已填充及未填充颜色 |
-| `activeOpacity`、`inactiveOpacity` | 整数 (0-255) | 255 | 已填充及未填充透明度（0 完全透明、255 不透明） |
-| `colorMode` | 枚举 | single | 仅分段与圆点模式：`single` 使用原有 `activeColor`；`positional` 按已点亮段的位置分区配色；`state` 按当前数值给所有已点亮段统一配色。连续模式忽略此项。 |
-| `thresholdLow`、`thresholdHigh` | 整数 (0-100) | 固定分区：30、70；状态阈值：20、50 | 按 `min`-`max` 区间的百分比计算，高阈值不能低于低阈值；等于阈值时进入下一档。固定分区按填充方向的每段起始位置判定。 |
-| `zoneLowColor`、`zoneMidColor`、`zoneHighColor` | #RRGGBB | 固定分区：#3edb88、#f2b33d、#e8564a；状态阈值：#e8564a、#f2b33d、#3edb88 | 三档已点亮颜色；未点亮段始终使用 `inactiveColor` / `inactiveOpacity`，已点亮段使用 `activeOpacity`。 |
-| `showValueLabel` | 布尔值 | false | 四种模式均可创建居中的数值标签 |
-| `valueLabelFormat` | 枚举 | percent | `percent` 显示四舍五入的区间百分比（如 `72%`）；`value` 显示当前整数值 |
-| `valueLabelColor` | #RRGGBB | #ffffff | 数值标签颜色 |
-| `fontSize`、`fontFile`、`fontType`、`renderMode` | 字体配置 | 16、空、bitmap、4 | 数值标签字体；固件显示需要指定 `assets/` 中的字体，如 `fontFile="/name.ttf"`；点阵字体按字号转换 |
-| `valueLabelOffsetX`、`valueLabelOffsetY` | 整数 | 0 | 相对于中心的标签位置偏移（像素） |
-
-生成的 `<design>_ui.h` 声明 `void volume_level_set_value(int32_t value);`。
-请在视图创建后（例如用户回调中）调用它更新直线填充、圆弧扫过角度、分段颜色及可选数值标签。`loading` 和 `loading-slide` 均没有数值、数值标签和 `set_value`，仅生成 `<id>_start(void)` 与 `<id>_stop(void)` 来继续或暂停运动。两种模式都使用 33ms 循环定时器，但相位由实际经过时间决定；旋转模式的 `arcStartAngle` 是初始相位，`arcDirection` 控制旋转方向；滑动模式在横向轨道内平滑往返，忽略 `orientation`、`fillStart` 和 `showTrack`。生成的接口不会修改 HML 文件。
-设计器中选中控件后，可拖动四角或四边的手柄缩放。
-
----
 
 ## 属性分类参考
 
