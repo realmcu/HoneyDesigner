@@ -4,6 +4,23 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.16] - 2026-12-03
+
+### Added
+
+- 命令行生成工具 `generate.mjs`：新建工程时写入工程目录，打开工程时无条件更新为当前版本。把工程拷到只装了 Node 的机器上，进入工程目录执行 `node generate.mjs` 即可生成 C 代码与 romfs，不需要 VS Code、`npm install` 或 Python
+- 工程的 `README.md` 自动维护「Command-line generation」一节，用标记包住，只替换标记之间的内容，不影响手写部分
+- 命令面板新增「添加命令行生成工具」，可手动强制写入
+
+### Changed
+
+- romfs 打包（`app_romfs.c`、二进制镜像与 `ui_resource.h`）改用 TypeScript 实现，删除 `tools/mkromfs_for_honeygui.py`；产物与旧脚本逐字节一致，打包不再需要本机安装 Python
+
+### Internal
+
+- 新增 `scripts/build-generate-tool.js`：用 esbuild 把生成链路打包成单文件（2.1MB，273 个模块）
+- 更新仿真引擎资源（Linux / Win32 / Web）
+
 ## [2.2.14] - 2026-12-03
 
 ### Fixed
