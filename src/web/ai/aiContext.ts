@@ -3,8 +3,8 @@
  *
  * - 系统提示：HML 规范全文（与扩展分发到工程里的是同一份）+ 输出格式约定
  * - 上下文：当前 HML 全文、分辨率、引擎、资源清单、选中组件
- * - 回复里取出完整 HML，用与 /api/validate-hml 相同的校验服务检查，
- *   再补一项校验服务不查、但会让仿真编译失败的检查：引用的资源文件是否存在
+ * - 回复里取出完整 HML，用与 /api/validate-hml 相同的校验服务检查（结构、引擎支持、
+ *   资源文件是否存在都在服务里，这里不再另写一份）
  */
 import * as path from 'path';
 import * as fs from '../shims/fs';
@@ -112,29 +112,6 @@ export function summarizeReply(reply: string, label: (lines: number) => string):
 
 const validator = new HmlValidationService();
 
-/** 引用了工程里不存在的资源：校验服务只查路径格式，这里补查文件 */
-function missingAssetErrors(hml: string, projectRoot: string): string[] {
-    const errors: string[] = [];
-    const seen = new Set<string>();
-    const check = (attribute: string, value: string, absolute: string) => {
-        const key = `${attribute}=${value}`;
-        if (seen.has(key)) {
-            return;
-        }
-        seen.add(key);
-        if (!fs.existsSync(absolute)) {
-            errors.push(`${attribute}="${value}" refers to a file that does not exist in the project assets`);
-        }
-    };
-    for (const match of hml.matchAll(/\b(src|imageOn|imageOff)="(assets\/[^"]+)"/g)) {
-        check(match[1], match[2], path.posix.join(projectRoot, match[2]));
-    }
-    for (const match of hml.matchAll(/\bfontFile="(\/[^"]+)"/g)) {
-        check('fontFile', match[1], path.posix.join(projectRoot, 'assets', match[1]));
-    }
-    return errors;
-}
-
 export function validateGeneratedHml(hml: string, projectRoot: string, filePath: string): string[] {
     const i18nCatalog = loadProjectI18nCatalog(projectRoot);
     const result = validator.validateHml(hml, {
@@ -143,7 +120,5 @@ export function validateGeneratedHml(hml: string, projectRoot: string, filePath:
         i18nCatalog,
         previewLocale: i18nCatalog.activeLocale || i18nCatalog.defaultLocale,
     });
-    const errors = result.errors.map(error => error.componentId ? `[${error.componentId}] ${error.message}` : error.message);
-    // XML 都解析不了时资源检查没有意义
-    return result.errors.some(error => error.type === 'syntax') ? errors : [...errors, ...missingAssetErrors(hml, projectRoot)];
+    return result.errors.map(error => error.componentId ? `[${error.componentId}] ${error.message}` : error.message);
 }

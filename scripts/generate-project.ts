@@ -2,8 +2,9 @@
  * 命令行生成工程代码与 romfs，不需要打开 VS Code（由 scripts/generate-project.js 用 esbuild 打包后运行）。
  *
  * 走的是桌面版「仿真」的同一条链路，只去掉编译与运行两步：
- *   CodeGenerator.generate   → src/ 下的 C 代码（与「生成代码」命令同一份）
- *   BuildCore.convertAssets  → build/assets、build/app_romfs.c、build/app_romfs_<基址>.bin
+ *   HmlValidationService    → ui/ 下每个 HML 的结构、引擎、资源与布局问题（只报告，不拦）
+ *   CodeGenerator.generate  → src/ 下的 C 代码（与「生成代码」命令同一份）
+ *   BuildCore.convertAssets → build/assets、build/app_romfs.c、build/app_romfs_<基址>.bin
  *
  * 用法：
  *   node scripts/generate-project.js [工程目录] [--no-code] [--no-romfs] [--quiet]
@@ -15,6 +16,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { CodeGenerator } from '../src/services/CodeGenerator';
+import { HmlValidationService } from '../src/services/HmlValidationService';
+import { loadProjectI18nCatalog } from '../src/project-i18n/files';
 import { BuildCore, Logger } from '../src/simulation/BuildCore';
 import { ProjectUtils } from '../src/utils/ProjectUtils';
 import { RomfsConfig } from '../src/common/RomfsConfig';
@@ -81,6 +84,76 @@ function reportArtifacts(projectRoot: string): void {
     }
 }
 
+/** ui/ 下全部 .hml 的相对路径 */
+function listHml(uiDir: string, rel = ''): string[] {
+    const dir = path.join(uiDir, rel);
+    if (!fs.existsSync(dir)) {
+        return [];
+    }
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+        const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+        return entry.isDirectory()
+            ? listHml(uiDir, relPath)
+            : (entry.name.toLowerCase().endsWith('.hml') ? [relPath] : []);
+    });
+}
+
+/**
+ * 校验 ui/ 下每个 HML，把问题打出来。
+ *
+ * 与 `/api/validate-hml` 走同一个服务：结构、目标引擎、资源文件、文本字体、布局。
+ * 只报告不拦截——这些是设计质量问题，拦住生成会让一个能编过的工程跑不了，
+ * 与插件里「Generate Code 遇到 error 仍然写出代码」保持一致。
+ */
+function validateHml(projectRoot: string, quiet: boolean): { errors: number; warnings: number } {
+    const uiDir = ProjectUtils.getUiDir(projectRoot);
+    const files = listHml(uiDir);
+    if (files.length === 0) {
+        return { errors: 0, warnings: 0 };
+    }
+
+    const validator = new HmlValidationService();
+    const catalog = loadProjectI18nCatalog(projectRoot);
+    let errors = 0;
+    let warnings = 0;
+
+    for (const relPath of files) {
+        const filePath = path.join(uiDir, ...relPath.split('/'));
+        let result;
+        try {
+            result = validator.validateHml(fs.readFileSync(filePath, 'utf-8'), {
+                projectRoot,
+                filePath,
+                i18nCatalog: catalog,
+                previewLocale: catalog.activeLocale || catalog.defaultLocale,
+            });
+        } catch (error) {
+            console.log(`  ! ui/${relPath}: 读取或校验失败 ${error instanceof Error ? error.message : String(error)}`);
+            errors++;
+            continue;
+        }
+
+        errors += result.errors.length;
+        warnings += result.warnings.length;
+        if (result.errors.length === 0 && (quiet || result.warnings.length === 0)) {
+            continue;
+        }
+        console.log(`  ui/${relPath}`);
+        for (const error of result.errors) {
+            const who = error.componentId ? `[${error.componentId}] ` : '';
+            console.log(`    E ${who}${error.message}`);
+        }
+        if (!quiet) {
+            for (const warning of result.warnings) {
+                const who = warning.componentId ? `[${warning.componentId}] ` : '';
+                console.log(`    W ${who}${warning.message}`);
+            }
+        }
+    }
+
+    return { errors, warnings };
+}
+
 async function main(): Promise<void> {
     if (hasFlag('--help') || hasFlag('-h')) {
         const self = path.basename(process.argv[1] || 'generate-project.js');
@@ -114,8 +187,19 @@ async function main(): Promise<void> {
     const doCode = !hasFlag('--no-code');
 
     // 每次只做一步，进度按实际执行的步骤编号
-    const steps = (doCode ? 1 : 0) + (doAssets ? 1 : 0);
+    const steps = 1 + (doCode ? 1 : 0) + (doAssets ? 1 : 0);
     let step = 0;
+
+    // 校验始终执行：不生成代码时（--no-code）也想先知道 HML 有没有问题
+    console.log(`[${++step}/${steps}] 校验 HML...`);
+    const validation = validateHml(projectRoot, quiet);
+    if (validation.errors > 0) {
+        console.log(`  合计: ${validation.errors} 个错误, ${validation.warnings} 个警告（不拦截生成）`);
+    } else if (!quiet) {
+        console.log(validation.warnings > 0
+            ? `  合计: 0 个错误, ${validation.warnings} 个警告`
+            : '  无问题');
+    }
 
     if (doCode) {
         const started = Date.now();

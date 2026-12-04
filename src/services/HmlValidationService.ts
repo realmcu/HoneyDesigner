@@ -6,8 +6,46 @@ import { forEachLiveTimerSwitchView } from '../hml/timerNav';
 import { validateComponentId } from '../webview/utils/validation';
 import { Component } from '../hml/types';
 import { ProjectUtils } from '../utils/ProjectUtils';
+import { COMPONENT_ENGINE_SUPPORT } from '../codegen/engineSupport';
+import { loadSharedStyleLibrary } from '../shared/sharedStylesFile';
+import { absoluteRectOf, rectContains, AbsoluteRect } from '../shared/componentGeometry';
+import { HML_ATTRIBUTE_NAMES, HML_ATTRIBUTE_NAME_SET } from '../shared/hmlAttributeNames';
 import { findUnusedKeys } from '../project-i18n/catalog';
 import type { I18nCatalog } from '../project-i18n/types';
+
+export type TargetEngine = 'honeygui' | 'lvgl';
+
+/** 需要字体文件的文本组件（生成的 C 在缺 fontFile 时跳过 type_set） */
+const LABEL_TYPES = new Set(['hg_label', 'hg_time_label', 'hg_timer_label']);
+
+/**
+ * 可点目标的最小边长（像素）。
+ *
+ * 不套用 iOS 的 44pt：那是按手指的物理尺寸定的，而这里的单位是屏幕像素，
+ * 454 圆屏和 800×480 屏上同一个像素值的物理大小差很多。更关键的是
+ * HML 规范本身的默认组件高度就是 40（`| height | int | 40 |`），拿 44 卡会
+ * 把规范自己的默认值判成缺陷。32 以下才是真的按不准。
+ */
+const MIN_TOUCH_TARGET = 32;
+
+/**
+ * 布局判定的容差（像素）。
+ *
+ * 贴边设计、圆角与抗锯齿让「包围盒出界」和「用户看到的出界」差几个像素，
+ * 不留容差会把对齐到边界的正常设计全报出来。
+ */
+const LAYOUT_TOLERANCE = 4;
+
+/**
+ * 常见的短别名写法 → 真正的属性名。
+ *
+ * 这些名字都只有一两个字符，没法参与编辑距离比对，但 `w`/`h` 是最容易被写上的
+ * 「看起来像尺寸」的属性——解析器不认它们，组件尺寸会静默退回默认的 100×40。
+ */
+const ATTRIBUTE_ALIASES: Readonly<Record<string, string>> = {
+    w: 'width',
+    h: 'height',
+};
 
 /**
  * HML 验证服务
@@ -15,7 +53,7 @@ import type { I18nCatalog } from '../project-i18n/types';
  * 功能：验证 HML XML 内容是否符合 HML-Spec.md 规范
  * 用途：提供给 HTTP API (/api/validate-hml) 和内部模块使用
  *
- * 执行的验证规则（共 10 项）：
+ * 执行的验证规则（共 17 项）：
  * ┌─────────────────────────────────────────────────────────────────────────┐
  * │ 1. 内容非空检查         - 确保 HML 内容不为空                           │
  * │ 2. XML 语法验证         - 使用 fast-xml-parser 验证 XML 格式            │
@@ -28,6 +66,21 @@ import type { I18nCatalog } from '../project-i18n/types';
  * │ 9. hg_view id 缺失警告  - hg_view 缺 id 无法作为跳转目标               │
  * │10. switchView 悬空目标   - target 未匹配 ui/ 内任何 view id/name        │
  * └─────────────────────────────────────────────────────────────────────────┘
+ *
+ * 11. 目标引擎支持验证   - 组件在当前 targetEngine 下是否可用
+ * 12. 资源文件存在性验证 - src / imageOn / imageOff / fontFile 指向的文件是否存在
+ * 13. 文本组件字体检查   - hg_label 系列没有 fontFile 时给警告
+ * 14. 可点区域尺寸检查   - 可点组件小于 44×44 且没有更大的可点祖先
+ * 15. 内容出屏检查       - 可点组件超出所属 hg_view（滚动容器、动画组件跳过）
+ * 16. 可点区域互相遮挡   - 同父下可点组件被后绘制的可点组件完全覆盖
+ * 17. 属性名拼写检查     - 属性名与规范里的某个名字只差一两个字符
+ *
+ * 11–13 需要工程根目录：只有 projectRoot 可知时才能读 project.json、遍历 assets/、
+ * 展开 styles.json。传 hmlContent 却不给工程根的调用方会跳过这三项（引用资源时会
+ * 给一条警告说明未检查）。
+ *
+ * 14–16 是纯几何判定，不需要工程文件，但全部只给 warning：布局问题需要判断
+ * 「是不是故意的」，按错误报会拦下本来能正常运行的工程。
  *
  * 验证依据：/vibe-designer/skills/honeygui-designer/references/hml-spec.md
  *
@@ -93,8 +146,14 @@ export class HmlValidationService {
             // ========================================
             validationRules.push('XML 语法验证');
             // 传入文件路径（若调用方提供）：无 id 组件的 fallback id 以 basename 为种子，
-            // 保证校验解析出的组件 id 与设计器/scanAllViews/codegen 对同一文件一致
-            const document = this.parser.parse(hmlContent, context.filePath);
+            // 保证校验解析出的组件 id 与设计器/scanAllViews/codegen 对同一文件一致。
+            // 样式库显式传入：字体、宽高可能来自 styles.json，不展开会让后面的
+            // 字体检查和几何判定读到「没有 fontFile」的错误中间态。
+            const styleRoot = context.projectRoot
+                ?? (context.filePath ? ProjectUtils.findProjectRoot(context.filePath) : undefined);
+            const document = this.parser.parse(hmlContent, context.filePath, {
+                styleLibrary: loadSharedStyleLibrary(styleRoot).library
+            });
 
             // ========================================
             // 规则 3: 文档结构验证
@@ -172,6 +231,48 @@ export class HmlValidationService {
                 validationRules.push('多语言文本预览警告验证');
                 this.validateI18n(document.view.components || [], context, warnings);
             }
+
+            // ========================================
+            // 规则 11: 目标引擎支持验证
+            // - 组件在 project.json 的 targetEngine 下是否可用
+            // - 不支持的组件只会生成占位对象，画面缺件
+            // ========================================
+            const targetEngine = context.targetEngine ?? this._resolveTargetEngine(context.projectRoot);
+            if (targetEngine) {
+                validationRules.push(`目标引擎支持验证（${targetEngine} 下不可用的组件）`);
+                this.validateEngineSupport(document.view.components || [], targetEngine, errors);
+            }
+
+            // ========================================
+            // 规则 12/13: 资源文件存在性与文本组件字体
+            // - 需要工程根目录才能定位 assets/
+            // ========================================
+            if (context.projectRoot) {
+                validationRules.push('资源文件存在性验证（src/imageOn/imageOff/fontFile）');
+                this.validateAssetFiles(document.view.components || [], context.projectRoot, errors);
+
+                validationRules.push('文本组件字体检查');
+                this.validateLabelFonts(document.view.components || [], warnings);
+            } else {
+                this.warnUncheckedAssets(document.view.components || [], warnings);
+            }
+
+            // ========================================
+            // 规则 14–16: 布局与可用性
+            // - 只对可点的可见组件判定：装饰性出界、氛围光晕不在此列
+            // - 全是算术题，不依赖资源加载，也不需要渲染
+            // ========================================
+            validationRules.push('可点区域尺寸检查');
+            this.validateTouchTargetSize(document.view.components || [], warnings);
+
+            validationRules.push('内容出屏检查');
+            this.validateOutOfView(document.view.components || [], warnings);
+
+            validationRules.push('可点区域互相遮挡检查');
+            this.validateOverlappingTargets(document.view.components || [], warnings);
+
+            validationRules.push('属性名拼写检查');
+            this.validateAttributeNames(document.view.components || [], warnings);
 
             // ========================================
             // 返回验证结果
@@ -706,6 +807,461 @@ export class HmlValidationService {
             });
         }
     }
+
+    /**
+     * 组件是否绑定至少一个事件动作。
+     *
+     * 兼容两种写法：`eventConfigs`（设计器的 Event-Action 结构）和遗留的
+     * `on*="函数名"` 属性（解析时保留在 data 里）。
+     */
+    private _isInteractive(comp: Component): boolean {
+        if ((comp.eventConfigs || []).some(config => (config.actions || []).length > 0)) {
+            return true;
+        }
+        // 遗留写法：clickCallback 直接绑一个 C 函数（见 ButtonGenerator）。
+        // 注意 `onClick="fn"` 这类属性解析时会被丢弃，不能作为判定依据。
+        const clickCallback = (comp.data as any)?.clickCallback;
+        return typeof clickCallback === 'string' && clickCallback.trim() !== '';
+    }
+
+    /** 可见且启用：隐藏或禁用的组件不参与点击，也不该拿去做可用性判定 */
+    private _isVisible(comp: Component): boolean {
+        return comp.visible !== false && comp.enabled !== false;
+    }
+
+    /** 从近到远的祖先链（成环或断开时提前结束） */
+    private _ancestorsOf(components: Component[], comp: Component): Component[] {
+        const chain: Component[] = [];
+        const visited = new Set<string>([comp.id]);
+        let parentId = comp.parent;
+        while (parentId && !visited.has(parentId)) {
+            visited.add(parentId);
+            const parent = components.find(c => c.id === parentId);
+            if (!parent) {
+                break;
+            }
+            chain.push(parent);
+            parentId = parent.parent;
+        }
+        return chain;
+    }
+
+    /**
+     * 组件在运行时会改变尺寸或位置。
+     *
+     * 静态坐标算不准这类组件：出屏和遮挡都可能只是动画的某一帧。
+     */
+    private _hasMotion(comp: Component): boolean {
+        const transform = comp.style?.transform;
+        if (transform && ((transform.translateX ?? 0) !== 0 || (transform.translateY ?? 0) !== 0)) {
+            return true;
+        }
+        const timers = (comp.data as any)?.timers;
+        const raw = typeof timers === 'string' ? timers : JSON.stringify(timers ?? '');
+        return /"type"\s*:\s*"(position|size)"/.test(raw);
+    }
+
+    /**
+     * 规则 14：可点区域过小。
+     *
+     * 44×44 是触屏上能稳定命中的下限。但小图标挂在整张可点卡片上时，用户点的
+     * 其实是那张卡——祖先可点、足够大且完全包住它，就不报。
+     */
+    private validateTouchTargetSize(components: Component[], warnings: ValidationWarning[]): void {
+        for (const comp of components) {
+            if (!this._isInteractive(comp) || !this._isVisible(comp)) {
+                continue;
+            }
+            const rect = absoluteRectOf(components, comp);
+            if (rect.width <= 0 || rect.height <= 0) {
+                continue;
+            }
+            // 只要求最短边：长条形按钮（100×40）在一个方向够大，并不难按
+            if (Math.min(rect.width, rect.height) >= MIN_TOUCH_TARGET) {
+                continue;
+            }
+
+            const coveredByAncestor = this._ancestorsOf(components, comp).some(ancestor => {
+                if (!this._isInteractive(ancestor) || !this._isVisible(ancestor)) {
+                    return false;
+                }
+                const ancestorRect = absoluteRectOf(components, ancestor);
+                return Math.min(ancestorRect.width, ancestorRect.height) >= MIN_TOUCH_TARGET
+                    && rectContains(ancestorRect, rect, LAYOUT_TOLERANCE);
+            });
+            if (coveredByAncestor) {
+                continue;
+            }
+
+            warnings.push({
+                type: 'best-practice',
+                message: `touch target is ${rect.width}×${rect.height}px, smaller than ${MIN_TOUCH_TARGET}×${MIN_TOUCH_TARGET} — hard to hit reliably on a small screen`,
+                componentId: comp.id
+            });
+        }
+    }
+
+    /**
+     * 规则 15：可点内容超出所属页面。
+     *
+     * 只判「可点但点不到」：装饰性出界（辉光氛围圆之类）与滚动容器里的内容是正常的。
+     * 不拿屏幕尺寸卡 hg_view 本身——多页面工程会把多个 view 平铺在画布上。
+     */
+    private validateOutOfView(components: Component[], warnings: ValidationWarning[]): void {
+        for (const comp of components) {
+            if (comp.type === 'hg_view') {
+                continue;
+            }
+            if (!this._isInteractive(comp) || !this._isVisible(comp)) {
+                continue;
+            }
+
+            const ancestors = this._ancestorsOf(components, comp);
+            const view = ancestors.find(ancestor => ancestor.type === 'hg_view');
+            if (!view) {
+                continue;
+            }
+
+            // 可滚动容器里的内容会随滚动进入视野
+            const scrollable = ancestors.some(ancestor =>
+                ancestor.type === 'hg_list' || (ancestor.data as any)?.overflow === 'scroll'
+            );
+            if (scrollable) {
+                continue;
+            }
+
+            // 运行时改尺寸/位置（动画、静态平移）的组件，静态坐标不代表实际位置
+            if (this._hasMotion(comp) || ancestors.some(ancestor => this._hasMotion(ancestor))) {
+                continue;
+            }
+
+            const rect = absoluteRectOf(components, comp);
+            const viewRect = absoluteRectOf(components, view);
+            if (rectContains(viewRect, rect, LAYOUT_TOLERANCE)) {
+                continue;
+            }
+
+            warnings.push({
+                type: 'best-practice',
+                message: `clickable component extends outside "${view.id}" (${this._describeOverflow(viewRect, rect)}) — the part outside cannot be tapped`,
+                componentId: comp.id
+            });
+        }
+    }
+
+    /** 描述一个矩形相对容器从哪几边越界多少像素 */
+    private _describeOverflow(container: AbsoluteRect, rect: AbsoluteRect): string {
+        const parts: string[] = [];
+        const left = container.x - rect.x;
+        const top = container.y - rect.y;
+        const right = (rect.x + rect.width) - (container.x + container.width);
+        const bottom = (rect.y + rect.height) - (container.y + container.height);
+        if (left > LAYOUT_TOLERANCE) {
+            parts.push(`${Math.round(left)}px past the left edge`);
+        }
+        if (top > LAYOUT_TOLERANCE) {
+            parts.push(`${Math.round(top)}px past the top edge`);
+        }
+        if (right > LAYOUT_TOLERANCE) {
+            parts.push(`${Math.round(right)}px past the right edge`);
+        }
+        if (bottom > LAYOUT_TOLERANCE) {
+            parts.push(`${Math.round(bottom)}px past the bottom edge`);
+        }
+        return parts.join(', ') || 'at the edge';
+    }
+
+    /**
+     * 规则 16：两个可点区域互相遮挡。
+     *
+     * 只报「完全被覆盖」：同父下 A 的矩形整个落在后绘制的 B 内，B 也可点，
+     * 那么点在 A 上的手势都归 B，A 的点击永远收不到。部分重叠是设计选择
+     * （叠放卡片、层叠菜单），报了全是噪音。
+     *
+     * 绘制顺序与两个代码生成器一致：zIndex 升序，同值按文档顺序。
+     *
+     * 前提：运行时把点击只交给最上层命中的组件。见 references/hml-spec.md
+     * 的事件章节——这条规则依赖该语义，HoneyGUI 侧尚未实测确认。
+     */
+    private validateOverlappingTargets(components: Component[], warnings: ValidationWarning[]): void {
+        const byParent = new Map<string, Component[]>();
+        for (const comp of components) {
+            const key = comp.parent || '__root__';
+            const siblings = byParent.get(key) || [];
+            siblings.push(comp);
+            byParent.set(key, siblings);
+        }
+
+        for (const siblings of byParent.values()) {
+            const painted = siblings
+                .map((comp, index) => ({ comp, index }))
+                .sort((a, b) => (a.comp.zIndex ?? 0) - (b.comp.zIndex ?? 0) || a.index - b.index);
+
+            for (let i = 0; i < painted.length; i++) {
+                const lower = painted[i].comp;
+                if (!this._isInteractive(lower) || !this._isVisible(lower)) {
+                    continue;
+                }
+                const lowerRect = absoluteRectOf(components, lower);
+                if (lowerRect.width <= 0 || lowerRect.height <= 0) {
+                    continue;
+                }
+
+                for (let j = i + 1; j < painted.length; j++) {
+                    const upper = painted[j].comp;
+                    if (!this._isInteractive(upper) || !this._isVisible(upper)) {
+                        continue;
+                    }
+                    if (!rectContains(absoluteRectOf(components, upper), lowerRect, LAYOUT_TOLERANCE)) {
+                        continue;
+                    }
+                    warnings.push({
+                        type: 'best-practice',
+                        // 措辞刻意留余地：该判定依赖「点击只交给最上层组件」，运行时尚未实测确认
+                        message: `"${lower.id}" is completely covered by "${upper.id}", which is painted on top and is also clickable — taps on "${lower.id}" will likely reach "${upper.id}" instead; check whether both are meant to be clickable`,
+                        componentId: lower.id
+                    });
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * 规则 17：属性名拼写检查。
+     *
+     * 解析器把不认识的属性原样留在 data 里，运行时静默忽略——写错属性名不会报错，
+     * 只是设置不生效，这是 AI 生成 HML 时最难自查的一类错误。
+     *
+     * 只报「和某个已知道属性只差一两个字符」的名字。规范明确允许未知属性
+     * 原样保留（往返保真），所以任意未知名字可能是刻意的，不能报；但凡拼错
+     * 的，几乎总能在属性表里找到一个近邻。
+     */
+    private validateAttributeNames(components: Component[], warnings: ValidationWarning[]): void {
+        for (const component of components) {
+            // custom_* 组件允许任意属性
+            if (component.type.startsWith('custom_')) {
+                continue;
+            }
+            const data = (component.data || {}) as Record<string, any>;
+            for (const attribute of Object.keys(data)) {
+                if (HML_ATTRIBUTE_NAME_SET.has(attribute)) {
+                    continue;
+                }
+                // 短别名单独处理：w/h 这类一字符名没法做距离比对，但它们是最常见的
+                // 「以为能用」的写法——解析器不认，尺寸会静默退回默认值
+                const alias = ATTRIBUTE_ALIASES[attribute];
+                if (alias) {
+                    warnings.push({
+                        type: 'best-practice',
+                        message: `unknown attribute '${attribute}' (use '${alias}' instead) — the parser ignores '${attribute}', so the size silently falls back to the default`,
+                        componentId: component.id,
+                        attribute
+                    });
+                    continue;
+                }
+                const suggestion = this._nearestAttributeName(attribute);
+                if (!suggestion) {
+                    continue;
+                }
+                warnings.push({
+                    type: 'best-practice',
+                    message: `unknown attribute '${attribute}' (did you mean '${suggestion}'?) — unknown attributes are ignored at runtime, so this setting has no effect`,
+                    componentId: component.id,
+                    attribute
+                });
+            }
+        }
+    }
+
+    /**
+     * 属性表里与 name 最接近的名字；差得太远就返回 undefined。
+     *
+     * 短名字（<4 字符）不参与：x/y/w/h 这种一字符名之间距离恒为 1，
+     * 拿它们做参照只会制造噪音。
+     */
+    private _nearestAttributeName(name: string): string | undefined {
+        if (name.length < 4) {
+            return undefined;
+        }
+        // 名字越长，容忍的编辑距离越大（一个字母的占比更小）
+        const maxDistance = name.length >= 10 ? 2 : 1;
+
+        let best: string | undefined;
+        let bestDistance = maxDistance + 1;
+        for (const candidate of HML_ATTRIBUTE_NAMES) {
+            if (Math.abs(candidate.length - name.length) > maxDistance) {
+                continue;
+            }
+            if (candidate.toLowerCase() === name.toLowerCase()) {
+                // 只差大小写：不是拼写建议能解决的问题，按已知道属性处理
+                return undefined;
+            }
+            const distance = this._editDistance(name, candidate, maxDistance);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = candidate;
+                if (distance === 1) {
+                    break;
+                }
+            }
+        }
+        return bestDistance <= maxDistance ? best : undefined;
+    }
+
+    /** 带上限的编辑距离；超过 limit 直接返回 limit + 1，不必算准 */
+    private _editDistance(a: string, b: string, limit: number): number {
+        if (Math.abs(a.length - b.length) > limit) {
+            return limit + 1;
+        }
+        let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= a.length; i++) {
+            const current = [i];
+            let rowMin = i;
+            for (let j = 1; j <= b.length; j++) {
+                const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+                const value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+                current.push(value);
+                rowMin = Math.min(rowMin, value);
+            }
+            if (rowMin > limit) {
+                return limit + 1;
+            }
+            previous = current;
+        }
+        return previous[b.length];
+    }
+
+    /**
+     * 从工程根目录读目标引擎。
+     *
+     * 没有 project.json 时返回 undefined 而不是猜默认值：默认值是 honeygui，
+     * 但拿不准时套错组件表，会把 LVGL 工程里合法的 hg_video 报成错误。
+     */
+    private _resolveTargetEngine(projectRoot?: string): TargetEngine | undefined {
+        if (!projectRoot || !fs.existsSync(path.join(projectRoot, 'project.json'))) {
+            return undefined;
+        }
+        try {
+            return ProjectUtils.loadProjectConfig(projectRoot).targetEngine;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /**
+     * 规则 11：组件在当前目标引擎下是否可用。
+     *
+     * 数据源是 codegen 的 COMPONENT_ENGINE_SUPPORT——代码生成前校验用的也是它，
+     * 两处判定必须一致（tests/jest/engineSupport.test.ts 保证它与 HML-Spec 同步）。
+     * 不支持的组件只生成占位对象，画面直接缺件，所以按错误报。
+     */
+    private validateEngineSupport(
+        components: Component[],
+        targetEngine: TargetEngine,
+        errors: ValidationError[]
+    ): void {
+        const unsupported = COMPONENT_ENGINE_SUPPORT[targetEngine];
+        for (const component of components) {
+            if (!unsupported.has(component.type)) {
+                continue;
+            }
+            errors.push({
+                type: 'engine',
+                message: `'${component.type}' is not supported by the ${targetEngine} engine — it is generated as a placeholder and renders nothing`,
+                componentId: component.id
+            });
+        }
+    }
+
+    /**
+     * 规则 12：引用的资源文件必须真实存在。
+     *
+     * 只查路径格式（规则 7）会漏掉最常见的一类：路径写法正确、文件却不在 assets/ 里。
+     * 这种情况资源转换会跳过该文件，运行时拿到空图。
+     * 路径格式不合规的（不以 assets/ 或 / 开头）已由规则 7 报过，这里不重复报。
+     */
+    private validateAssetFiles(
+        components: Component[],
+        projectRoot: string,
+        errors: ValidationError[]
+    ): void {
+        const missing = (component: Component, attribute: string, value: string): void => {
+            errors.push({
+                type: 'reference',
+                message: `'${attribute}="${value}"' refers to a file that does not exist in the project assets`,
+                componentId: component.id,
+                attribute
+            });
+        };
+
+        for (const component of components) {
+            const data = (component.data || {}) as Record<string, any>;
+
+            for (const attribute of ['src', 'imageOn', 'imageOff']) {
+                const value = data[attribute];
+                if (typeof value !== 'string' || !value.trim().startsWith('assets/')) {
+                    continue;
+                }
+                if (!fs.existsSync(path.join(projectRoot, ...value.trim().split('/')))) {
+                    missing(component, attribute, value.trim());
+                }
+            }
+
+            const fontFile = data.fontFile;
+            if (typeof fontFile === 'string' && fontFile.trim().startsWith('/')) {
+                const relative = fontFile.trim().split('/').filter(Boolean);
+                if (!fs.existsSync(path.join(projectRoot, 'assets', ...relative))) {
+                    missing(component, 'fontFile', fontFile.trim());
+                }
+            }
+        }
+    }
+
+    /**
+     * 规则 13：文本组件没有字体文件。
+     *
+     * 生成的 C 在 fontFile 缺失时跳过 type_set，文字退回运行时默认字体——
+     * 不报错但和设计的字体、字号、渲染模式对不上。样式（styleName）里的
+     * fontFile 在解析阶段已经展开到组件上，所以这里看到的就是最终生效值。
+     */
+    private validateLabelFonts(components: Component[], warnings: ValidationWarning[]): void {
+        for (const component of components) {
+            if (!LABEL_TYPES.has(component.type)) {
+                continue;
+            }
+            const fontFile = (component.data as any)?.fontFile;
+            if (typeof fontFile === 'string' && fontFile.trim() !== '') {
+                continue;
+            }
+            warnings.push({
+                type: 'best-practice',
+                message: 'text component has no fontFile — the generated code skips font setup and the text renders with the runtime default font',
+                componentId: component.id,
+                attribute: 'fontFile'
+            });
+        }
+    }
+
+    /**
+     * 没有工程根目录时，引用资源的文档无法做存在性检查。
+     * 不静默跳过：调用方看到「只校验了结构」才会去补 filePath。
+     */
+    private warnUncheckedAssets(components: Component[], warnings: ValidationWarning[]): void {
+        const referencesAssets = components.some(component => {
+            const data = (component.data || {}) as Record<string, any>;
+            return ['src', 'imageOn', 'imageOff', 'fontFile'].some(
+                attribute => typeof data[attribute] === 'string' && data[attribute].trim() !== ''
+            );
+        });
+        if (!referencesAssets) {
+            return;
+        }
+        warnings.push({
+            type: 'best-practice',
+            message: 'asset files were not checked because no project root was provided — pass filePath (or projectRoot) to validate referenced images and fonts'
+        });
+    }
 }
 
 export interface HmlValidationContext {
@@ -714,6 +1270,8 @@ export interface HmlValidationContext {
     i18nCatalog?: I18nCatalog;
     /** 被校验 HML 的文件路径（可选）；用于派生 fallback id 种子，保持与设计器/扫描一致 */
     filePath?: string;
+    /** 目标引擎（可选）；缺省时从 projectRoot/project.json 读取，读不到则跳过引擎校验 */
+    targetEngine?: TargetEngine;
 }
 
 /**
@@ -730,7 +1288,7 @@ export interface ValidationResult {
  * 验证错误接口
  */
 export interface ValidationError {
-    type: 'syntax' | 'structure' | 'attribute' | 'reference';
+    type: 'syntax' | 'structure' | 'attribute' | 'reference' | 'engine';
     message: string;
     componentId?: string;   // 组件 ID
     attribute?: string;     // 属性名
