@@ -474,7 +474,13 @@ Return('objs')
             this.logger.log(vscode.l10n.t('Using compression algorithm: {0}', imageOptions.compression));
         }
         
-        const imageResults = await this.convertUsedImages(assetsDir, outputDir, usedAssets.images, imageOptions, options.onImageConverted);
+        // 3D 模型的贴图会被嵌入 desc，引擎按原始像素读取，不能做压缩；
+        // 智能打包时也要把模型引用的贴图补进转换列表。
+        const modelTextures = this.collectModelTextures(assetsDir, usedAssets.models);
+        for (const texture of modelTextures) {
+            usedAssets.images.add(texture);
+        }
+        const imageResults = await this.convertUsedImages(assetsDir, outputDir, usedAssets.images, imageOptions, options.onImageConverted, modelTextures);
 
         const imageFailed = imageResults.filter(r => !r.success);
         if (imageFailed.length > 0) {
@@ -1722,6 +1728,59 @@ Return('objs')
     }
 
     /**
+     * 收集 3D 模型引用到的贴图（相对 assets 的路径）。
+     * 这些贴图会被嵌入 gltf/obj 的 desc，runtime 按原始像素读取，不能压缩。
+     */
+    private collectModelTextures(assetsDir: string, models: Set<string>): Set<string> {
+        const textures = new Set<string>();
+        const toRelative = (absPath: string) => path.relative(assetsDir, absPath).replace(/\\/g, '/');
+
+        for (const relativeModel of models) {
+            const modelPath = path.join(assetsDir, relativeModel);
+            if (!fs.existsSync(modelPath)) {
+                continue;
+            }
+            const ext = path.extname(modelPath).toLowerCase();
+            const modelDir = path.dirname(modelPath);
+
+            try {
+                if (ext === '.gltf') {
+                    const json = JSON.parse(fs.readFileSync(modelPath, 'utf-8'));
+                    for (const image of json.images || []) {
+                        if (image?.uri && !String(image.uri).startsWith('data:')) {
+                            textures.add(toRelative(path.resolve(modelDir, decodeURIComponent(image.uri))));
+                        }
+                    }
+                } else if (ext === '.obj') {
+                    const obj = fs.readFileSync(modelPath, 'utf-8');
+                    const mtllib = obj.match(/^mtllib\s+(.+)$/m);
+                    if (!mtllib) {
+                        continue;
+                    }
+                    const mtlPath = path.resolve(modelDir, mtllib[1].trim());
+                    if (!fs.existsSync(mtlPath)) {
+                        continue;
+                    }
+                    for (const line of fs.readFileSync(mtlPath, 'utf-8').split(/\r?\n/)) {
+                        const match = line.match(/^\s*(?:map_Kd|map_Ka|map_Ks|map_Ns|map_d|map_bump|bump)\s+(.+)$/i);
+                        if (!match) {
+                            continue;
+                        }
+                        const name = match[1].trim().split(/\s+/).pop();
+                        if (name && !name.startsWith('-')) {
+                            textures.add(toRelative(path.resolve(path.dirname(mtlPath), name)));
+                        }
+                    }
+                }
+            } catch {
+                // 解析失败时按普通图片处理
+            }
+        }
+
+        return textures;
+    }
+
+    /**
      * 转换使用的图片资源
      */
     private async convertUsedImages(
@@ -1729,7 +1788,8 @@ Return('objs')
         outputDir: string,
         usedImages: Set<string>,
         fallbackOptions?: ImageConvertOptions,
-        onImageConverted?: ConvertAssetsOptions['onImageConverted']
+        onImageConverted?: ConvertAssetsOptions['onImageConverted'],
+        rawTextures?: Set<string>
     ): Promise<ConvertResult[]> {
         if (usedImages.size === 0) {
             return [];
@@ -1770,7 +1830,10 @@ Return('objs')
                 fs.copyFileSync(fullPath, outputPath.replace(/\.bin$/, '.svg'));
             } else {
                 // 为每个图片解析其特定的配置
-                const imageOptions = this.resolveImageOptions(relativePath, fullPath, config, fallbackOptions);
+                let imageOptions = this.resolveImageOptions(relativePath, fullPath, config, fallbackOptions);
+                if (rawTextures?.has(relativePath)) {
+                    imageOptions = { ...(imageOptions ?? {}), compression: 'none' };
+                }
                 items.push({ input: fullPath, output: outputPath, options: imageOptions });
             }
         }

@@ -21,6 +21,23 @@ export interface HostMessageUi {
   setIsLoadingFile: (loading: boolean) => void;
 }
 
+/** Built-in sample-specific transforms. Fox uses much larger source units than the default 3D widget. */
+const BUILTIN_3D_SAMPLE_DATA: Record<string, Record<string, unknown>> = {
+  fox: {
+    worldY: 10,
+    worldZ: 25,
+    rotationY: 45,
+    scale: 5,
+  },
+  box_textured: {
+    worldY: 0,
+    worldZ: 25,
+    rotationX: 20,
+    rotationY: 30,
+    scale: 12,
+  },
+};
+
 /** 处理一条宿主消息。大多数消息只写 store；loadHml 还会恢复面板布局 */
 function dispatchHostMessage(message: any, ui: HostMessageUi): void {
   const { activeTab, setActiveTab, leftPanel, rightPanel, setIsLoadingFile } = ui;
@@ -588,6 +605,35 @@ function dispatchHostMessage(message: any, ui: HostMessageUi): void {
         const store = useDesignerStore.getState();
         const newId = handleCreateComponentMessage(message);
         if (newId) store.selectComponent(newId);
+      }
+      break;
+
+    case '3DSampleCatalog':
+      window.dispatchEvent(new CustomEvent('3DSampleCatalog', { detail: message.samples || [] }));
+      break;
+
+    case '3DSampleReady':
+      if (message.componentId && message.success && message.modelPath) {
+        const store = useDesignerStore.getState();
+        const component = store.components.find(c => c.id === message.componentId);
+        if (component?.type === 'hg_3d' && !component.data?.modelPath) {
+          const sampleData = BUILTIN_3D_SAMPLE_DATA[message.sampleId] || {};
+          withoutHistory(() => {
+            store.updateComponent(message.componentId, {
+              data: {
+                ...component.data,
+                ...sampleData,
+                modelPath: message.modelPath,
+              }
+            });
+          });
+        }
+      } else if (message.error) {
+        console.warn('[HoneyGUI] Built-in 3D sample setup failed:', message.error);
+        useDesignerStore.getState().vscodeAPI?.postMessage({
+          command: 'error',
+          text: t('3D sample setup failed: {0}', message.error),
+        });
       }
       break;
 

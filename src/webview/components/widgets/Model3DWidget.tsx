@@ -6,6 +6,11 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { useWebviewUri } from '../../hooks/useWebviewUri';
 import { t } from '../../i18n';
+/** 空组件时可直接选择的示例模型 */
+const BUILTIN_3D_SAMPLES: Array<{ id: string; label: string }> = [
+  { id: 'box_textured', label: 'Textured Box' },
+  { id: 'fox', label: 'Fox Sample' },
+];
 
 export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handlers }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -13,9 +18,9 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const modelRef = useRef<THREE.Object3D | null>(null);
-  const animationIdRef = useRef<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [sampleThumbnails, setSampleThumbnails] = useState<Record<string, string>>({});
   
   // 交互动画状态
   const isDraggingRef = useRef(false);
@@ -56,6 +61,24 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
   const autoRotationAxis = (component.data?.autoRotationAxis as string) ?? 'y';
   const autoRotationSpeed = (component.data?.autoRotationSpeed as number) ?? 1.0; // 角度/帧
 
+  // 空组件里展示内置示例的预览图
+  useEffect(() => {
+    const api = (window as any).vscodeAPI;
+    api?.postMessage({ command: 'get3DSampleCatalog' });
+    const onCatalog = (event: Event) => {
+      const samples = (event as CustomEvent).detail as Array<{ id: string; thumbnail?: string }>;
+      const next: Record<string, string> = {};
+      for (const sample of samples || []) {
+        if (sample?.thumbnail) {
+          next[sample.id] = sample.thumbnail;
+        }
+      }
+      setSampleThumbnails(next);
+    };
+    window.addEventListener('3DSampleCatalog', onCatalog);
+    return () => window.removeEventListener('3DSampleCatalog', onCatalog);
+  }, []);
+
   // 当动画被禁用时，重置旋转角度
   useEffect(() => {
     if (!touchRotationEnabled && !autoRotationEnabled) {
@@ -83,6 +106,9 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
     setIsLoading(true);
     setLoadError(null);
 
+    // 组件参数变化时 effect 会重建，异步加载回调要能感知旧实例已废弃
+    let disposed = false;
+
     // 初始化场景
     const scene = new THREE.Scene();
     // 透明背景，融入设计窗口
@@ -104,6 +130,8 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
     renderer.setPixelRatio(window.devicePixelRatio);
     // 启用透明度排序
     renderer.sortObjects = true;
+    // 参数变化会重建渲染器：先清掉容器里可能残留的旧 canvas，保证只有一个画面
+    containerRef.current.querySelectorAll('canvas').forEach(canvas => canvas.remove());
     containerRef.current.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -127,6 +155,9 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
     const ext = modelPath?.split('.').pop()?.toLowerCase();
     
     const onLoadSuccess = (model: THREE.Object3D, modelType: 'obj' | 'gltf' | 'glb') => {
+      if (disposed) {
+        return;
+      }
       // 先更新骨骼（如果有）到初始姿态
       model.traverse((child: any) => {
         if (child.isSkinnedMesh && child.skeleton) {
@@ -134,27 +165,44 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
           child.skeleton.pose();
         }
       });
-      
-      // 直接应用用户设置的缩放值
-      model.scale.set(scale, scale, scale);
-      
-      // 坐标系转换：X轴旋转180度，实现 Y上→Y下，Z外→Z里
-      model.rotation.x = Math.PI;
-      
-      // 应用用户旋转（叠加在坐标系转换之上）
-      model.rotation.x += rotationX;
-      model.rotation.y += rotationY;
-      model.rotation.z += rotationZ;
-      
-      model.position.set(worldX, -worldY, -worldZ);
-      
-      scene.add(model);
-      modelRef.current = model;
-      
+
+      // HoneyGUI 转换后的 glTF 带坐标根（X+90°、0.2）。引擎在蒙皮路径上会再应用
+      // 一次该节点，three.js 的蒙皮会把它抵消掉；这里补上，保证预览和仿真一致。
+      if (modelType !== 'obj') {
+        const coordRoot = model.getObjectByName('HoneyGUI_CoordinateRoot');
+        if (coordRoot) {
+          let hasSkinnedMesh = false;
+          model.traverse((child: any) => {
+            if (child.isSkinnedMesh) {
+              hasSkinnedMesh = true;
+            }
+          });
+          if (hasSkinnedMesh) {
+            model.scale.multiply(coordRoot.scale);
+            model.quaternion.multiply(coordRoot.quaternion);
+          }
+        }
+      }
+
+      // 外层容器承载组件水平的世界变换，模型自身的补偿变换不会被动画覆盖
+      const holder = new THREE.Group();
+      holder.add(model);
+      holder.scale.set(scale, scale, scale);
+      // 引擎世界矩阵是 T * Rz * Ry * Rx * S（其 Y 轴向下），映射到 three 后
+      // 需要 ZYX 顺序，并且绕 X 先补 π：Rz(rz) * Ry(ry) * Rx(rx + π)。
+      holder.rotation.set(rotationX + Math.PI, rotationY, rotationZ, 'ZYX');
+      holder.position.set(worldX, -worldY, -worldZ);
+
+      scene.add(holder);
+      modelRef.current = holder;
+
       setIsLoading(false);
     };
     
     const onLoadError = (error: any) => {
+      if (disposed) {
+        return;
+      }
       console.warn('[3D模型] 加载失败:', error?.message || error);
       setLoadError(t('3D model load failed: {0}', error?.message || t('Unknown error')));
       setIsLoading(false);
@@ -336,8 +384,9 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
     }
 
     // 动画循环
+    let rafId = 0;
     const animate = () => {
-      animationIdRef.current = requestAnimationFrame(animate);
+      rafId = requestAnimationFrame(animate);
       
       // 自动旋转动画（角度制，正值逆时针，Three.js 需要取反）
       if (autoRotationEnabled && modelRef.current) {
@@ -367,25 +416,31 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
         });
       }
       
-      if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
-      }
+      renderer.render(scene, camera);
     };
     animate();
 
     // 清理
     return () => {
-      if (animationIdRef.current) {
-        cancelAnimationFrame(animationIdRef.current);
+      disposed = true;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
       }
-      if (rendererRef.current && containerRef.current) {
-        if (containerRef.current.contains(rendererRef.current.domElement)) {
-          containerRef.current.removeChild(rendererRef.current.domElement);
-        }
-        rendererRef.current.dispose();
+      // 组件参数变化会重建 canvas：把容器里残留的 canvas 全部移除，避免画面叠加
+      if (containerRef.current) {
+        containerRef.current.querySelectorAll('canvas').forEach(canvas => canvas.remove());
       }
-      if (sceneRef.current) {
-        sceneRef.current.clear();
+      renderer.dispose();
+      scene.clear();
+      modelRef.current = null;
+      if (sceneRef.current === scene) {
+        sceneRef.current = null;
+      }
+      if (rendererRef.current === renderer) {
+        rendererRef.current = null;
+      }
+      if (cameraRef.current === camera) {
+        cameraRef.current = null;
       }
     };
   }, [modelUri, mtlUri, worldX, worldY, worldZ, rotationX, rotationY, rotationZ, scale, cameraPosX, cameraPosY, cameraPosZ, cameraLookX, cameraLookY, cameraLookZ, autoRotationEnabled, autoRotationAxis, autoRotationSpeed]);
@@ -505,6 +560,49 @@ export const Model3DWidget: React.FC<WidgetProps> = ({ component, style, handler
           <div style={{ fontSize: '48px', marginBottom: '8px' }}>🧊</div>
           <div>3D模型组件</div>
           <div style={{ fontSize: '10px', marginTop: '4px' }}>拖拽 3D 模型文件到此处</div>
+          <div style={{ fontSize: '10px', marginTop: '10px', opacity: 0.85 }}>{t('Or choose a sample model:')}</div>
+          <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+            {BUILTIN_3D_SAMPLES.map(sample => (
+              <button
+                key={sample.id}
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  (window as any).vscodeAPI?.postMessage({
+                    command: 'ensure3DSample',
+                    sampleId: sample.id,
+                    componentId: component.id,
+                  });
+                }}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '2px',
+                  width: '108px',
+                  padding: '4px 4px 3px',
+                  borderRadius: '4px',
+                  border: '1px solid rgba(150, 150, 150, 0.55)',
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                }}
+              >
+                {sampleThumbnails[sample.id] ? (
+                  <img
+                    src={sampleThumbnails[sample.id]}
+                    alt={t(sample.label as any)}
+                    draggable={false}
+                    style={{ width: '100px', height: '66px', objectFit: 'contain', display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ width: '100px', height: '66px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px' }}>🧊</div>
+                )}
+                <span style={{ fontSize: '10px' }}>{t(sample.label as any)}</span>
+              </button>
+            ))}
+          </div>
           <div style={{ fontSize: '10px', marginTop: '2px' }}>支持 OBJ/GLTF 格式</div>
           <div style={{ fontSize: '9px', marginTop: '2px', opacity: 0.7, textAlign: 'center', maxWidth: '200px' }}>
             OBJ格式：MTL材质和纹理需在同目录<br/>

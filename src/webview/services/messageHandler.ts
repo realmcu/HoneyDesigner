@@ -1,5 +1,5 @@
 import { Component } from '../types';
-import { getAbsolutePosition } from '../utils/componentUtils';
+import { getAbsolutePosition, getContainerFillBounds } from '../utils/componentUtils';
 import { generateComponentId } from '../utils/componentNaming';
 import { useDesignerStore } from '../store';
 
@@ -163,7 +163,7 @@ export const createLabelComponentAtPosition = (
  */
 export const create3DComponentAtPosition = (
   modelPath: string,
-  dropPosition: { x: number; y: number },
+  _dropPosition: { x: number; y: number },
   targetContainerId: string,
   components: Component[],
   addComponent: (component: Component) => void
@@ -171,15 +171,15 @@ export const create3DComponentAtPosition = (
   const targetContainer = components.find(c => c.id === targetContainerId);
   if (!targetContainer) return;
 
-  const { x: relativeX, y: relativeY } = getRelativePosition(dropPosition, targetContainer, components);
   const zIndex = getNextZIndex(components, targetContainerId);
 
   const id3D = generateComponentId('hg_3d', components, getOtherFileIds());
+  const bounds = getContainerFillBounds(targetContainer);
   const component3D: Component = {
     id: id3D,
     type: 'hg_3d',
     name: id3D,
-    position: { x: relativeX, y: relativeY, width: 400, height: 400 },
+    position: bounds,
     visible: true,
     enabled: true,
     locked: false,

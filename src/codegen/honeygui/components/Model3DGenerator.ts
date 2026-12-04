@@ -31,6 +31,7 @@ export class Model3DGenerator implements ComponentCodeGenerator {
     const worldX = (component.data?.worldX as number) ?? 0;
     const worldY = (component.data?.worldY as number) ?? 0;
     const worldZ = (component.data?.worldZ as number) ?? 30;
+    const scale = Number(component.data?.scale ?? 5);
     
     // Interactive animation configuration
     const touchRotationEnabled = component.data?.touchRotationEnabled as boolean ?? false;
@@ -96,10 +97,10 @@ export class Model3DGenerator implements ComponentCodeGenerator {
       // Add dynamic rotation on the animation axis
       rotations[axisIndex] = `${staticRotationX !== 0 || staticRotationY !== 0 || staticRotationZ !== 0 ? rotations[axisIndex] + ' + ' : ''}${component.id}_rot_angle`;
       
-      code += `    l3_world_initialize(&this->world, ${worldX}, ${worldY}, ${worldZ}, ${rotations[0]}, ${rotations[1]}, ${rotations[2]}, 5);\n`;
+      code += `    l3_world_initialize(&this->world, ${worldX}, ${worldY}, ${worldZ}, ${rotations[0]}, ${rotations[1]}, ${rotations[2]}, ${scale.toFixed(3)}f);\n`;
     } else {
       // No animation, use static rotation angles directly
-      code += `    l3_world_initialize(&this->world, ${worldX}, ${worldY}, ${worldZ}, ${staticRotationX}, ${staticRotationY}, ${staticRotationZ}, 5);\n`;
+      code += `    l3_world_initialize(&this->world, ${worldX}, ${worldY}, ${worldZ}, ${staticRotationX}, ${staticRotationY}, ${staticRotationZ}, ${scale.toFixed(3)}f);\n`;
     }
     
     code += `}\n\n`;
@@ -137,18 +138,20 @@ export class Model3DGenerator implements ComponentCodeGenerator {
       const binFileName = ext === 'obj' ? `desc_${baseName}.bin` : `gltf_desc_${baseName}.bin`;
       const binPath = dirPath ? `${dirPath}/${binFileName}` : `/${binFileName}`;
 
-      code += `${indentStr}void *${component.id}_addr = (void *)gui_vfs_get_file_address("${binPath}");\n`;
-      code += `${indentStr}l3_model_base_t *${component.id}_model = l3_create_model(${component.id}_addr, ${drawType}, ${x}, ${y}, ${width}, ${height});\n`;
-      code += `${indentStr}l3_set_global_transform(${component.id}_model, (l3_global_transform_cb)${callbackName});\n`;
-      code += `${indentStr}gui_lite3d_t *${component.id} = gui_lite3d_create(${parentRef}, ${cLiteral(component.name)}, ${component.id}_model, 0, 0, ${width}, ${height});\n`;
+      code += `${indentStr}l3_model_base_t *${component.id}_model = l3_create_model_fs("${binPath}", ${drawType}, ${x}, ${y}, ${width}, ${height});\n`;
+      code += `${indentStr}if (${component.id}_model) {\n`;
+      code += `${indentStr}    l3_set_global_transform(${component.id}_model, (l3_global_transform_cb)${callbackName});\n`;
+      code += `${indentStr}    gui_lite3d_t *${component.id} = gui_lite3d_create(${parentRef}, ${cLiteral(component.name)}, ${component.id}_model, 0, 0, ${width}, ${height});\n`;
       
       // Add timer if interactive animation is enabled
       const touchRotationEnabled = component.data?.touchRotationEnabled as boolean ?? false;
       const autoRotationEnabled = component.data?.autoRotationEnabled as boolean ?? false;
       
       if (touchRotationEnabled || autoRotationEnabled) {
-        code += `${indentStr}gui_obj_create_timer(GUI_BASE(${component.id}), 10, true, ${updateCallbackName});\n`;
+        code += `${indentStr}    gui_obj_create_timer(GUI_BASE(${component.id}), 10, true, ${updateCallbackName});\n`;
       }
+      code += `${indentStr}    GUI_UNUSED(${component.id});\n`;
+      code += `${indentStr}}\n`;
     } else {
       code += `${indentStr}// Warning: unsupported 3D model format: ${ext}\n`;
     }

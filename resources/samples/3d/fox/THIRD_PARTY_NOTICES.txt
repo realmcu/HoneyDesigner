@@ -1,0 +1,22 @@
+Fox
+===
+
+Source:
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox
+
+Model:
+Copyright (c) 2014, PixelMannen
+License: Creative Commons Zero v1.0 Universal (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Rigging and animation:
+Copyright (c) 2014, tomkranis
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+glTF conversion:
+Copyright (c) 2017, Asobo Studio and scurest
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+This notice must be retained when redistributing the Fox sample.

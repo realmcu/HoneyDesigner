@@ -145,17 +145,23 @@ export class OBJConverter {
             buffers.push(buf2);
         }
 
-        // Texture sizes
+        // Texture sizes are padded to 4-byte boundaries; the runtime uses the
+        // stored size to advance through the descriptor texture blob.
         for (const tex of model.textures) {
             const buf = Buffer.alloc(4);
-            buf.writeUInt32LE(tex.length, 0);
+            const alignedSize = tex.length > 0 ? (tex.length + 3) & ~3 : 0;
+            buf.writeUInt32LE(alignedSize, 0);
             buffers.push(buf);
         }
 
-        // Texture data
+        // Texture data with matching 4-byte padding
         for (const tex of model.textures) {
             if (tex.length > 0) {
                 buffers.push(tex);
+                const padding = ((tex.length + 3) & ~3) - tex.length;
+                if (padding > 0) {
+                    buffers.push(Buffer.alloc(padding));
+                }
             }
         }
 

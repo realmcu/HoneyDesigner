@@ -364,6 +364,31 @@ export class MessageHandler {
                 );
                 break;
 
+            case 'ensure3DSample': {
+                const result = this._assetManager.ensureBuiltin3DSample(
+                    message.sampleId || 'fox',
+                    this._fileManager.currentFilePath
+                );
+                if (!result.success) {
+                    logger.warn(`[MessageHandler] 3D sample setup failed: ${result.error}`);
+                }
+                this._panel.webview.postMessage({
+                    command: '3DSampleReady',
+                    componentId: message.componentId,
+                    sampleId: message.sampleId || 'fox',
+                    success: result.success,
+                    modelPath: result.modelPath,
+                    error: result.error,
+                });
+                break;
+            }
+            case 'get3DSampleCatalog':
+                this._panel.webview.postMessage({
+                    command: '3DSampleCatalog',
+                    samples: this._assetManager.getBuiltin3DSampleCatalog(),
+                });
+                break;
+
             case 'getVideoSize':
                 this._assetManager.handleGetVideoSize(
                     message.videoPath,

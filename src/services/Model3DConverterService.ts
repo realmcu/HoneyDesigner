@@ -34,16 +34,27 @@ export class Model3DConverterService {
 
             const ext = path.extname(inputPath).toLowerCase();
             
-            // GLTF 预检查：检查 buffer 文件
+            // GLTF 预检查：按文件里声明的 buffers[].uri 检查外部 buffer
             if (ext === '.gltf') {
-                const binPath = inputPath.replace(/\.gltf$/i, '.bin');
-                if (!fs.existsSync(binPath)) {
-                    console.warn('[3D conversion] GLTF buffer file missing, skipping: ' + path.basename(binPath));
-                    return { 
-                        success: false, 
-                        inputPath, 
-                        outputPath, 
-                        error: `GLTF incomplete: missing ${path.basename(binPath)}` 
+                let missingBuffer: string | undefined;
+                try {
+                    const gltf = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
+                    const baseDir = path.dirname(inputPath);
+                    missingBuffer = (gltf.buffers || [])
+                        .map((buffer: any) => buffer?.uri)
+                        .filter((uri: unknown): uri is string => typeof uri === 'string' && uri.length > 0 && !uri.startsWith('data:'))
+                        .map((uri: string) => decodeURIComponent(uri))
+                        .find((uri: string) => !fs.existsSync(path.resolve(baseDir, uri)));
+                } catch (error: any) {
+                    return { success: false, inputPath, outputPath, error: `GLTF parse failed: ${error?.message || error}` };
+                }
+                if (missingBuffer) {
+                    console.warn('[3D conversion] GLTF buffer file missing, skipping: ' + missingBuffer);
+                    return {
+                        success: false,
+                        inputPath,
+                        outputPath,
+                        error: `GLTF incomplete: missing ${missingBuffer}`
                     };
                 }
             }

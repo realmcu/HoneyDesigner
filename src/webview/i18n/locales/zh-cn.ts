@@ -1006,6 +1006,10 @@ const zhCN = {
 
   // 按键效果变体
   'Dual-State Button': '双态按键',
+  'Fox Sample': '狐狸示例',
+  'Textured Box': '贴图立方体',
+  'Or choose a sample model:': '或选择示例模型：',
+  '3D sample setup failed: {0}': '3D 示例加载失败：{0}',
   'Opacity Button': '透明度按键',
   'Button Effect': '按键效果',
   'Button Mode': '按键模式',

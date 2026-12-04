@@ -18,6 +18,7 @@ import { ResourceGroupService } from '../services/ResourceGroupService';
  */
 export class AssetManager extends EventEmitter {
     private readonly _panel: vscode.WebviewPanel;
+    private readonly _extensionUri: vscode.Uri | undefined;
     private _assetsWatcher: vscode.FileSystemWatcher | undefined;
     private _watchedAssetsDir: string | undefined;
     private _refreshDebounceTimer: NodeJS.Timeout | undefined;
@@ -29,9 +30,24 @@ export class AssetManager extends EventEmitter {
     // Remember last used directory for file open dialogs
     private static _lastImagePickerDir: string | undefined;
 
-    constructor(panel: vscode.WebviewPanel) {
+    /** 内置 3D 示例：资源目录、文件清单和默认模型文件 */
+    private static readonly BUILTIN_3D_SAMPLES: Record<string, { dir: string; files: string[]; model: string }> = {
+        fox: {
+            dir: 'fox',
+            model: 'Fox.gltf',
+            files: ['Fox.gltf', 'Fox.bin', 'Texture.png', 'THIRD_PARTY_NOTICES.txt'],
+        },
+        box_textured: {
+            dir: 'box_textured',
+            model: 'BoxTextured.gltf',
+            files: ['BoxTextured.gltf', 'BoxTextured.bin', 'CesiumLogoFlat.png', 'THIRD_PARTY_NOTICES.txt'],
+        },
+    };
+
+    constructor(panel: vscode.WebviewPanel, extensionUri?: vscode.Uri) {
         super();
         this._panel = panel;
+        this._extensionUri = extensionUri;
         this.setupWorkspaceRenameListener();
     }
 
@@ -1939,6 +1955,70 @@ export class AssetManager extends EventEmitter {
         } catch (error) {
             logger.error(`[AssetManager] 创建3D组件失败: ${error}`);
         }
+    }
+
+    /**
+     * Copy a built-in 3D sample into the current project and return its asset path.
+     * Each sample has one fixed directory; shipped files are refreshed when they change.
+     */
+    public ensureBuiltin3DSample(
+        sampleId: string,
+        currentFilePath: string | undefined
+    ): { success: boolean; modelPath?: string; error?: string } {
+        const sample = AssetManager.BUILTIN_3D_SAMPLES[sampleId];
+        if (!sample) {
+            return { success: false, error: `Unknown 3D sample: ${sampleId}` };
+        }
+        if (!currentFilePath) {
+            return { success: false, error: 'No active design file' };
+        }
+        if (!this._extensionUri) {
+            return { success: false, error: 'Extension resource path is unavailable' };
+        }
+
+        const projectRoot = ProjectUtils.findProjectRoot(currentFilePath);
+        if (!projectRoot) {
+            return { success: false, error: 'Project root not found' };
+        }
+
+        const sourceDir = path.join(this._extensionUri.fsPath, 'resources', 'samples', '3d', sample.dir);
+        const missingSource = sample.files.find(file => !fs.existsSync(path.join(sourceDir, file)));
+        if (missingSource) {
+            return { success: false, error: `Built-in sample file missing: ${missingSource}` };
+        }
+
+        const assetsDir = ProjectUtils.getAssetsDir(projectRoot);
+        const dirName = `honeygui_${sampleId}`;
+        const relativeDir = `assets/3d/samples/${dirName}`;
+        const targetDir = path.join(assetsDir, '3d', 'samples', dirName);
+        fs.mkdirSync(targetDir, { recursive: true });
+        for (const file of sample.files) {
+            const src = path.join(sourceDir, file);
+            const dst = path.join(targetDir, file);
+            if (!fs.existsSync(dst) || !fs.readFileSync(dst).equals(fs.readFileSync(src))) {
+                fs.copyFileSync(src, dst);
+            }
+        }
+        logger.info(`[AssetManager] Synced built-in 3D sample ${sampleId} to ${relativeDir}`);
+        return { success: true, modelPath: `${relativeDir}/${sample.model}` };
+    }
+
+    /** 内置 3D 示例目录（含缩略图 webview 地址），用于空组件里的示例预览 */
+    public getBuiltin3DSampleCatalog(): Array<{ id: string; thumbnail?: string }> {
+        if (!this._extensionUri) {
+            return [];
+        }
+        const extensionPath = this._extensionUri.fsPath;
+        return Object.keys(AssetManager.BUILTIN_3D_SAMPLES).map(id => {
+            const sample = AssetManager.BUILTIN_3D_SAMPLES[id];
+            const thumbnailPath = path.join(extensionPath, 'resources', 'samples', '3d', sample.dir, 'thumbnail.png');
+            return {
+                id,
+                thumbnail: fs.existsSync(thumbnailPath)
+                    ? `data:image/png;base64,${fs.readFileSync(thumbnailPath).toString('base64')}`
+                    : undefined,
+            };
+        });
     }
 
     /**

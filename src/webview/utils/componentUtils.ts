@@ -49,6 +49,21 @@ export const getAbsolutePosition = (
 };
 
 /**
+ * 计算铺满目标容器的设计坐标。
+ * 3D 视口需要在拖入 view/window 时随容器尺寸自适应，避免固定尺寸溢出屏幕。
+ */
+export const getContainerFillBounds = (
+  container: { position: { width: number; height: number } }
+): { x: number; y: number; width: number; height: number } => {
+  return {
+    x: 0,
+    y: 0,
+    width: Math.max(1, Math.floor(container.position.width)),
+    height: Math.max(1, Math.floor(container.position.height)),
+  };
+};
+
+/**
  * 判断 ancestorId 是否为 descendantId 的祖先容器。
  *
  * 画布命中时用得到：子控件的元素本身就嵌在父容器的元素里，元素栈天然会把父容器

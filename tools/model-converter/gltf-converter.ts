@@ -36,10 +36,13 @@ export class GLTFConverter {
         const skinsBuf = this.packSkins(model.skins, blob);
 
         // Channels
-        const channelsBuf = this.packChannels(model.animation);
+        const channelsBuf = this.packChannels(model.animations);
 
         // Samplers
-        const samplersBuf = this.packSamplers(model.animation, blob);
+        const samplersBuf = this.packSamplers(model.animations, blob);
+
+        // Animation table
+        const animationsBuf = this.packAnimationTable(model.animations);
 
         // Materials
         const materialsBuf = this.packMaterials(model.materials);
@@ -51,7 +54,7 @@ export class GLTFConverter {
         const dataBlobBuf = blob.getData();
 
         // === Phase 2: 计算偏移量 ===
-        let currentOffset = 16 + 80; // 文件头 16 + GLTF 头 80
+        let currentOffset = 16 + 88; // 文件头 16 + g3m_header_t v5
 
         const offsets = {
             sceneRootsOffset: currentOffset,
@@ -61,7 +64,8 @@ export class GLTFConverter {
             skinsOffset: currentOffset += primitivesBuf.length,
             channelsOffset: currentOffset += skinsBuf.length,
             samplersOffset: currentOffset += channelsBuf.length,
-            materialsOffset: currentOffset += samplersBuf.length,
+            animationsOffset: currentOffset += samplersBuf.length,
+            materialsOffset: currentOffset += animationsBuf.length,
             texturesOffset: currentOffset += materialsBuf.length,
             dataBlobOffset: currentOffset += texturesBuf.length,
         };
@@ -79,7 +83,7 @@ export class GLTFConverter {
         fileHeader.writeUInt8(16, 9); // payload_offset
         buffers.push(fileHeader);
 
-        // 2. GLTF 头 (80 bytes)
+        // 2. GLTF 头 (88 bytes)
         const headerBuf = this.packHeader(model, offsets, dataBlobBuf.length);
         buffers.push(headerBuf);
 
@@ -91,6 +95,7 @@ export class GLTFConverter {
         buffers.push(skinsBuf);
         buffers.push(channelsBuf);
         buffers.push(samplersBuf);
+        buffers.push(animationsBuf);
         buffers.push(materialsBuf);
         buffers.push(texturesBuf);
         buffers.push(dataBlobBuf);
@@ -112,7 +117,7 @@ export class GLTFConverter {
     }
 
     private packHeader(model: GLTFModel, offsets: any, dataBlobSize: number): Buffer {
-        const buf = Buffer.alloc(80); // 20 个 uint32
+        const buf = Buffer.alloc(88); // 22 个 uint32
         let offset = 0;
 
         // 计算计数
@@ -128,18 +133,26 @@ export class GLTFConverter {
             }
         }
 
-        // 写入计数 (9 个 uint32)
+        let channelCount = 0;
+        let samplerCount = 0;
+        for (const animation of model.animations) {
+            channelCount += animation.channels.length;
+            samplerCount += animation.samplers.length;
+        }
+
+        // 写入计数 (10 个 uint32)
         buf.writeUInt32LE(model.sceneRootIndices.length, offset); offset += 4;
         buf.writeUInt32LE(model.nodes.length, offset); offset += 4;
         buf.writeUInt32LE(model.meshes.length, offset); offset += 4;
         buf.writeUInt32LE(primitiveCount, offset); offset += 4;
         buf.writeUInt32LE(model.skins.length, offset); offset += 4;
-        buf.writeUInt32LE(model.animation ? model.animation.channels.length : 0, offset); offset += 4;
-        buf.writeUInt32LE(model.animation ? model.animation.samplers.length : 0, offset); offset += 4;
+        buf.writeUInt32LE(channelCount, offset); offset += 4;
+        buf.writeUInt32LE(samplerCount, offset); offset += 4;
+        buf.writeUInt32LE(model.animations.length, offset); offset += 4;
         buf.writeUInt32LE(model.materials.length, offset); offset += 4;
         buf.writeUInt32LE(textureCount, offset); offset += 4;
 
-        // 写入偏移量 (9 个 uint32)
+        // 写入偏移量 (10 个 uint32)
         buf.writeUInt32LE(offsets.sceneRootsOffset, offset); offset += 4;
         buf.writeUInt32LE(offsets.nodesOffset, offset); offset += 4;
         buf.writeUInt32LE(offsets.meshesOffset, offset); offset += 4;
@@ -147,6 +160,7 @@ export class GLTFConverter {
         buf.writeUInt32LE(offsets.skinsOffset, offset); offset += 4;
         buf.writeUInt32LE(offsets.channelsOffset, offset); offset += 4;
         buf.writeUInt32LE(offsets.samplersOffset, offset); offset += 4;
+        buf.writeUInt32LE(offsets.animationsOffset, offset); offset += 4;
         buf.writeUInt32LE(offsets.materialsOffset, offset); offset += 4;
         buf.writeUInt32LE(offsets.texturesOffset, offset); offset += 4;
 
@@ -158,11 +172,11 @@ export class GLTFConverter {
     }
 
     private packNodes(nodes: any[], blob: DataBlob): Buffer {
-        const buf = Buffer.alloc(nodes.length * 56); // 每个节点 56 bytes
+        const buf = Buffer.alloc(nodes.length * 60); // 每个节点 60 bytes
 
         for (let i = 0; i < nodes.length; i++) {
             const node = nodes[i];
-            const offset = i * 56;
+            const offset = i * 60;
 
             // translation (3 * 4 = 12 bytes)
             buf.writeFloatLE(node.translation[0], offset + 0);
@@ -197,21 +211,11 @@ export class GLTFConverter {
             const childrenOffset = blob.append(childrenBuf);
             buf.writeUInt32LE(childrenOffset, offset + 52);
 
-            // skin_index (4 bytes) - 实际上在 offset + 56，但我们的结构是 56 bytes
-            // 需要调整：实际 C 结构是 56 bytes，包含 skin_index
+            // skin_index (4 bytes)
+            buf.writeInt32LE(node.skinIndex, offset + 56);
         }
 
-        // 修正：重新打包，包含 skin_index
-        const correctBuf = Buffer.alloc(nodes.length * 60); // 60 bytes per node
-        for (let i = 0; i < nodes.length; i++) {
-            const node = nodes[i];
-            const offset = i * 60;
-
-            buf.copy(correctBuf, offset, i * 56, i * 56 + 56);
-            correctBuf.writeInt32LE(node.skinIndex, offset + 56);
-        }
-
-        return correctBuf;
+        return buf;
     }
 
     private packMeshes(meshes: any[]): Buffer {
@@ -311,7 +315,11 @@ export class GLTFConverter {
 
             // inverse_bind_matrices_offset (4 bytes)
             if (skin.inverseBindMatrices && skin.inverseBindMatrices.length > 0) {
-                const ibmBuf = Buffer.from(skin.inverseBindMatrices.buffer);
+                const ibmBuf = Buffer.from(
+                    skin.inverseBindMatrices.buffer,
+                    skin.inverseBindMatrices.byteOffset,
+                    skin.inverseBindMatrices.byteLength
+                );
                 const ibmOffset = blob.append(ibmBuf);
                 buf.writeUInt32LE(ibmOffset, offset + 0);
             } else {
@@ -337,69 +345,85 @@ export class GLTFConverter {
         return buf;
     }
 
-    private packChannels(animation: any): Buffer {
-        if (!animation || !animation.channels) {
-            return Buffer.alloc(0);
-        }
+    private packChannels(animations: any[]): Buffer {
+        const channelCount = animations.reduce((sum, animation) => sum + animation.channels.length, 0);
+        const buf = Buffer.alloc(channelCount * 12);
+        let offset = 0;
 
-        const buf = Buffer.alloc(animation.channels.length * 12); // 每个 channel 12 bytes
-
-        for (let i = 0; i < animation.channels.length; i++) {
-            const channel = animation.channels[i];
-            const offset = i * 12;
-
-            buf.writeUInt32LE(channel.samplerIndex, offset + 0);
-            buf.writeUInt32LE(channel.targetNodeIndex, offset + 4);
-            buf.writeUInt32LE(channel.targetPath, offset + 8);
+        for (const animation of animations) {
+            for (const channel of animation.channels) {
+                buf.writeUInt32LE(channel.samplerIndex, offset + 0);
+                buf.writeUInt32LE(channel.targetNodeIndex, offset + 4);
+                buf.writeUInt32LE(channel.targetPath, offset + 8);
+                offset += 12;
+            }
         }
 
         return buf;
     }
 
-    private packSamplers(animation: any, blob: DataBlob): Buffer {
-        if (!animation || !animation.samplers) {
-            return Buffer.alloc(0);
+    private packSamplers(animations: any[], blob: DataBlob): Buffer {
+        const samplerCount = animations.reduce((sum, animation) => sum + animation.samplers.length, 0);
+        const buf = Buffer.alloc(samplerCount * 24);
+        let offset = 0;
+
+        for (const animation of animations) {
+            for (const sampler of animation.samplers) {
+                const inputBuf = Buffer.from(
+                    sampler.inputData.buffer,
+                    sampler.inputData.byteOffset,
+                    sampler.inputData.byteLength
+                );
+                const inputOffset = blob.append(inputBuf);
+                buf.writeUInt32LE(inputOffset, offset + 0);
+                buf.writeUInt32LE(sampler.inputData.length, offset + 4);
+
+                const outputBuf = Buffer.from(
+                    sampler.outputData.buffer,
+                    sampler.outputData.byteOffset,
+                    sampler.outputData.byteLength
+                );
+                const outputOffset = blob.append(outputBuf);
+                buf.writeUInt32LE(outputOffset, offset + 8);
+                buf.writeUInt32LE(
+                    sampler.outputData.length / (sampler.outputType === 0 ? 3 : 4),
+                    offset + 12
+                );
+                buf.writeUInt32LE(sampler.interpolation, offset + 16);
+                buf.writeUInt32LE(sampler.outputType, offset + 20);
+                offset += 24;
+            }
         }
 
-        const buf = Buffer.alloc(animation.samplers.length * 24); // 每个 sampler 24 bytes
+        return buf;
+    }
 
-        for (let i = 0; i < animation.samplers.length; i++) {
-            const sampler = animation.samplers[i];
-            const offset = i * 24;
+    private packAnimationTable(animations: any[]): Buffer {
+        const buf = Buffer.alloc(animations.length * 16);
+        let channelStart = 0;
+        let samplerStart = 0;
 
-            // input_offset (4 bytes)
-            const inputBuf = Buffer.from(sampler.inputData.buffer);
-            const inputOffset = blob.append(inputBuf);
-            buf.writeUInt32LE(inputOffset, offset + 0);
-
-            // input_count (4 bytes)
-            buf.writeUInt32LE(sampler.inputData.length, offset + 4);
-
-            // output_offset (4 bytes)
-            const outputBuf = Buffer.from(sampler.outputData.buffer);
-            const outputOffset = blob.append(outputBuf);
-            buf.writeUInt32LE(outputOffset, offset + 8);
-
-            // output_count (4 bytes)
-            buf.writeUInt32LE(sampler.outputData.length / (sampler.outputType === 0 ? 3 : 4), offset + 12);
-
-            // interpolation_type (4 bytes)
-            buf.writeUInt32LE(sampler.interpolation, offset + 16);
-
-            // output_type (4 bytes)
-            buf.writeUInt32LE(sampler.outputType, offset + 20);
+        for (let i = 0; i < animations.length; i++) {
+            const animation = animations[i];
+            const offset = i * 16;
+            buf.writeUInt32LE(channelStart, offset + 0);
+            buf.writeUInt32LE(animation.channels.length, offset + 4);
+            buf.writeUInt32LE(samplerStart, offset + 8);
+            buf.writeUInt32LE(animation.samplers.length, offset + 12);
+            channelStart += animation.channels.length;
+            samplerStart += animation.samplers.length;
         }
 
         return buf;
     }
 
     private packMaterials(materials: any[]): Buffer {
-        const buf = Buffer.alloc(materials.length * 8); // 每个 material 8 bytes
+        const buf = Buffer.alloc(materials.length * 12); // 每个 material 12 bytes
 
         let textureIndex = 0;
         for (let i = 0; i < materials.length; i++) {
             const mat = materials[i];
-            const offset = i * 8;
+            const offset = i * 12;
 
             // base_color (4 bytes)
             buf.writeUInt8(mat.baseColor[0], offset + 0);
@@ -414,6 +438,9 @@ export class GLTFConverter {
             } else {
                 buf.writeInt32LE(-1, offset + 4);
             }
+
+            // emissive (4 bytes)
+            buf.writeFloatLE(mat.emissive ?? 0, offset + 8);
         }
 
         return buf;

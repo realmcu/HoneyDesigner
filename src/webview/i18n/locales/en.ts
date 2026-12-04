@@ -1006,6 +1006,10 @@ const en = {
 
   // Button effect variants
   'Dual-State Button': 'Dual-State Button',
+  'Fox Sample': 'Fox Sample',
+  'Textured Box': 'Textured Box',
+  'Or choose a sample model:': 'Or choose a sample model:',
+  '3D sample setup failed: {0}': '3D sample setup failed: {0}',
   'Opacity Button': 'Opacity Button',
   'Button Effect': 'Button Effect',
   'Button Mode': 'Button Mode',

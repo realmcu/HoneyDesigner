@@ -14,7 +14,7 @@ export enum FaceType {
     MIXED = 2,
 }
 
-export const TOOL_VERSION = 3;
+export const TOOL_VERSION = 5;
 export const MAGIC = 0x3344;
 
 export interface Vec3 {

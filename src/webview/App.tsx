@@ -11,7 +11,7 @@ import SharedStylesManagerModal from './components/SharedStylesManagerModal';
 import { Component, ComponentType } from './types';
 import useKeyboardShortcuts from './utils/keyboardShortcuts';
 import { generateComponentId } from './utils/componentNaming';
-import { getAbsolutePosition, findComponentAtPosition, isDropTargetType, isContainerType } from './utils/componentUtils';
+import { getAbsolutePosition, findComponentAtPosition, isDropTargetType, isContainerType, getContainerFillBounds } from './utils/componentUtils';
 import { createLabelComponentAtPosition } from './services/messageHandler';
 import { processImageFiles } from './utils/fileUtils';
 import { parseObjDependencies, parseMtlDependencies, findDependencyFiles } from './utils/objDependencyParser';
@@ -405,9 +405,19 @@ const App: React.FC = () => {
         }
       }
     }
+
+    if (componentType === 'hg_3d') {
+      const fill = getContainerFillBounds(targetContainer);
+      defWidth = fill.width;
+      defHeight = fill.height;
+    }
     
-    const positionX = Math.max(0, Math.floor((targetContainer.position.width - defWidth) / 2));
-    const positionY = Math.max(0, Math.floor((targetContainer.position.height - defHeight) / 2));
+    const positionX = componentType === 'hg_3d'
+      ? 0
+      : Math.max(0, Math.floor((targetContainer.position.width - defWidth) / 2));
+    const positionY = componentType === 'hg_3d'
+      ? 0
+      : Math.max(0, Math.floor((targetContainer.position.height - defHeight) / 2));
 
     // 应用默认样式
     const defaultStyle: Record<string, any> = {};
@@ -795,6 +805,15 @@ const App: React.FC = () => {
         const targetAbsPos = getAbsolutePosition(targetContainer, components);
         positionX = Math.max(0, x - targetAbsPos.x);
         positionY = Math.max(0, y - targetAbsPos.y);
+
+        // 3D 视口作为容器内容时铺满目标 view/window，随窗口尺寸适配屏幕大小。
+        if (componentType === 'hg_3d') {
+          const fill = getContainerFillBounds(targetContainer);
+          positionX = fill.x;
+          positionY = fill.y;
+          width = fill.width;
+          height = fill.height;
+        }
         if (DEBUG_DROP) {
           console.log(`[拖放] 目标容器绝对位置: (${targetAbsPos.x}, ${targetAbsPos.y})`);
           console.log(`[拖放] UI组件相对坐标: (${positionX}, ${positionY})`);

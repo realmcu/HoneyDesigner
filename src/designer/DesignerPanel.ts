@@ -186,7 +186,7 @@ export class DesignerPanel {
         this._saveManager = new SaveManager(this._hmlController);
         
         // Initialize Managers
-        this._assetManager = new AssetManager(panel);
+        this._assetManager = new AssetManager(panel, context.extensionUri);
         this._codeGenerator = new CodeGenerator();
         this._componentManager = new ComponentManager(panel, this._hmlController);
         this._fileManager = new FileManager(panel, this._hmlController, this._saveManager, performanceContext);

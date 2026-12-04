@@ -37,6 +37,7 @@ export interface Triangle {
 export interface Material {
     baseColor: [number, number, number, number];  // RGBA 0-255
     textureData: Buffer | null;
+    emissive: number;
 }
 
 // 节点
@@ -115,7 +116,7 @@ export interface GLTFModel {
     meshes: Mesh[];
     materials: Material[];
     skins: Skin[];
-    animation: Animation | null;
+    animations: Animation[];
 }
 
 // ==================== 解析器 ====================
@@ -131,7 +132,7 @@ export class GLTFParser {
             meshes: [],
             materials: [],
             skins: [],
-            animation: null
+            animations: []
         };
 
         // 加载 buffers
@@ -170,7 +171,7 @@ export class GLTFParser {
         model.skins = this.parseSkins(gltfData, buffers, model.nodes);
 
         // 6. 解析动画
-        model.animation = this.parseAnimation(gltfData, buffers, model.nodes);
+        model.animations = this.parseAnimations(gltfData, buffers, model.nodes);
 
         return model;
     }
@@ -218,7 +219,8 @@ export class GLTFParser {
         for (const srcMat of gltfData.materials) {
             const material: Material = {
                 baseColor: [255, 255, 255, 255],
-                textureData: null
+                textureData: null,
+                emissive: 0
             };
 
             if (srcMat.pbrMetallicRoughness) {
@@ -226,10 +228,10 @@ export class GLTFParser {
 
                 if (pbr.baseColorFactor) {
                     material.baseColor = [
-                        Math.round(pbr.baseColorFactor[0] * 255),
-                        Math.round(pbr.baseColorFactor[1] * 255),
-                        Math.round(pbr.baseColorFactor[2] * 255),
-                        Math.round(pbr.baseColorFactor[3] * 255)
+                        Math.trunc(pbr.baseColorFactor[0] * 255),
+                        Math.trunc(pbr.baseColorFactor[1] * 255),
+                        Math.trunc(pbr.baseColorFactor[2] * 255),
+                        Math.trunc(pbr.baseColorFactor[3] * 255)
                     ];
                 }
 
@@ -289,6 +291,15 @@ export class GLTFParser {
                 }
             }
 
+            if (srcMat.emissiveFactor) {
+                const emissive = srcMat.emissiveFactor;
+                const total = Math.fround(
+                    Math.fround(Math.fround(emissive[0]) + Math.fround(emissive[1])) +
+                    Math.fround(emissive[2])
+                );
+                material.emissive = Math.fround(total / Math.fround(3.0));
+            }
+
             materials.push(material);
         }
 
@@ -329,12 +340,13 @@ export class GLTFParser {
         const weightsAccessor = srcPrim.attributes.WEIGHTS_0 !== undefined ? gltfData.accessors[srcPrim.attributes.WEIGHTS_0] : null;
         const indicesAccessor = srcPrim.indices !== undefined ? gltfData.accessors[srcPrim.indices] : null;
 
-        if (!posAccessor || !indicesAccessor) {
-            console.warn('Primitive missing position or indices');
+        if (!posAccessor) {
+            console.warn('Primitive missing position');
             return null;
         }
 
-        const triangleCount = Math.floor(indicesAccessor.count / 3);
+        const indexCount = indicesAccessor ? indicesAccessor.count : posAccessor.count;
+        const triangleCount = Math.floor(indexCount / 3);
         const triangles: Triangle[] = [];
 
         for (let triIdx = 0; triIdx < triangleCount; triIdx++) {
@@ -348,7 +360,9 @@ export class GLTFParser {
 
             for (let vertOfTri = 0; vertOfTri < 3; vertOfTri++) {
                 const indexBufferPos = triIdx * 3 + vertOfTri;
-                const originalVertexIndex = this.readAccessorUint(indicesAccessor, gltfData, buffers, indexBufferPos, 1) as number;
+                const originalVertexIndex = indicesAccessor
+                    ? this.readAccessorUint(indicesAccessor, gltfData, buffers, indexBufferPos, 1) as number
+                    : indexBufferPos;
 
                 const vertex = triangle.vertices[vertOfTri];
 
@@ -429,58 +443,57 @@ export class GLTFParser {
         return skins;
     }
 
-    private parseAnimation(gltfData: any, buffers: Buffer[], nodes: Node[]): Animation | null {
+    private parseAnimations(gltfData: any, buffers: Buffer[], nodes: Node[]): Animation[] {
         if (!gltfData.animations || gltfData.animations.length === 0) {
-            return null;
+            return [];
         }
 
-        const srcAnim = gltfData.animations[gltfData.animations.length - 1];
-
-        const animation: Animation = {
-            channels: [],
-            samplers: []
-        };
-
-        for (const srcChannel of srcAnim.channels) {
-            const channel: Channel = {
-                samplerIndex: srcChannel.sampler,
-                targetNodeIndex: srcChannel.target.node,
-                targetPath: this.parseAnimationPath(srcChannel.target.path)
+        return gltfData.animations.map((srcAnim: any) => {
+            const animation: Animation = {
+                channels: [],
+                samplers: []
             };
-            animation.channels.push(channel);
-        }
 
-        for (const srcSampler of srcAnim.samplers) {
-            const inputAccessor = gltfData.accessors[srcSampler.input];
-            const outputAccessor = gltfData.accessors[srcSampler.output];
-
-            const inputCount = inputAccessor.count;
-            const inputData = new Float32Array(inputCount);
-            for (let i = 0; i < inputCount; i++) {
-                inputData[i] = this.readAccessorFloat(inputAccessor, gltfData, buffers, i, 1)[0];
+            for (const srcChannel of srcAnim.channels || []) {
+                const channel: Channel = {
+                    samplerIndex: srcChannel.sampler,
+                    targetNodeIndex: srcChannel.target.node,
+                    targetPath: this.parseAnimationPath(srcChannel.target.path)
+                };
+                animation.channels.push(channel);
             }
 
-            const outputType = outputAccessor.type === 'VEC3' ? DataType.VEC3 : DataType.VEC4;
-            const componentsPerElement = outputType === DataType.VEC3 ? 3 : 4;
-            const outputCount = outputAccessor.count;
-            const outputData = new Float32Array(outputCount * componentsPerElement);
-            for (let i = 0; i < outputCount; i++) {
-                const values = this.readAccessorFloat(outputAccessor, gltfData, buffers, i, componentsPerElement);
-                for (let j = 0; j < componentsPerElement; j++) {
-                    outputData[i * componentsPerElement + j] = values[j];
+            for (const srcSampler of srcAnim.samplers || []) {
+                const inputAccessor = gltfData.accessors[srcSampler.input];
+                const outputAccessor = gltfData.accessors[srcSampler.output];
+
+                const inputCount = inputAccessor.count;
+                const inputData = new Float32Array(inputCount);
+                for (let i = 0; i < inputCount; i++) {
+                    inputData[i] = this.readAccessorFloat(inputAccessor, gltfData, buffers, i, 1)[0];
                 }
+
+                const outputType = outputAccessor.type === 'VEC3' ? DataType.VEC3 : DataType.VEC4;
+                const componentsPerElement = outputType === DataType.VEC3 ? 3 : 4;
+                const outputCount = outputAccessor.count;
+                const outputData = new Float32Array(outputCount * componentsPerElement);
+                for (let i = 0; i < outputCount; i++) {
+                    const values = this.readAccessorFloat(outputAccessor, gltfData, buffers, i, componentsPerElement);
+                    for (let j = 0; j < componentsPerElement; j++) {
+                        outputData[i * componentsPerElement + j] = values[j];
+                    }
+                }
+
+                animation.samplers.push({
+                    inputData,
+                    outputData,
+                    interpolation: this.parseInterpolationType(srcSampler.interpolation),
+                    outputType
+                });
             }
 
-            const sampler: Sampler = {
-                inputData,
-                outputData,
-                interpolation: this.parseInterpolationType(srcSampler.interpolation),
-                outputType
-            };
-            animation.samplers.push(sampler);
-        }
-
-        return animation;
+            return animation;
+        });
     }
 
     private parseAnimationPath(path: string): AnimationPath {

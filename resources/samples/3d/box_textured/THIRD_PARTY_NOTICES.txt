@@ -1,0 +1,6 @@
+BoxTextured
+Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/BoxTextured
+Copyright 2017 Cesium
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Cesium and the Cesium logo are trademarks of Cesium GS, Inc.
+Changes: merged the two scene nodes into one, and normalized TEXCOORD_0 to 0..1 (each face keeps one full logo tile).
