@@ -1,4 +1,5 @@
 import { Component, ComponentType } from '../types';
+import { absoluteRectOf } from '../../shared/componentGeometry';
 
 /**
  * 可包含子组件的容器类型
@@ -32,20 +33,8 @@ export const getAbsolutePosition = (
   comp: Component,
   components: Component[]
 ): { x: number; y: number } => {
-  if (!comp.parent) {
-    return { x: comp.position.x, y: comp.position.y };
-  }
-  
-  const parentComp = components.find(c => c.id === comp.parent);
-  if (!parentComp) {
-    return { x: comp.position.x, y: comp.position.y };
-  }
-  
-  const parentPos = getAbsolutePosition(parentComp, components);
-  return {
-    x: parentPos.x + comp.position.x,
-    y: parentPos.y + comp.position.y
-  };
+  const rect = absoluteRectOf(components, comp);
+  return { x: rect.x, y: rect.y };
 };
 
 /**

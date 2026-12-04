@@ -1,6 +1,7 @@
 import type { Component } from '../hml/types';
 import type { I18nCatalog } from '../project-i18n/types';
 import { resolveLocalizedText } from '../project-i18n/catalog';
+import { absoluteRectOf } from '../shared/componentGeometry';
 
 export interface ComposeAiBundleInput {
   components: Component[];
@@ -10,17 +11,10 @@ export interface ComposeAiBundleInput {
   catalog?: I18nCatalog;
 }
 
-/** 递归叠加父容器偏移得到绝对坐标（纯函数）。 */
+/** 递归叠加父容器偏移得到绝对坐标（纯函数）。实现见 shared/componentGeometry。 */
 export function absolutePositionOf(components: Component[], comp: Component): { x: number; y: number } {
-  if (!comp.parent) {
-    return { x: comp.position.x, y: comp.position.y };
-  }
-  const parent = components.find((c) => c.id === comp.parent);
-  if (!parent) {
-    return { x: comp.position.x, y: comp.position.y };
-  }
-  const base = absolutePositionOf(components, parent);
-  return { x: base.x + comp.position.x, y: base.y + comp.position.y };
+  const rect = absoluteRectOf(components, comp);
+  return { x: rect.x, y: rect.y };
 }
 
 const LABEL_TYPES = new Set(['hg_label', 'hg_time_label', 'hg_timer_label']);
