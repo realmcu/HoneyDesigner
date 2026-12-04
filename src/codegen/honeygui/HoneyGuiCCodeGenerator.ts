@@ -185,21 +185,15 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
     if (hasWindow || componentTypes.includes('hg_progress')) {
       code += `#include "gui_win.h"\n`;
     }
-    // Entrance and press feedback drive their own timing and redraws
+    // The entrance animation is the engine's; press feedback lives in the shared runtime
     const hasEntrance = this.components.some(c => c.type === 'hg_view' && computeHoneyGuiViewEntrance(c, this.componentMap) !== null);
     const hasPressFeedback = this.components.some(c => c.type === 'hg_view' && computeHoneyGuiPressFeedback(c, this.componentMap) !== null);
-    const hasIndeterminateProgress = this.components.some(c => c.type === 'hg_progress' && isIndeterminateProgressMode(progressConfig(c.data, c.style).mode));
     if (hasEntrance) {
       code += `#include "gui_view_entrance.h"\n`;
     }
-    if (hasPressFeedback && !hasIndeterminateProgress) {
-      code += `#include "gui_api_os.h"\n`;
-    }
     if (hasPressFeedback) {
-      // Tilt and scale each card through its matrix and request redraws
-      code += `#include "gui_fb.h"\n#include "gui_matrix.h"\n`;
-      // 图形控件把透明度存在自己的字段里，按下反馈要按类型写回
-      code += `#include "gui_rect.h"\n#include "gui_circle.h"\n#include "gui_img.h"\n`;
+      // hg_press_attach()
+      code += `#include "../generated/auto_generated_bindings.h"\n`;
     }
     if (componentTypes.includes('hg_progress')) {
       code += `#include "gui_rect.h"\n#include <stdint.h>\n`;

@@ -48,11 +48,8 @@ export class ViewGenerator implements ComponentCodeGenerator {
 
     let code = '';
 
-    // Press feedback: helpers go before switch_in, the install code after the children exist
+    // Press feedback: the runtime is shared (auto_generated_bindings.c), attached after the children exist
     const press = generateHoneyGuiPressFeedback(component, context.componentMap, indentStr);
-    if (press) {
-      code += press.helpers;
-    }
 
     // Generate switch_out callback
     const switchOutFunc = component.data?.switchOutFunctionName as string | undefined;
