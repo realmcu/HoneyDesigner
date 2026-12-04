@@ -63,11 +63,9 @@ export const ProgressProperties: React.FC<PropertyPanelProps> = ({ component, on
                   </div>
                   <div className="property-item">
                     <label>{t('Font File')}</label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <PropertyEditor type="string" value={component.data?.fontFile ?? ''}
-                          onChange={value => update('fontFile', value)} />
-                      </div>
+                    <div className="property-inline">
+                      <PropertyEditor type="string" value={component.data?.fontFile ?? ''}
+                        onChange={value => update('fontFile', value)} />
                       <button type="button"
                         onClick={() => window.vscodeAPI?.postMessage({
                           command: 'selectFontPath',
@@ -76,13 +74,13 @@ export const ProgressProperties: React.FC<PropertyPanelProps> = ({ component, on
                         title={t('Font File')}
                         aria-label={t('Font File')}
                         style={{
-                          flex: '0 0 28px', width: 28, height: 28, marginTop: 4,
+                          flex: '0 0 24px', width: 24, height: 24, padding: 0,
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                           backgroundColor: 'var(--vscode-button-background)',
                           color: 'var(--vscode-button-foreground)',
                           border: 'none', borderRadius: 2, cursor: 'pointer',
                         }}>
-                        <FolderOpen size={16} />
+                        <FolderOpen size={14} />
                       </button>
                     </div>
                   </div>

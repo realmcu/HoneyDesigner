@@ -80,13 +80,14 @@ export const HgParticleProperties: React.FC<PropertyPanelProps> = ({ component, 
             {/* 粒子控制 */}
             <CollapsibleGroup title={t('Advanced')} defaultCollapsed={true}>
               {/* 控制按钮行 */}
-              <div className="property-item">
+              <div className="property-item is-action">
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button
                     onClick={togglePlayPause}
                     style={{
                       flex: 1,
-                      padding: '6px 12px',
+                      minHeight: '24px',
+                      padding: '0 10px',
                       backgroundColor: isPlaying
                         ? 'var(--vscode-button-secondaryBackground)'
                         : 'var(--vscode-button-background)',
@@ -94,9 +95,7 @@ export const HgParticleProperties: React.FC<PropertyPanelProps> = ({ component, 
                         ? 'var(--vscode-button-secondaryForeground)'
                         : 'var(--vscode-button-foreground)',
                       border: 'none',
-                      borderRadius: '4px',
                       cursor: 'pointer',
-                      fontSize: '12px',
                     }}
                     title={isPlaying ? t('Pause preview') : t('Play preview')}
                   >
@@ -106,13 +105,10 @@ export const HgParticleProperties: React.FC<PropertyPanelProps> = ({ component, 
                     onClick={() => dispatchControl('restart')}
                     style={{
                       flex: 1,
-                      padding: '6px 12px',
-                      backgroundColor: 'var(--vscode-button-secondaryBackground)',
-                      color: 'var(--vscode-button-secondaryForeground)',
+                      minHeight: '24px',
+                      padding: '0 10px',
                       border: 'none',
-                      borderRadius: '4px',
                       cursor: 'pointer',
-                      fontSize: '12px',
                     }}
                   >
                     🔄 {t('Restart Effect')}
@@ -123,20 +119,20 @@ export const HgParticleProperties: React.FC<PropertyPanelProps> = ({ component, 
               {/* 交互预览开关（仅交互效果显示） */}
               {isInteractive && (
                 <div className="property-item">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <PropertyEditor
-                      type="boolean"
-                      value={interactivePreview}
-                      onChange={(value) => {
-                        handleDataChange('interactivePreview', value);
-                        if (!value) {
-                          setTimeout(() => dispatchControl('restart'), 50);
-                        }
-                      }}
-                    />
-                    <span style={{ fontSize: '12px' }}>{t('Interactive Preview')}</span>
+                  <label>
+                    {t('Interactive Preview')}
                     <HelpIcon title={t('Enable to use mouse interaction on particle. Alt+Click also works as shortcut.')} />
-                  </div>
+                  </label>
+                  <PropertyEditor
+                    type="boolean"
+                    value={interactivePreview}
+                    onChange={(value) => {
+                      handleDataChange('interactivePreview', value);
+                      if (!value) {
+                        setTimeout(() => dispatchControl('restart'), 50);
+                      }
+                    }}
+                  />
                 </div>
               )}
             </CollapsibleGroup>

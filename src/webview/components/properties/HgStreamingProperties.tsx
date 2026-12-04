@@ -8,19 +8,11 @@ import { t } from '../../i18n';
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
-  padding: '4px 6px',
-  marginTop: '4px',
+  padding: '0 6px',
   backgroundColor: 'var(--vscode-input-background)',
   color: 'var(--vscode-input-foreground)',
   border: '1px solid var(--vscode-input-border)',
   borderRadius: '2px',
-};
-
-const helpTextStyle: React.CSSProperties = {
-  display: 'block',
-  marginTop: '2px',
-  fontSize: '11px',
-  color: 'var(--vscode-descriptionForeground)',
 };
 
 export const HgStreamingProperties: React.FC<PropertyPanelProps> = ({ component, onUpdate, components }) => {
@@ -72,7 +64,7 @@ export const HgStreamingProperties: React.FC<PropertyPanelProps> = ({ component,
                   <option value="raw">RAW (Uncompressed)</option>
                   <option value="h264">H.264 (Annex-B)</option>
                 </select>
-                <small style={helpTextStyle}>{t('Encoded frame format delivered by the transport')}</small>
+                <div className="property-hint">{t('Encoded frame format delivered by the transport')}</div>
               </div>
 
               <div className="property-item">
@@ -84,7 +76,7 @@ export const HgStreamingProperties: React.FC<PropertyPanelProps> = ({ component,
                   placeholder="my_transport"
                   style={inputStyle}
                 />
-                <small style={helpTextStyle}>{t('stp_transport_t * variable name (app-owned, must outlive widget)')}</small>
+                <div className="property-hint">{t('stp_transport_t * variable name (app-owned, must outlive widget)')}</div>
               </div>
             </CollapsibleGroup>
 
@@ -101,7 +93,7 @@ export const HgStreamingProperties: React.FC<PropertyPanelProps> = ({ component,
                   onChange={(v) => handlePropertyChange('updateInterval', v)}
                   style={inputStyle}
                 />
-                <small style={helpTextStyle}>{t('Frame pull interval in milliseconds (default 40 ms = 25 fps)')}</small>
+                <div className="property-hint">{t('Frame pull interval in milliseconds (default 40 ms = 25 fps)')}</div>
               </div>
 
               <div className="property-item">
@@ -114,11 +106,11 @@ export const HgStreamingProperties: React.FC<PropertyPanelProps> = ({ component,
                   <option value="none">{t('None (oldest-first, never drop)')}</option>
                   <option value="unconditional">{t('Unconditional (jump to newest)')}</option>
                 </select>
-                <small style={helpTextStyle}>
+                <div className="property-hint">
                   {dropMode === 'unconditional'
                     ? t('Only safe for independently decodable frames (RAW / JPEG)')
                     : t('Default: process frames in order, never skip')}
-                </small>
+                </div>
               </div>
             </CollapsibleGroup>
           </>

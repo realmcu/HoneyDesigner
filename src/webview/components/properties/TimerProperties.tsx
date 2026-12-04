@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { PropertyEditor } from './PropertyEditor';
+import { PropertyEditor, COLOR_SWATCH_STYLE } from './PropertyEditor';
 import { t } from '../../i18n';
 import { TimerConfig, TimerAction, AnimationSegment } from '../../../hml/types';
 import { SWITCH_OUT_STYLES, SWITCH_IN_STYLES } from '../../../hml/eventTypes';
@@ -217,42 +217,27 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
 
   return (
     <div className="property-group">
-      <div className="property-item">
-        <label>{t('Animations')}</label>
-        
-        {/* 定时动画列表 */}
-        {timers.map((timer, index) => (
+      <div>
+        {/* 定时动画列表（区块标题由外层「定时动画」折叠行提供） */}
+        <div className="prop-stack">
+        {timers.map((timer) => {
+          const nameDuplicated = !!timer.name
+            && timers.some(other => other.id !== timer.id && other.name === timer.name);
+          return (
           <div
             key={timer.id}
-            style={{
-              marginTop: index === 0 ? '8px' : '12px',
-              padding: '8px',
-              background: 'var(--vscode-editor-background)',
-              borderRadius: '4px',
-              border: timer.enabled
-                ? '2px solid var(--vscode-focusBorder)'
-                : '1px solid var(--vscode-panel-border)',
-            }}
+            className="prop-card"
+            style={timer.enabled ? { borderColor: 'var(--vscode-focusBorder)' } : undefined}
           >
             {/* 定时动画头部 */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-              }}
-            >
+            <div className="prop-fields">
               {/* 第一行：折叠三角 + 名称 + 删除按钮 */}
               <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                }}
+                className="prop-card-header"
+                style={{ cursor: 'pointer' }}
                 onClick={() => toggleExpand(timer.id)}
               >
-                <span style={{ fontSize: '10px', opacity: 0.7, flexShrink: 0, width: '12px', textAlign: 'center' }}>
+                <span className="prop-card-toggle">
                   {expandedTimerId === timer.id ? '▼' : '▶'}
                 </span>
                 <input
@@ -264,48 +249,25 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                   }}
                   onClick={(e) => e.stopPropagation()}
                   placeholder={t('Animation Name')}
-                  title={
-                    timers.some(t => t.id !== timer.id && t.name === timer.name && timer.name)
-                      ? t('Duplicate animation name')
-                      : undefined
-                  }
-                  style={{
-                    flex: 1,
-                    padding: '4px 8px',
-                    backgroundColor: 'var(--vscode-input-background)',
-                    color: 'var(--vscode-input-foreground)',
-                    border: timers.some(t => t.id !== timer.id && t.name === timer.name && timer.name)
-                      ? '1px solid var(--vscode-errorForeground)'
-                      : '1px solid var(--vscode-input-border)',
-                    borderRadius: '2px',
-                    fontSize: '12px',
-                    minWidth: 0,
-                  }}
+                  title={nameDuplicated ? t('Duplicate animation name') : undefined}
+                  className={nameDuplicated ? 'prop-input is-error' : 'prop-input'}
+                  style={{ flex: 1 }}
                 />
-                <span
+                <button
+                  type="button"
+                  className="prop-icon-btn"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleDeleteTimer(timer.id);
                   }}
                   title={t('Delete')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '20px',
-                    height: '20px',
-                    cursor: 'pointer',
-                    opacity: 0.6,
-                    borderRadius: '2px',
-                    flexShrink: 0,
-                  }}
                 >
                   <Trash2 size={13} />
-                </span>
+                </button>
               </div>
 
               {/* 第二行：启用复选框 */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: '18px' }}>
+              <label className="property-check" style={{ paddingLeft: '18px' }}>
                 <input
                   type="checkbox"
                   checked={timer.enabled}
@@ -314,20 +276,17 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                     handleUpdateTimer(timer.id, { enabled: e.target.checked });
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  style={{ cursor: 'pointer' }}
                 />
-                <span style={{ fontSize: '11px', opacity: 0.7, whiteSpace: 'nowrap' }}>
-                  {t('Bind on component creation')}
-                </span>
-              </div>
+                {t('Bind on component creation')}
+              </label>
             </div>
 
             {/* 定时动画详细配置 */}
             {expandedTimerId === timer.id && (
-              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--vscode-panel-border)' }}>
+              <div className="prop-card-body prop-fields">
                 {/* 基本配置 */}
-                <div style={{ marginBottom: '8px' }}>
-                  <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>
+                <div className="prop-field">
+                  <label>
                     {t('Timer Interval (ms)')}
                   </label>
                   <PropertyEditor
@@ -337,48 +296,42 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                   />
                 </div>
 
-                <div style={{ marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <PropertyEditor
-                      type="boolean"
-                      value={timer.reload}
-                      onChange={(value) => handleUpdateTimer(timer.id, { reload: value })}
+                <div className="property-checks">
+                  <label className="property-check">
+                    <input
+                      type="checkbox"
+                      checked={!!timer.reload}
+                      onChange={(e) => handleUpdateTimer(timer.id, { reload: e.target.checked })}
                     />
-                    <span style={{ fontSize: '12px' }}>{t('Repeat timer')}</span>
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <PropertyEditor
-                      type="boolean"
-                      value={timer.runImmediately || false}
-                      onChange={(value) => handleUpdateTimer(timer.id, { runImmediately: value })}
+                    {t('Repeat timer')}
+                  </label>
+                  <label className="property-check">
+                    <input
+                      type="checkbox"
+                      checked={!!timer.runImmediately}
+                      onChange={(e) => handleUpdateTimer(timer.id, { runImmediately: e.target.checked })}
                     />
-                    <span style={{ fontSize: '12px' }}>{t('Run immediately')}</span>
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <PropertyEditor
-                      type="boolean"
-                      value={timer.enableLog || false}
-                      onChange={(value) => handleUpdateTimer(timer.id, { enableLog: value })}
+                    {t('Run immediately')}
+                  </label>
+                  <label className="property-check">
+                    <input
+                      type="checkbox"
+                      checked={!!timer.enableLog}
+                      onChange={(e) => handleUpdateTimer(timer.id, { enableLog: e.target.checked })}
                     />
-                    <span style={{ fontSize: '12px' }}>{t('Enable Debug Log')}</span>
-                  </div>
+                    {t('Enable Debug Log')}
+                  </label>
                 </div>
 
                 {/* 动画实现方式：预设动作与自定义回调二选一 */}
-                <div style={{ marginBottom: '12px' }}>
-                  <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>
+                <div className="prop-field">
+                  <label>
                     {t('Animation Implementation')}
                   </label>
-                  <div style={{ fontSize: '10px', opacity: 0.7, marginBottom: '6px', lineHeight: 1.4 }}>
+                  <div className="property-hint" style={{ marginBottom: '6px' }}>
                     {t('The two options are mutually exclusive, only the selected one takes effect.')}
                   </div>
-                  <div role="radiogroup" style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+                  <div role="radiogroup" style={{ display: 'flex', gap: '6px' }}>
                     {(['preset', 'custom'] as const).map(mode => {
                       const active = timer.mode === mode;
                       const summary = getModeSummary(timer, mode);
@@ -409,7 +362,7 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                               : '1px solid var(--vscode-input-border)',
                             borderRadius: '3px',
                             cursor: 'pointer',
-                            fontSize: '11px',
+                            fontSize: '12px',
                             opacity: active ? 1 : 0.8,
                             textAlign: 'left',
                           }}
@@ -431,7 +384,7 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                           </span>
                           <span
                             style={{
-                              fontSize: '9px',
+                              fontSize: '11px',
                               opacity: 0.85,
                               maxWidth: '100%',
                               overflow: 'hidden',
@@ -445,82 +398,55 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                       );
                     })}
                   </div>
-
-                  {/* 预设动作模式 */}
-                  {timer.mode === 'preset' && (
-                    <TimerPresetMode
-                      timer={timer}
-                      componentType={componentType}
-                      onUpdate={(updates) => handleUpdateTimer(timer.id, updates)}
-                      getAvailableViews={getAvailableViews}
-                    />
-                  )}
-
-                  {/* 自定义函数模式 */}
-                  {timer.mode === 'custom' && (
-                    <div style={{ marginTop: '8px' }}>
-                      <label style={{ fontSize: '11px', display: 'block', marginBottom: '4px' }}>
-                        {t('Animation Callback')}
-                      </label>
-                      <input
-                        type="text"
-                        value={timer.callback || ''}
-                        onChange={(e) => handleUpdateTimer(timer.id, { callback: e.target.value })}
-                        placeholder={`${componentId}_timer_cb`}
-                        style={{
-                          width: '100%',
-                          padding: '4px 8px',
-                          backgroundColor: 'var(--vscode-input-background)',
-                          color: 'var(--vscode-input-foreground)',
-                          border: '1px solid var(--vscode-input-border)',
-                          borderRadius: '2px',
-                          fontFamily: 'monospace',
-                          fontSize: '12px',
-                        }}
-                      />
-                    </div>
-                  )}
                 </div>
+
+                {/* 预设动作模式 */}
+                {timer.mode === 'preset' && (
+                  <TimerPresetMode
+                    timer={timer}
+                    componentType={componentType}
+                    onUpdate={(updates) => handleUpdateTimer(timer.id, updates)}
+                    getAvailableViews={getAvailableViews}
+                  />
+                )}
+
+                {/* 自定义函数模式 */}
+                {timer.mode === 'custom' && (
+                  <div className="prop-field">
+                    <label>
+                      {t('Animation Callback')}
+                    </label>
+                    <input
+                      type="text"
+                      value={timer.callback || ''}
+                      onChange={(e) => handleUpdateTimer(timer.id, { callback: e.target.value })}
+                      placeholder={`${componentId}_timer_cb`}
+                      className="prop-input is-mono"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
 
         {/* 添加/导入动画按钮 */}
-        <div style={{ display: 'flex', gap: '6px', marginTop: '8px', position: 'relative' }}>
+        <div style={{ display: 'flex', gap: '6px', position: 'relative' }}>
           <button
+            type="button"
+            className="prop-btn is-primary"
+            style={{ flex: 1 }}
             onClick={handleAddTimer}
-            style={{
-              flex: 1,
-              padding: '6px 12px',
-              background: 'var(--vscode-button-background)',
-              color: 'var(--vscode-button-foreground)',
-              border: 'none',
-              borderRadius: '2px',
-              cursor: 'pointer',
-              fontSize: '12px',
-            }}
           >
             + {t('Add Animation')}
           </button>
           <button
+            type="button"
+            className="prop-btn"
             onClick={() => setShowImportPicker(!showImportPicker)}
             disabled={importSources.length === 0}
             title={importSources.length === 0 ? t('No animations available to import') : t('Import Animation')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '6px 10px',
-              background: 'var(--vscode-button-secondaryBackground)',
-              color: 'var(--vscode-button-secondaryForeground)',
-              border: 'none',
-              borderRadius: '2px',
-              cursor: importSources.length === 0 ? 'not-allowed' : 'pointer',
-              fontSize: '12px',
-              opacity: importSources.length === 0 ? 0.5 : 1,
-              gap: '4px',
-            }}
           >
             <Download size={13} />
             {t('Import')}
@@ -549,7 +475,7 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                 <div key={source.id}>
                   <div style={{
                     padding: '6px 10px',
-                    fontSize: '10px',
+                    fontSize: '11px',
                     fontWeight: 'bold',
                     opacity: 0.6,
                     borderBottom: '1px solid var(--vscode-panel-border)',
@@ -563,7 +489,7 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                       onClick={() => handleImportAnimation(timer)}
                       style={{
                         padding: '6px 10px 6px 20px',
-                        fontSize: '11px',
+                        fontSize: '12px',
                         cursor: 'pointer',
                         display: 'flex',
                         justifyContent: 'space-between',
@@ -573,7 +499,7 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       <span>{timer.name || `${t('Animation')} ${idx + 1}`}</span>
-                      <span style={{ fontSize: '9px', opacity: 0.5 }}>
+                      <span style={{ fontSize: '11px', opacity: 0.5 }}>
                         {timer.segments?.length || 0} {t('segments')}
                       </span>
                     </div>
@@ -582,6 +508,7 @@ export const TimerProperties: React.FC<TimerPropertiesProps> = ({
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>
@@ -744,32 +671,28 @@ const TimerPresetMode: React.FC<{
   const totalDuration = segments.reduce((sum, seg) => sum + seg.duration, 0);
 
   return (
-    <div style={{ marginTop: '8px' }}>
+    <div className="prop-fields">
       {/* 停止选项 */}
-      <div style={{ marginBottom: '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <PropertyEditor
-            type="boolean"
-            value={timer.stopOnComplete !== false}
-            onChange={(value) => onUpdate({ stopOnComplete: value })}
-          />
-          <span style={{ fontSize: '12px' }}>{t('Stop on Complete')}</span>
-        </div>
-      </div>
+      <label className="property-check">
+        <input
+          type="checkbox"
+          checked={timer.stopOnComplete !== false}
+          onChange={(e) => onUpdate({ stopOnComplete: e.target.checked })}
+        />
+        {t('Stop on Complete')}
+      </label>
 
       {/* 总时间显示 */}
       {segments.length > 0 && (
-        <div style={{ marginBottom: '12px', padding: '6px', background: 'var(--vscode-editor-background)', borderRadius: '4px' }}>
-          <span style={{ fontSize: '11px', opacity: 0.8 }}>
-            {t('Total Duration')}: {totalDuration} ms
-          </span>
+        <div className="property-value">
+          {t('Total Duration')}: {totalDuration} ms
         </div>
       )}
 
       {/* 时间轴可视化 */}
       {segments.length > 0 && totalDuration > 0 && (
-        <div style={{ marginBottom: '12px' }}>
-          <div style={{ 
+        <div>
+          <div style={{
             display: 'flex', 
             height: '32px', 
             borderRadius: '4px', 
@@ -800,9 +723,9 @@ const TimerPresetMode: React.FC<{
                     overflow: 'hidden',
                   }}
                 >
-                  <span style={{ 
-                    fontSize: '10px', 
-                    fontWeight: 'bold', 
+                  <span style={{
+                    fontSize: '11px',
+                    fontWeight: 'bold',
                     color: '#fff', 
                     textShadow: '0 0 3px rgba(0,0,0,0.5)',
                     whiteSpace: 'nowrap',
@@ -810,10 +733,10 @@ const TimerPresetMode: React.FC<{
                     {widthPercent > 12 ? `S${idx + 1}` : ''}
                   </span>
                   {widthPercent > 25 && segment.actions.length > 0 && (
-                    <span style={{ 
-                      fontSize: '8px', 
+                    <span style={{
+                      fontSize: '11px',
                       color: 'rgba(255,255,255,0.7)', 
-                      marginLeft: '3px',
+                      marginLeft: '4px',
                       textShadow: '0 0 2px rgba(0,0,0,0.5)',
                     }}>
                       ×{segment.actions.length}
@@ -833,7 +756,7 @@ const TimerPresetMode: React.FC<{
                   style={{
                     width: `${widthPercent}%`,
                     minWidth: '16px',
-                    fontSize: '9px',
+                    fontSize: '11px',
                     opacity: 0.6,
                     textAlign: 'center',
                     overflow: 'hidden',
@@ -856,22 +779,22 @@ const TimerPresetMode: React.FC<{
           onDragOver={(e) => handleDragOver(e, segmentIndex)}
           onDragLeave={handleDragLeave}
           onDrop={(e) => handleDrop(e, segmentIndex)}
+          className="prop-card"
           style={{
-            marginBottom: '8px',
-            padding: '8px',
             background: 'var(--vscode-input-background)',
-            borderRadius: '4px',
-            border: dragOverSegmentIndex === segmentIndex 
-              ? '2px dashed var(--vscode-focusBorder)' 
-              : '1px solid var(--vscode-input-border)',
+            borderColor: dragOverSegmentIndex === segmentIndex
+              ? 'var(--vscode-focusBorder)'
+              : 'var(--vscode-input-border)',
+            borderStyle: dragOverSegmentIndex === segmentIndex ? 'dashed' : 'solid',
             opacity: draggedSegmentIndex === segmentIndex ? 0.5 : 1,
-            transition: 'border 0.2s, opacity 0.2s',
+            transition: 'border-color 0.2s, opacity 0.2s',
           }}
         >
           {/* 段头部 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div className="prop-card-header">
             <div
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, cursor: 'pointer' }}
+              className="prop-card-header"
+              style={{ flex: 1, cursor: 'pointer' }}
               onClick={() => toggleSegmentExpand(segmentIndex)}
             >
               <span 
@@ -879,9 +802,9 @@ const TimerPresetMode: React.FC<{
                 onDragStart={(e) => handleDragStart(e, segmentIndex)}
                 onDragEnd={handleDragEnd}
                 onClick={(e) => e.stopPropagation()}
-                style={{ 
-                  fontSize: '14px', 
-                  opacity: 0.6, 
+                style={{
+                  fontSize: '12px',
+                  opacity: 0.6,
                   cursor: 'grab',
                   padding: '2px 4px',
                   userSelect: 'none',
@@ -890,45 +813,35 @@ const TimerPresetMode: React.FC<{
               >
                 ⋮⋮
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', opacity: 0.7 }}>
+              <span className="prop-card-toggle">
                 {expandedSegments.has(segmentIndex) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               </span>
-              <span style={{ fontSize: '11px', fontWeight: 'bold' }}>
+              <span className="prop-card-title">
                 {t('Segment')} {segmentIndex + 1}
               </span>
-              <span style={{ fontSize: '10px', opacity: 0.7 }}>
+              <span className="property-hint" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 ({segment.duration}ms, {segment.actions.length} {t('actions')})
               </span>
             </div>
-            <span
+            <button
+              type="button"
+              className="prop-icon-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 handleDeleteSegment(segmentIndex);
               }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '20px',
-                height: '20px',
-                cursor: 'pointer',
-                opacity: 0.6,
-                borderRadius: '2px',
-                marginLeft: '12px',
-                flexShrink: 0,
-              }}
               title={t('Remove')}
             >
               <Trash2 size={13} />
-            </span>
+            </button>
           </div>
 
           {/* 段详细配置 */}
           {expandedSegments.has(segmentIndex) && (
-            <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--vscode-panel-border)' }}>
+            <div className="prop-card-body prop-fields">
               {/* 持续时间 */}
-              <div style={{ marginBottom: '8px' }}>
-                <label style={{ fontSize: '10px', display: 'block', marginBottom: '4px' }}>
+              <div className="prop-field">
+                <label>
                   {t('Duration (ms)')}
                 </label>
                 <NumberInput
@@ -936,15 +849,7 @@ const TimerPresetMode: React.FC<{
                   integer
                   value={segment.duration}
                   onChange={(v) => handleUpdateSegment(segmentIndex, { duration: v })}
-                  style={{
-                    width: '100%',
-                    padding: '4px 8px',
-                    backgroundColor: 'var(--vscode-input-background)',
-                    color: 'var(--vscode-input-foreground)',
-                    border: '1px solid var(--vscode-input-border)',
-                    borderRadius: '2px',
-                    fontSize: '11px',
-                  }}
+                  className="prop-input"
                 />
               </div>
 
@@ -952,13 +857,8 @@ const TimerPresetMode: React.FC<{
               {segment.actions.map((action, actionIndex) => (
                 <div
                   key={actionIndex}
-                  style={{
-                    marginBottom: '8px',
-                    padding: '6px',
-                    background: 'var(--vscode-editor-background)',
-                    borderRadius: '4px',
-                    border: '1px solid var(--vscode-panel-border)',
-                  }}
+                  className="prop-card prop-fields"
+                  style={{ padding: '6px' }}
                 >
                   <TimerActionEditor
                     action={action}
@@ -976,16 +876,7 @@ const TimerPresetMode: React.FC<{
               {/* 添加动作按钮 */}
               <button
                 onClick={() => handleAddAction(segmentIndex)}
-                style={{
-                  width: '100%',
-                  padding: '4px 8px',
-                  background: 'var(--vscode-button-secondaryBackground)',
-                  color: 'var(--vscode-button-secondaryForeground)',
-                  border: 'none',
-                  borderRadius: '2px',
-                  cursor: 'pointer',
-                  fontSize: '10px',
-                }}
+                className="prop-btn is-block"
               >
                 + {t('Add Action')}
               </button>
@@ -997,16 +888,7 @@ const TimerPresetMode: React.FC<{
       {/* 添加动画段按钮 */}
       <button
         onClick={handleAddSegment}
-        style={{
-          width: '100%',
-          padding: '4px 8px',
-          background: 'var(--vscode-button-background)',
-          color: 'var(--vscode-button-foreground)',
-          border: 'none',
-          borderRadius: '2px',
-          cursor: 'pointer',
-          fontSize: '11px',
-        }}
+        className="prop-btn is-primary is-block"
       >
         + {t('Add Segment')}
       </button>
@@ -1033,7 +915,7 @@ const TimerActionEditor: React.FC<{
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+      <div className="property-inline">
         <select
           value={action.type}
           onChange={(e) => {
@@ -1083,14 +965,7 @@ const TimerActionEditor: React.FC<{
             // setFocus 不需要额外参数
             onUpdate(newAction);
           }}
-          style={{
-            padding: '4px 8px',
-            backgroundColor: 'var(--vscode-input-background)',
-            color: 'var(--vscode-input-foreground)',
-            border: '1px solid var(--vscode-input-border)',
-            borderRadius: '2px',
-            fontSize: '10px',
-          }}
+          className="prop-input"
         >
           {componentType === 'hg_window' && <option value="size">{t('Adjust Size')}</option>}
           {['hg_progressbar', 'hg_slider'].includes(componentType) && <option value="value">{t('Adjust Value')}</option>}
@@ -1109,15 +984,7 @@ const TimerActionEditor: React.FC<{
         </select>
         <button
           onClick={onDelete}
-          style={{
-            padding: '2px 8px',
-            background: 'var(--vscode-button-secondaryBackground)',
-            color: 'var(--vscode-button-secondaryForeground)',
-            border: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-            fontSize: '9px',
-          }}
+          className="prop-btn"
         >
           {t('Remove')}
         </button>
@@ -1125,21 +992,13 @@ const TimerActionEditor: React.FC<{
 
       {/* 动作参数 */}
       {action.type === 'visibility' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('Visibility')}</label>
+        <div className="prop-fields">
+          <div className="prop-field">
+            <label>{t('Visibility')}</label>
             <select
               value={action.visible ? 'true' : 'false'}
               onChange={(e) => onUpdate({ visible: e.target.value === 'true' })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             >
               <option value="true">{t('Show')}</option>
               <option value="false">{t('Hide')}</option>
@@ -1149,24 +1008,16 @@ const TimerActionEditor: React.FC<{
       )}
 
       {action.type === 'changeImage' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('Image Path')}</label>
-            <div style={{ display: 'flex', gap: '4px' }}>
+        <div className="prop-fields">
+          <div className="prop-field">
+            <label>{t('Image Path')}</label>
+            <div className="property-inline">
               <input
                 type="text"
                 value={action.imagePath || ''}
                 onChange={(e) => onUpdate({ imagePath: e.target.value })}
                 placeholder="assets/image.bin"
-                style={{
-                  flex: 1,
-                  padding: '3px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
               <button
                 onClick={() => {
@@ -1191,15 +1042,7 @@ const TimerActionEditor: React.FC<{
                     callbackId: callbackId
                   });
                 }}
-                style={{
-                  padding: '3px 8px',
-                  backgroundColor: 'var(--vscode-button-background)',
-                  color: 'var(--vscode-button-foreground)',
-                  border: 'none',
-                  borderRadius: '2px',
-                  cursor: 'pointer',
-                  fontSize: '11px'
-                }}
+                className="prop-btn is-primary"
                 title={t('Select Image File')}
               >
                 📁
@@ -1210,13 +1053,15 @@ const TimerActionEditor: React.FC<{
       )}
 
       {action.type === 'imageSequence' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('Image Sequence')}</label>
+        <div className="prop-fields">
+          <div className="prop-field">
+            <label>{t('Image Sequence')}</label>
             
             {/* 文件夹选择按钮 */}
-            <div style={{ marginBottom: '8px' }}>
+            <div style={{ marginBottom: '6px' }}>
               <button
+                type="button"
+                className="prop-btn is-primary is-block"
                 onClick={() => {
                   const callbackId = `timer_folder_${Date.now()}`;
                   const messageHandler = (event: MessageEvent) => {
@@ -1233,28 +1078,14 @@ const TimerActionEditor: React.FC<{
                     callbackId: callbackId
                   });
                 }}
-                style={{
-                  width: '100%',
-                  padding: '6px 12px',
-                  backgroundColor: 'var(--vscode-button-background)',
-                  color: 'var(--vscode-button-foreground)',
-                  border: 'none',
-                  borderRadius: '2px',
-                  cursor: 'pointer',
-                  fontSize: '11px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px'
-                }}
               >
                 📁 {t('Select Folder')}
               </button>
             </div>
             
             {(action.imageSequence || []).map((imgPath, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: '4px', marginBottom: '4px' }}>
-                <span style={{ fontSize: '10px', minWidth: '20px', opacity: 0.7 }}>{idx + 1}.</span>
+              <div key={idx} className="property-inline" style={{ marginBottom: '4px' }}>
+                <span className="property-axis-label" style={{ minWidth: '20px' }}>{idx + 1}.</span>
                 <input
                   type="text"
                   value={imgPath}
@@ -1264,15 +1095,7 @@ const TimerActionEditor: React.FC<{
                     onUpdate({ imageSequence: newSeq });
                   }}
                   placeholder="assets/image.bin"
-                  style={{
-                    flex: 1,
-                    padding: '3px',
-                    backgroundColor: 'var(--vscode-input-background)',
-                    color: 'var(--vscode-input-foreground)',
-                    border: '1px solid var(--vscode-input-border)',
-                    borderRadius: '2px',
-                    fontSize: '11px',
-                  }}
+                  className="prop-input"
                 />
                 <button
                   onClick={() => {
@@ -1292,15 +1115,7 @@ const TimerActionEditor: React.FC<{
                       callbackId: callbackId
                     });
                   }}
-                  style={{
-                    padding: '3px 8px',
-                    backgroundColor: 'var(--vscode-button-background)',
-                    color: 'var(--vscode-button-foreground)',
-                    border: 'none',
-                    borderRadius: '2px',
-                    cursor: 'pointer',
-                    fontSize: '11px'
-                  }}
+                  className="prop-btn is-primary"
                   title={t('Select Image File')}
                 >
                   📁
@@ -1310,15 +1125,7 @@ const TimerActionEditor: React.FC<{
                     const newSeq = (action.imageSequence || []).filter((_, i) => i !== idx);
                     onUpdate({ imageSequence: newSeq });
                   }}
-                  style={{
-                    padding: '3px 8px',
-                    backgroundColor: 'var(--vscode-button-secondaryBackground)',
-                    color: 'var(--vscode-button-secondaryForeground)',
-                    border: 'none',
-                    borderRadius: '2px',
-                    cursor: 'pointer',
-                    fontSize: '11px'
-                  }}
+                  className="prop-btn"
                   title={t('Remove')}
                 >
                   ✕
@@ -1330,17 +1137,7 @@ const TimerActionEditor: React.FC<{
                 const newSeq = [...(action.imageSequence || []), ''];
                 onUpdate({ imageSequence: newSeq });
               }}
-              style={{
-                width: '100%',
-                padding: '4px 8px',
-                backgroundColor: 'var(--vscode-button-secondaryBackground)',
-                color: 'var(--vscode-button-secondaryForeground)',
-                border: 'none',
-                borderRadius: '2px',
-                cursor: 'pointer',
-                fontSize: '10px',
-                marginTop: '4px'
-              }}
+              className="prop-btn is-block"
             >
               + {t('Add Image')}
             </button>
@@ -1349,21 +1146,13 @@ const TimerActionEditor: React.FC<{
       )}
 
       {action.type === 'switchView' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('Target View')}</label>
+        <div className="prop-fields">
+          <div className="prop-field">
+            <label>{t('Target View')}</label>
             <select
               value={action.target || ''}
               onChange={(e) => onUpdate({ target: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             >
               <option value="">-- {t('Select')} --</option>
               {availableViews.map(v => (
@@ -1373,40 +1162,24 @@ const TimerActionEditor: React.FC<{
               ))}
             </select>
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('Exit Animation')}</label>
+          <div className="prop-field">
+            <label>{t('Exit Animation')}</label>
             <select
               value={action.switchOutStyle || 'SWITCH_OUT_TO_LEFT_USE_TRANSLATION'}
               onChange={(e) => onUpdate({ switchOutStyle: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             >
               {SWITCH_OUT_STYLES.map(s => (
                 <option key={s.value} value={s.value}>{t(s.labelKey as any)}</option>
               ))}
             </select>
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('Enter Animation')}</label>
+          <div className="prop-field">
+            <label>{t('Enter Animation')}</label>
             <select
               value={normalizeSwitchInStyle(action.switchInStyle) || 'SWITCH_IN_FROM_RIGHT_USE_TRANSLATION'}
               onChange={(e) => onUpdate({ switchInStyle: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             >
               {SWITCH_IN_STYLES.map(s => (
                 <option key={s.value} value={s.value}>{t(s.labelKey as any)}</option>
@@ -1418,27 +1191,21 @@ const TimerActionEditor: React.FC<{
       )}
 
       {action.type === 'switchTimer' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div className="prop-fields">
           {/* 提示信息 */}
           {otherTimers.length === 0 && (
-            <div style={{ 
-              padding: '8px', 
-              backgroundColor: 'var(--vscode-inputValidation-warningBackground)',
-              border: '1px solid var(--vscode-inputValidation-warningBorder)',
-              borderRadius: '2px',
-              fontSize: '11px',
-              color: 'var(--vscode-inputValidation-warningForeground)'
-            }}>
+            <div className="property-warning" style={{ margin: 0 }}>
               ⚠️ {t('No other timers available. Please add another timer first.')}
             </div>
           )}
-          
+
           {/* 定时器控制列表 */}
           {otherTimers.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label style={{ fontSize: '10px', fontWeight: 'bold', marginBottom: '2px' }}>
+            <div className="prop-field">
+              <label>
                 {t('Timer Controls')}
               </label>
+              <div className="prop-fields" style={{ gap: '4px' }}>
               {otherTimers.map(timer => {
                 // 查找当前定时器的控制配置
                 const timerTargets = action.timerTargets || [];
@@ -1446,21 +1213,14 @@ const TimerActionEditor: React.FC<{
                 const controlAction = currentTarget?.action || 'none';
                 
                 return (
-                  <div 
+                  <div
                     key={timer.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '6px',
-                      backgroundColor: 'var(--vscode-editor-background)',
-                      borderRadius: '2px',
-                      border: '1px solid var(--vscode-panel-border)',
-                    }}
+                    className="prop-card prop-card-header"
+                    style={{ padding: '4px 6px' }}
                   >
-                    <span style={{ 
-                      flex: 1, 
-                      fontSize: '11px',
+                    <span style={{
+                      flex: 1,
+                      minWidth: 0,
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
@@ -1494,15 +1254,8 @@ const TimerActionEditor: React.FC<{
                         
                         onUpdate({ timerTargets: newTimerTargets });
                       }}
-                      style={{
-                        padding: '3px 6px',
-                        backgroundColor: 'var(--vscode-input-background)',
-                        color: 'var(--vscode-input-foreground)',
-                        border: '1px solid var(--vscode-input-border)',
-                        borderRadius: '2px',
-                        fontSize: '11px',
-                        minWidth: '80px',
-                      }}
+                      className="prop-input"
+                      style={{ width: 'auto', minWidth: '80px' }}
                     >
                       <option value="none">-- {t('No Action')} --</option>
                       <option value="start">{t('Start')}</option>
@@ -1511,153 +1264,90 @@ const TimerActionEditor: React.FC<{
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
         </div>
       )}
 
       {action.type === 'size' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From')} W</label>
+        <div className="prop-field-grid">
+          <div className="prop-field">
+            <label>{t('From')} W</label>
             <NumberInput
               value={action.fromW || 0}
               onChange={(v) => onUpdate({ fromW: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To')} W</label>
+          <div className="prop-field">
+            <label>{t('To')} W</label>
             <NumberInput
               value={action.toW || 0}
               onChange={(v) => onUpdate({ toW: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From')} H</label>
+          <div className="prop-field">
+            <label>{t('From')} H</label>
             <NumberInput
               value={action.fromH || 0}
               onChange={(v) => onUpdate({ fromH: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To')} H</label>
+          <div className="prop-field">
+            <label>{t('To')} H</label>
             <NumberInput
               value={action.toH || 0}
               onChange={(v) => onUpdate({ toH: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
         </div>
       )}
 
       {action.type === 'position' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From')} X</label>
+        <div className="prop-field-grid">
+          <div className="prop-field">
+            <label>{t('From')} X</label>
             <NumberInput
               value={action.fromX || 0}
               onChange={(v) => onUpdate({ fromX: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To')} X</label>
+          <div className="prop-field">
+            <label>{t('To')} X</label>
             <NumberInput
               value={action.toX || 0}
               onChange={(v) => onUpdate({ toX: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From')} Y</label>
+          <div className="prop-field">
+            <label>{t('From')} Y</label>
             <NumberInput
               value={action.fromY || 0}
               onChange={(v) => onUpdate({ fromY: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To')} Y</label>
+          <div className="prop-field">
+            <label>{t('To')} Y</label>
             <NumberInput
               value={action.toY || 0}
               onChange={(v) => onUpdate({ toY: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
         </div>
       )}
 
       {action.type === 'opacity' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From')} (0-255)</label>
+        <div className="prop-field-grid">
+          <div className="prop-field">
+            <label>{t('From')} (0-255)</label>
             <NumberInput
               min={0}
               max={255}
@@ -1665,19 +1355,11 @@ const TimerActionEditor: React.FC<{
               emptyValue={255}
               value={action.from ?? 255}
               onChange={(v) => onUpdate({ from: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To')} (0-255)</label>
+          <div className="prop-field">
+            <label>{t('To')} (0-255)</label>
             <NumberInput
               min={0}
               max={255}
@@ -1685,92 +1367,52 @@ const TimerActionEditor: React.FC<{
               emptyValue={128}
               value={action.to ?? 128}
               onChange={(v) => onUpdate({ to: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
         </div>
       )}
 
       {action.type === 'value' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From')}</label>
+        <div className="prop-field-grid">
+          <div className="prop-field">
+            <label>{t('From')}</label>
             <NumberInput
               value={action.fromValue ?? 0}
               emptyValue={0}
               onChange={(v) => onUpdate({ fromValue: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To')}</label>
+          <div className="prop-field">
+            <label>{t('To')}</label>
             <NumberInput
               value={action.toValue ?? 100}
               emptyValue={100}
               onChange={(v) => onUpdate({ toValue: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
         </div>
       )}
 
       {action.type === 'rotation' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From Angle')} (°)</label>
+        <div className="prop-field-grid">
+          <div className="prop-field">
+            <label>{t('From Angle')} (°)</label>
             <NumberInput
               value={action.angleOrigin || 0}
               onChange={(v) => onUpdate({ angleOrigin: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To Angle')} (°)</label>
+          <div className="prop-field">
+            <label>{t('To Angle')} (°)</label>
             <NumberInput
               value={action.angleTarget || 360}
               emptyValue={360}
               onChange={(v) => onUpdate({ angleTarget: v })}
-              style={{
-                width: '100%',
-                padding: '3px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontSize: '11px',
-              }}
+              className="prop-input"
             />
           </div>
         </div>
@@ -1779,7 +1421,7 @@ const TimerActionEditor: React.FC<{
       {action.type === 'scale' && (
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-            <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>{t('Proportional Scale')}</span>
+            <span className="property-hint">{t('Proportional Scale')}</span>
             <button
               className={`scale-link-btn${proportionalScale ? ' active' : ''}`}
               title={proportionalScale ? t('Unlink scale axes') : t('Link scale axes')}
@@ -1801,9 +1443,9 @@ const TimerActionEditor: React.FC<{
               </svg>
             </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-            <div>
-              <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From Scale')} X</label>
+          <div className="prop-field-grid">
+            <div className="prop-field">
+              <label>{t('From Scale')} X</label>
               <NumberInput
                 min={0}
                 value={action.zoomXOrigin ?? 1.0}
@@ -1814,19 +1456,11 @@ const TimerActionEditor: React.FC<{
                     onUpdate({ zoomXOrigin: finalVal });
                   }
                 }}
-                style={{
-                  width: '100%',
-                  padding: '3px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
             </div>
-            <div>
-              <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To Scale')} X</label>
+            <div className="prop-field">
+              <label>{t('To Scale')} X</label>
               <NumberInput
                 min={0}
                 value={action.zoomXTarget ?? 2.0}
@@ -1837,19 +1471,11 @@ const TimerActionEditor: React.FC<{
                     onUpdate({ zoomXTarget: finalVal });
                   }
                 }}
-                style={{
-                  width: '100%',
-                  padding: '3px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
             </div>
-            <div>
-              <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('From Scale')} Y</label>
+            <div className="prop-field">
+              <label>{t('From Scale')} Y</label>
               <NumberInput
                 min={0}
                 value={action.zoomYOrigin ?? 1.0}
@@ -1860,19 +1486,11 @@ const TimerActionEditor: React.FC<{
                     onUpdate({ zoomYOrigin: finalVal });
                   }
                 }}
-                style={{
-                  width: '100%',
-                  padding: '3px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
             </div>
-            <div>
-              <label style={{ fontSize: '10px', display: 'block', marginBottom: '2px' }}>{t('To Scale')} Y</label>
+            <div className="prop-field">
+              <label>{t('To Scale')} Y</label>
               <NumberInput
                 min={0}
                 value={action.zoomYTarget ?? 2.0}
@@ -1883,15 +1501,7 @@ const TimerActionEditor: React.FC<{
                     onUpdate({ zoomYTarget: finalVal });
                   }
                 }}
-                style={{
-                  width: '100%',
-                  padding: '3px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
             </div>
           </div>
@@ -1899,13 +1509,13 @@ const TimerActionEditor: React.FC<{
       )}
 
       {action.type === 'fgColor' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div className="prop-fields">
           {/* 初始前景色（可选） */}
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '4px' }}>
+          <div className="prop-field">
+            <label>
               {t('From Color')} ({t('Optional')})
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="property-inline">
               <input
                 type="color"
                 value={action.fgColorFrom ? `#${action.fgColorFrom.substring(4)}` : '#FFFFFF'}
@@ -1914,34 +1524,18 @@ const TimerActionEditor: React.FC<{
                   onUpdate({ fgColorFrom: `0xFF${hex.toUpperCase()}` });
                 }}
                 disabled={!action.fgColorFrom}
-                style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+                style={COLOR_SWATCH_STYLE}
               />
               <input
                 type="text"
                 value={action.fgColorFrom || ''}
                 onChange={(e) => onUpdate({ fgColorFrom: e.target.value })}
                 placeholder={t('Leave empty to skip animation')}
-                style={{
-                  flex: 1,
-                  padding: '4px 6px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
               <button
                 onClick={() => onUpdate({ fgColorFrom: action.fgColorFrom ? undefined : '0xFFFFFFFF' })}
-                style={{
-                  padding: '4px 8px',
-                  backgroundColor: 'var(--vscode-button-secondaryBackground)',
-                  color: 'var(--vscode-button-secondaryForeground)',
-                  border: 'none',
-                  borderRadius: '2px',
-                  cursor: 'pointer',
-                  fontSize: '10px',
-                }}
+                className="prop-btn"
                 title={action.fgColorFrom ? t('Clear') : t('Set')}
               >
                 {action.fgColorFrom ? '✕' : '+'}
@@ -1950,11 +1544,11 @@ const TimerActionEditor: React.FC<{
           </div>
 
           {/* 目标前景色（必填） */}
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '4px' }}>
+          <div className="prop-field">
+            <label>
               {t('To Color')}
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="property-inline">
               <input
                 type="color"
                 value={action.fgColorTo ? `#${action.fgColorTo.substring(4)}` : '#FFFFFF'}
@@ -1962,22 +1556,14 @@ const TimerActionEditor: React.FC<{
                   const hex = e.target.value.substring(1);
                   onUpdate({ fgColorTo: `0xFF${hex.toUpperCase()}` });
                 }}
-                style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+                style={COLOR_SWATCH_STYLE}
               />
               <input
                 type="text"
                 value={action.fgColorTo || '0xFFFFFFFF'}
                 onChange={(e) => onUpdate({ fgColorTo: e.target.value })}
                 placeholder="0xFFRRGGBB"
-                style={{
-                  flex: 1,
-                  padding: '4px 6px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
             </div>
           </div>
@@ -1985,13 +1571,13 @@ const TimerActionEditor: React.FC<{
       )}
 
       {action.type === 'bgColor' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div className="prop-fields">
           {/* 初始背景色（可选） */}
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '4px' }}>
+          <div className="prop-field">
+            <label>
               {t('From Color')} ({t('Optional')})
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="property-inline">
               <input
                 type="color"
                 value={action.bgColorFrom ? `#${action.bgColorFrom.substring(4)}` : '#FFFFFF'}
@@ -2000,34 +1586,18 @@ const TimerActionEditor: React.FC<{
                   onUpdate({ bgColorFrom: `0xFF${hex.toUpperCase()}` });
                 }}
                 disabled={!action.bgColorFrom}
-                style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+                style={COLOR_SWATCH_STYLE}
               />
               <input
                 type="text"
                 value={action.bgColorFrom || ''}
                 onChange={(e) => onUpdate({ bgColorFrom: e.target.value })}
                 placeholder={t('Leave empty to skip animation')}
-                style={{
-                  flex: 1,
-                  padding: '4px 6px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
               <button
                 onClick={() => onUpdate({ bgColorFrom: action.bgColorFrom ? undefined : '0xFFFFFFFF' })}
-                style={{
-                  padding: '4px 8px',
-                  backgroundColor: 'var(--vscode-button-secondaryBackground)',
-                  color: 'var(--vscode-button-secondaryForeground)',
-                  border: 'none',
-                  borderRadius: '2px',
-                  cursor: 'pointer',
-                  fontSize: '10px',
-                }}
+                className="prop-btn"
                 title={action.bgColorFrom ? t('Clear') : t('Set')}
               >
                 {action.bgColorFrom ? '✕' : '+'}
@@ -2036,11 +1606,11 @@ const TimerActionEditor: React.FC<{
           </div>
 
           {/* 目标背景色（必填） */}
-          <div>
-            <label style={{ fontSize: '10px', display: 'block', marginBottom: '4px' }}>
+          <div className="prop-field">
+            <label>
               {t('To Color')}
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="property-inline">
               <input
                 type="color"
                 value={action.bgColorTo ? `#${action.bgColorTo.substring(4)}` : '#FFFFFF'}
@@ -2048,22 +1618,14 @@ const TimerActionEditor: React.FC<{
                   const hex = e.target.value.substring(1);
                   onUpdate({ bgColorTo: `0xFF${hex.toUpperCase()}` });
                 }}
-                style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+                style={COLOR_SWATCH_STYLE}
               />
               <input
                 type="text"
                 value={action.bgColorTo || '0xFFFFFFFF'}
                 onChange={(e) => onUpdate({ bgColorTo: e.target.value })}
                 placeholder="0xFFRRGGBB"
-                style={{
-                  flex: 1,
-                  padding: '4px 6px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '11px',
-                }}
+                className="prop-input"
               />
             </div>
           </div>

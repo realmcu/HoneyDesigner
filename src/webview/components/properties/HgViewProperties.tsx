@@ -10,6 +10,14 @@ import { playEntrancePreview, stopEntrancePreview } from '../../utils/entrancePr
 import { ENTRANCE_DEFAULTS, readEntranceOptions } from '../../../shared/entranceAnimation';
 import { useDesignerStore } from '../../store';
 
+/** 复杂度数值：>3 警告色，>5 错误色加粗 */
+const complexityValueStyle = (value: number): React.CSSProperties => ({
+  color: value > 5 ? 'var(--vscode-errorForeground)'
+    : value > 3 ? 'var(--vscode-editorWarning-foreground)'
+    : undefined,
+  fontWeight: value > 5 ? 600 : undefined,
+});
+
 export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUpdate, components }) => {
   const [activeTab, setActiveTab] = useState<'properties' | 'events'>('properties');
   const targetEngine = useDesignerStore(state => state.projectConfig?.targetEngine || 'honeygui');
@@ -182,23 +190,20 @@ export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                     />
                   </div>
                   <div className="property-item">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label>{t('Fade In')}</label>
-                      <PropertyEditor
-                        type="boolean"
-                        value={entranceOptions?.fade ?? ENTRANCE_DEFAULTS.fade}
-                        onChange={(value) => handleDataChange('entranceFade', value)}
-                      />
-                    </div>
+                    <label>{t('Fade In')}</label>
+                    <PropertyEditor
+                      type="boolean"
+                      value={entranceOptions?.fade ?? ENTRANCE_DEFAULTS.fade}
+                      onChange={(value) => handleDataChange('entranceFade', value)}
+                    />
                   </div>
-                  <div className="property-item">
+                  <div className="property-item is-action">
                     <button
                       onClick={() => playEntrancePreview(component, components ?? [], targetEngine === 'lvgl' ? 'lvgl' : 'honeygui')}
-                      style={{ width: '100%' }}
                     >
                       {t('Preview Entrance')}
                     </button>
-                    <div style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                    <div className="property-hint" style={{ marginTop: '6px' }}>
                       {t('Entrance Animation Hint')}
                     </div>
                   </div>
@@ -209,35 +214,29 @@ export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUp
             {/* Advanced Properties */}
             <CollapsibleGroup title={t('Advanced')} defaultCollapsed={true}>
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('UI Entry View')}</label>
-                  <PropertyEditor
-                    type="boolean"
-                    value={component.data?.entry === true || component.data?.entry === 'true'}
-                    onChange={(value) => handleDataChange('entry', value)}
-                  />
-                </div>
+                <label>{t('UI Entry View')}</label>
+                <PropertyEditor
+                  type="boolean"
+                  value={component.data?.entry === true || component.data?.entry === 'true'}
+                  onChange={(value) => handleDataChange('entry', value)}
+                />
               </div>
               <div className="property-item" style={{ opacity: 0.4, pointerEvents: 'none' }} title="Coming soon">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Resident Memory')}</label>
-                  <PropertyEditor
-                    type="boolean"
-                    value={component.data?.residentMemory || false}
-                    onChange={(value) => handleDataChange('residentMemory', value)}
-                  />
-                </div>
+                <label>{t('Resident Memory')}</label>
+                <PropertyEditor
+                  type="boolean"
+                  value={component.data?.residentMemory || false}
+                  onChange={(value) => handleDataChange('residentMemory', value)}
+                />
               </div>
               <div className="property-item" title={t('Snapshot Cache Tooltip')}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Snapshot Cache')}</label>
-                  <PropertyEditor
-                    type="boolean"
-                    value={component.data?.snapShot === true || component.data?.snapShot === 'true'}
-                    onChange={(value) => handleDataChange('snapShot', value)}
-                  />
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                <label>{t('Snapshot Cache')}</label>
+                <PropertyEditor
+                  type="boolean"
+                  value={component.data?.snapShot === true || component.data?.snapShot === 'true'}
+                  onChange={(value) => handleDataChange('snapShot', value)}
+                />
+                <div className="property-hint">
                   {t('Snapshot Cache Hint', snapshotSizeKB)}
                 </div>
               </div>
@@ -262,7 +261,7 @@ export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUp
               <div className="property-item">
                 <label>{t('Switch In Callback')}</label>
                 {viewFunctions.length === 0 ? (
-                  <div style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                  <div className="property-hint">
                     {t('No view functions found, declare in src/user/**_user.h')}
                   </div>
                 ) : (
@@ -282,7 +281,7 @@ export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUp
               <div className="property-item">
                 <label>{t('Switch Out Callback')}</label>
                 {viewFunctions.length === 0 ? (
-                  <div style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                  <div className="property-hint">
                     {t('No view functions found, declare in src/user/**_user.h')}
                   </div>
                 ) : (
@@ -304,48 +303,24 @@ export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUp
             {/* 页面统计 */}
             <CollapsibleGroup title={t('Statistics')} cacheKey="view-statistics" defaultCollapsed={false}>
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Child Components')}</label>
-                  <span style={{ color: 'var(--vscode-descriptionForeground)', fontSize: '12px' }}>
-                    {complexity.childCount}
-                  </span>
-                </div>
+                <label>{t('Child Components')}</label>
+                <span className="property-value">{complexity.childCount}</span>
               </div>
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Draw Pixels')}</label>
-                  <span style={{ color: 'var(--vscode-descriptionForeground)', fontSize: '12px' }}>
-                    {Math.round(complexity.totalPixelArea).toLocaleString()}
-                  </span>
-                </div>
+                <label>{t('Draw Pixels')}</label>
+                <span className="property-value">{Math.round(complexity.totalPixelArea).toLocaleString()}</span>
               </div>
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Page Complexity')}</label>
-                  <span style={{
-                    color: complexity.drawCoverage > 5 ? 'var(--vscode-errorForeground)' :
-                           complexity.drawCoverage > 3 ? 'var(--vscode-editorWarning-foreground)' :
-                           'var(--vscode-descriptionForeground)',
-                    fontSize: '12px',
-                    fontWeight: complexity.drawCoverage > 5 ? 'bold' : 'normal',
-                  }}>
-                    {complexity.drawCoverage.toFixed(2)}x ({(complexity.drawCoverage * 100).toFixed(0)}%)
-                  </span>
-                </div>
+                <label>{t('Page Complexity')}</label>
+                <span className="property-value" style={complexityValueStyle(complexity.drawCoverage)}>
+                  {complexity.drawCoverage.toFixed(2)}x ({(complexity.drawCoverage * 100).toFixed(0)}%)
+                </span>
               </div>
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Render Cost')}</label>
-                  <span style={{
-                    color: complexity.complexity > 5 ? 'var(--vscode-errorForeground)' :
-                           complexity.complexity > 3 ? 'var(--vscode-editorWarning-foreground)' :
-                           'var(--vscode-descriptionForeground)',
-                    fontSize: '12px',
-                    fontWeight: complexity.complexity > 5 ? 'bold' : 'normal',
-                  }}>
-                    {complexity.complexity.toFixed(2)}x
-                  </span>
-                </div>
+                <label>{t('Render Cost')}</label>
+                <span className="property-value" style={complexityValueStyle(complexity.complexity)}>
+                  {complexity.complexity.toFixed(2)}x
+                </span>
               </div>
             </CollapsibleGroup>
           </>

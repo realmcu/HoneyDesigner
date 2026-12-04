@@ -28,11 +28,27 @@ interface SharedStyleSelectorProps {
 const SELECT_STYLE: React.CSSProperties = {
   flex: 1,
   minWidth: 0,
-  padding: '4px 8px',
+  padding: '0 6px',
   backgroundColor: 'var(--vscode-input-background)',
   color: 'var(--vscode-input-foreground)',
   border: '1px solid var(--vscode-input-border)',
   borderRadius: '2px',
+};
+
+const ICON_BUTTON_STYLE: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: 0,
+  width: '24px',
+  height: '24px',
+  padding: 0,
+  fontSize: '11px',
+  background: 'var(--vscode-button-secondaryBackground)',
+  color: 'var(--vscode-button-secondaryForeground)',
+  border: 'none',
+  borderRadius: '2px',
+  cursor: 'pointer',
 };
 
 /** 组件从样式里继承来、且没有被自己改过的属性名 */
@@ -224,12 +240,12 @@ export const SharedStyleSelector: React.FC<SharedStyleSelectorProps> = ({ compon
   };
 
   return (
-    <div className="property-item" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <label style={{ minWidth: '42px', flexShrink: 0, marginBottom: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Palette size={12} />
-          {t('Shared Style')}
-        </label>
+    <div className="property-item">
+      <label>
+        <Palette size={12} style={{ flexShrink: 0 }} />
+        {t('Shared Style')}
+      </label>
+      <div className="property-inline">
         <select
           value={component.styleName ?? ''}
           onChange={(event) => handleSelect(event.target.value)}
@@ -254,39 +270,22 @@ export const SharedStyleSelector: React.FC<SharedStyleSelectorProps> = ({ compon
             setError('');
           }}
           title={t('Save current style as new style')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            padding: '4px',
-            background: 'var(--vscode-button-secondaryBackground)',
-            color: 'var(--vscode-button-secondaryForeground)',
-            border: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-          }}
+          style={ICON_BUTTON_STYLE}
         >
           <Plus size={12} />
         </button>
         <button
           type="button"
           onClick={() => setSharedStylesManagerOpen(true)}
-          style={{
-            padding: '4px 8px',
-            background: 'none',
-            border: '1px solid var(--vscode-input-border)',
-            borderRadius: '2px',
-            color: 'var(--vscode-foreground)',
-            fontSize: '11px',
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
+          title={t('Manage')}
+          style={{ ...ICON_BUTTON_STYLE, width: 'auto', padding: '0 8px', whiteSpace: 'nowrap' }}
         >
           {t('Manage')}
         </button>
       </div>
 
       {isSaving && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingLeft: '50px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <input
             type="text"
             value={newName}
@@ -307,19 +306,19 @@ export const SharedStyleSelector: React.FC<SharedStyleSelectorProps> = ({ compon
             style={{ ...SELECT_STYLE, boxSizing: 'border-box' }}
           />
           {error && (
-            <span style={{ color: 'var(--vscode-inputValidation-errorForeground, #f44)', fontSize: '11px' }}>{error}</span>
+            <span className="property-hint is-error">{error}</span>
           )}
         </div>
       )}
 
       {current && currentIgnored > 0 && (
-        <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', paddingLeft: '50px' }}>
+        <div className="property-hint">
           {t('{0} style properties are not supported by this component and are ignored', currentIgnored)}
         </div>
       )}
 
       {current && (
-        <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', paddingLeft: '50px' }}>
+        <div className="property-hint">
           {inheritedCount > 0
             ? t('{0} properties inherited, others overridden', inheritedCount)
             : t('All style properties overridden')}

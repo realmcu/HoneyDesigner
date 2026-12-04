@@ -43,8 +43,8 @@ export const PressFeedbackProperties: React.FC<PropertyPanelProps> = ({ componen
         </select>
       </div>
       {mode !== 'none' && (
-        <div className="property-item">
-          <button onClick={() => playPressPreview(component)} style={{ width: '100%' }}>
+        <div className="property-item is-action">
+          <button onClick={() => playPressPreview(component)}>
             {t('Preview Press')}
           </button>
         </div>

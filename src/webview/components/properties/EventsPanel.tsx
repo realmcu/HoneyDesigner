@@ -448,7 +448,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
             <div className="param-row">
               <label>{t('Custom Function')}</label>
               {userFunctions.length === 0 ? (
-                <div style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                <div className="property-hint">
                   {t('No user functions found, declare in src/user/**_user.h')}
                 </div>
               ) : (
@@ -482,7 +482,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
             <>
               {timerComponents.length === 0 ? (
                 <div className="param-row">
-                  <span style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+                  <span className="property-hint">
                     {t('No timer components in current view')}
                   </span>
                 </div>
@@ -492,7 +492,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
 
                   {/* Already added timer targets list */}
                   {(action.timerTargets || []).length > 0 && (
-                    <div style={{ marginBottom: '8px' }}>
+                    <div className="prop-fields" style={{ gap: '4px', marginBottom: '6px' }}>
                       {(action.timerTargets || []).map((target, targetIdx) => {
                         const isBroken = isTimerTargetBroken(target, components);
                         const comp = timerComponents.find(c => c.id === target.componentId);
@@ -503,33 +503,26 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                           : (timerInfo?.name || `${t('Animation')} ${(target.timerIndex || 0) + 1}`);
 
                         return (
-                          <div key={targetIdx} style={{
-                            padding: '8px',
-                            marginBottom: '4px',
-                            background: isBroken ? 'var(--vscode-inputValidation-errorBackground, rgba(255,0,0,0.1))' : 'var(--vscode-editor-background)',
-                            borderRadius: '4px',
-                            border: isBroken ? '1px solid var(--vscode-errorForeground, #f44336)' : '1px solid var(--vscode-panel-border)',
-                          }}>
+                          <div
+                            key={targetIdx}
+                            className="prop-card"
+                            style={isBroken ? {
+                              background: 'var(--vscode-inputValidation-errorBackground, rgba(255,0,0,0.1))',
+                              borderColor: 'var(--vscode-errorForeground, #f44336)',
+                            } : undefined}
+                          >
                             {/* Header: component + animation on separate lines + delete */}
-                            <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: '6px' }}>
-                              <div style={{ flex: 1, fontSize: '11px' }}>
-                                <div style={{ opacity: isBroken ? 1 : 0.6, marginBottom: '2px', color: isBroken ? 'var(--vscode-errorForeground, #f44336)' : undefined }}>{compName}</div>
-                                <div style={{ fontWeight: 600, color: isBroken ? 'var(--vscode-errorForeground, #f44336)' : undefined }}>{timerName}</div>
+                            <div className="prop-card-header" style={{ alignItems: 'flex-start', marginBottom: '6px' }}>
+                              <div style={{ flex: 1, minWidth: 0, color: isBroken ? 'var(--vscode-errorForeground, #f44336)' : undefined }}>
+                                <div className={isBroken ? undefined : 'property-hint'} style={{ marginBottom: '2px' }}>{compName}</div>
+                                <div className="prop-card-title">{timerName}</div>
                               </div>
                               <button
+                                type="button"
+                                className="prop-icon-btn"
                                 onClick={() => {
                                   const newTargets = (action.timerTargets || []).filter((_, i) => i !== targetIdx);
                                   handleActionUpdate(eventIndex, actionIndex, { timerTargets: newTargets });
-                                }}
-                                style={{
-                                  padding: '0 4px',
-                                  background: 'none',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  color: 'var(--vscode-errorForeground)',
-                                  fontSize: '14px',
-                                  lineHeight: 1,
-                                  opacity: 0.7,
                                 }}
                                 title={t('Remove')}
                               >
@@ -537,8 +530,8 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                               </button>
                             </div>
                             {/* Enable/Disable radio buttons */}
-                            <div style={{ display: 'flex', gap: '12px', marginLeft: '2px' }}>
-                              <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', cursor: 'pointer' }}>
+                            <div className="property-checks" style={{ minHeight: 0 }}>
+                              <label className="property-check">
                                 <input
                                   type="radio"
                                   name={`timer-action-${eventIndex}-${actionIndex}-${targetIdx}`}
@@ -548,11 +541,10 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                                     newTargets[targetIdx] = { ...newTargets[targetIdx], action: 'start' };
                                     handleActionUpdate(eventIndex, actionIndex, { timerTargets: newTargets });
                                   }}
-                                  style={{ cursor: 'pointer' }}
                                 />
                                 {t('Enable')}
                               </label>
-                              <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', cursor: 'pointer' }}>
+                              <label className="property-check">
                                 <input
                                   type="radio"
                                   name={`timer-action-${eventIndex}-${actionIndex}-${targetIdx}`}
@@ -562,7 +554,6 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                                     newTargets[targetIdx] = { ...newTargets[targetIdx], action: 'stop' };
                                     handleActionUpdate(eventIndex, actionIndex, { timerTargets: newTargets });
                                   }}
-                                  style={{ cursor: 'pointer' }}
                                 />
                                 {t('Disable')}
                               </label>
@@ -607,16 +598,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                           const newTargets = [...(action.timerTargets || []), newTarget];
                           handleActionUpdate(eventIndex, actionIndex, { timerTargets: newTargets });
                         }}
-                        style={{
-                          width: '100%',
-                          padding: '4px 6px',
-                          fontSize: '11px',
-                          backgroundColor: 'var(--vscode-dropdown-background)',
-                          color: 'var(--vscode-dropdown-foreground)',
-                          border: '1px solid var(--vscode-dropdown-border)',
-                          borderRadius: '2px',
-                          cursor: 'pointer',
-                        }}
+                        className="prop-input"
                       >
                         <option value="">+ {t('Add Animation Target')}...</option>
                         {availableOptions.map(opt => (
@@ -626,7 +608,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                         ))}
                       </select>
                     ) : (
-                      <span style={{ fontSize: '10px', opacity: 0.5 }}>
+                      <span className="property-hint">
                         {(action.timerTargets || []).length > 0
                           ? t('All animations added')
                           : ''}
@@ -690,7 +672,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                 {/* onMessage 需要消息名和回调函数名 */}
                 {event.type === 'onMessage' && (
                   <>
-                    <div className="message-input">
+                    <div className="param-row">
                       <label>{t('Listen Message')}</label>
                       <input
                         type="text"
@@ -699,7 +681,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                         placeholder={t('Message Name')}
                       />
                     </div>
-                    <div className="handler-input">
+                    <div className="param-row">
                       <label>{t('Callback Function Name')}</label>
                       <input
                         type="text"
@@ -708,16 +690,16 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                         placeholder={t('Callback Function Name')}
                         className={handlerError ? 'input-error' : ''}
                       />
-                      {handlerError && <span className="error-hint">{handlerError}</span>}
+                      {handlerError && <span className="property-hint is-error">{handlerError}</span>}
                     </div>
                   </>
                 )}
 
                 {/* onKeyShortPress 和 onKeyLongPress 需要按键名 */}
                 {(event.type === 'onKeyShortPress' || event.type === 'onKeyLongPress') && (
-                  <div className="key-name-input">
+                  <div className="param-row">
                     <label>{t('Key Name')}</label>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div className="property-inline">
                       <select
                         value={KEY_NAMES.some(k => k.value === event.keyName) ? event.keyName : 'custom'}
                         onChange={(e) => {
@@ -749,8 +731,8 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
 
                 {/* onTouchUp 抬起区域检测 */}
                 {event.type === 'onTouchUp' && (
-                  <div className="check-release-area">
-                    <label>
+                  <div className="property-checks">
+                    <label className="property-check">
                       <input
                         type="checkbox"
                         checked={event.checkReleaseArea || false}
@@ -760,7 +742,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                           onUpdate({ eventConfigs: newConfigs });
                         }}
                       />
-                      <span style={{ marginLeft: '6px' }}>{t('Check Release Area')}</span>
+                      {t('Check Release Area')}
                     </label>
                   </div>
                 )}
@@ -790,30 +772,19 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
       </button>
 
       {/* 定时动画区域 */}
-      <div className="timer-animations-section" style={{ marginTop: '16px', borderTop: '1px solid var(--vscode-panel-border)', paddingTop: '12px' }}>
-        <div 
-          className="timer-section-header" 
+      <div className="timer-animations-section">
+        <div
+          className="prop-card prop-card-header"
           onClick={() => setTimerExpanded(!timerExpanded)}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            cursor: 'pointer',
-            padding: '8px',
-            background: 'var(--vscode-editor-background)',
-            borderRadius: '4px',
-            marginBottom: timerExpanded ? '12px' : '0',
-          }}
+          style={{ cursor: 'pointer', marginBottom: timerExpanded ? '8px' : 0 }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '12px', opacity: 0.7 }}>
-              {timerExpanded ? '▼' : '▶'}
-            </span>
-            <span style={{ fontWeight: 'bold', fontSize: '13px' }}>
-              {t('Timer Animations')}
-            </span>
-          </div>
-          <span style={{ fontSize: '11px', opacity: 0.6 }}>
+          <span className="prop-card-toggle">
+            {timerExpanded ? '▼' : '▶'}
+          </span>
+          <span className="prop-card-title" style={{ flex: 1 }}>
+            {t('Timer Animations')}
+          </span>
+          <span className="property-hint">
             {component.data?.timers?.length || 0} {t('Animations')}
           </span>
         </div>

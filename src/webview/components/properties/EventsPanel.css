@@ -1,19 +1,26 @@
-/* 事件面板样式 */
+/*
+ * 事件面板样式
+ * 输入框 / 下拉框的高度、字号、背景与边框由 global.css 和 PropertiesPanel.css 统一提供，
+ * 这里只处理事件卡片的结构与间距。
+ */
+/* 外层 .properties-content 已提供左右边距，这里只补顶部 */
 .events-panel {
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
 }
 
 .events-empty {
   text-align: center;
   color: var(--vscode-descriptionForeground);
-  padding: 16px;
+  padding: 12px;
   font-size: 12px;
 }
 
 /* 事件项 */
 .event-item {
-  margin-bottom: 12px;
-  border: 1px solid var(--vscode-input-border);
+  border: 1px solid var(--vscode-panel-border);
   border-radius: 4px;
   background: var(--vscode-editor-background);
 }
@@ -21,9 +28,9 @@
 .event-header {
   display: flex;
   align-items: center;
-  padding: 8px;
+  padding: 6px 8px;
   cursor: pointer;
-  gap: 8px;
+  gap: 6px;
   background: var(--vscode-sideBar-background);
   border-radius: 4px 4px 0 0;
 }
@@ -33,24 +40,24 @@
 }
 
 .event-expand-icon {
-  font-size: 10px;
+  flex-shrink: 0;
+  font-size: 11px;
   color: var(--vscode-descriptionForeground);
   width: 12px;
 }
 
 .event-type-select {
   flex: 1;
-  padding: 4px 8px;
-  font-size: 12px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  border: 1px solid var(--vscode-input-border);
-  border-radius: 2px;
+  min-width: 0;
+  padding: 0 6px;
 }
 
-.event-remove-btn {
-  padding: 2px 8px;
-  font-size: 11px;
+.properties-panel .event-remove-btn {
+  flex-shrink: 0;
+  height: var(--prop-control-height);
+  min-height: 0;
+  padding: 0 8px;
+  font-size: 12px;
   background: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
   border: none;
@@ -58,81 +65,33 @@
   cursor: pointer;
 }
 
-.event-remove-btn:hover {
+.properties-panel .event-remove-btn:hover {
   background: var(--vscode-errorForeground);
   color: white;
 }
 
 /* 事件内容 */
 .event-content {
-  padding: 12px;
-  border-top: 1px solid var(--vscode-input-border);
-}
-
-.message-input {
-  margin-bottom: 12px;
-}
-
-.message-input label {
-  display: block;
-  font-size: 11px;
-  margin-bottom: 4px;
-  color: var(--vscode-descriptionForeground);
-}
-
-.message-input input {
-  width: 100%;
-  padding: 4px 8px;
-  font-size: 12px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  border: 1px solid var(--vscode-input-border);
-  border-radius: 2px;
-  box-sizing: border-box;
-}
-
-/* 回调函数名输入 */
-.handler-input {
-  margin-bottom: 12px;
-}
-
-.handler-input label {
-  display: block;
-  font-size: 11px;
-  margin-bottom: 4px;
-  color: var(--vscode-descriptionForeground);
-}
-
-.handler-input input {
-  width: 100%;
-  padding: 4px 8px;
-  font-size: 12px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  border: 1px solid var(--vscode-input-border);
-  border-radius: 2px;
-  box-sizing: border-box;
-}
-
-.handler-input input.input-error {
-  border-color: var(--vscode-inputValidation-errorBorder, #f44336);
-}
-
-.handler-input .error-hint {
-  display: block;
-  font-size: 10px;
-  color: var(--vscode-inputValidation-errorForeground, #f44336);
-  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--vscode-panel-border);
 }
 
 /* 动作列表 */
 .actions-list {
-  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actions-list:empty {
+  display: none;
 }
 
 .action-item {
-  margin-bottom: 10px;
-  padding: 10px;
+  padding: 8px;
   background: var(--vscode-input-background);
   border: 1px solid var(--vscode-input-border);
   border-radius: 4px;
@@ -141,25 +100,23 @@
 .action-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
 .action-type-select {
   flex: 1;
-  padding: 4px 8px;
-  font-size: 12px;
-  background: var(--vscode-dropdown-background);
-  color: var(--vscode-dropdown-foreground);
-  border: 1px solid var(--vscode-dropdown-border);
-  border-radius: 2px;
+  min-width: 0;
+  padding: 0 6px;
 }
 
-.action-remove-btn {
+.properties-panel .action-remove-btn {
+  flex-shrink: 0;
   width: 20px;
   height: 20px;
+  min-height: 0;
   padding: 0;
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1;
   background: transparent;
   color: var(--vscode-descriptionForeground);
@@ -168,7 +125,7 @@
   cursor: pointer;
 }
 
-.action-remove-btn:hover {
+.properties-panel .action-remove-btn:hover {
   background: var(--vscode-errorForeground);
   color: white;
 }
@@ -180,59 +137,68 @@
   gap: 8px;
 }
 
+/* 字段：小标题在上，控件在下（与定时动画编辑器的 .prop-field 一致） */
 .param-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
 
-.param-row label {
+.properties-panel .param-row > label {
+  margin: 0;
   font-size: 11px;
-  color: var(--vscode-descriptionForeground);
+  line-height: 1.3;
+  color: var(--vscode-foreground);
 }
 
-.param-row select,
-.param-row input {
+.param-row > select,
+.param-row > input {
   width: 100%;
-  padding: 4px 8px;
-  font-size: 12px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  border: 1px solid var(--vscode-input-border);
-  border-radius: 2px;
-  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.param-row > input.input-error {
+  border-color: var(--vscode-inputValidation-errorBorder, #f44336);
 }
 
 /* 添加按钮 */
-.add-action-btn {
+.properties-panel .add-action-btn,
+.properties-panel .add-event-btn {
   width: 100%;
-  padding: 6px;
+  height: var(--prop-control-height);
+  min-height: 0;
+  padding: 0 8px;
   font-size: 12px;
-  background: var(--vscode-button-secondaryBackground);
-  color: var(--vscode-button-secondaryForeground);
   border: none;
   border-radius: 2px;
   cursor: pointer;
 }
 
-.add-action-btn:hover {
+.properties-panel .add-action-btn {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+
+.properties-panel .add-action-btn:hover {
   background: var(--vscode-button-secondaryHoverBackground);
 }
 
-.add-event-btn {
-  width: 100%;
-  padding: 8px;
-  font-size: 12px;
+.properties-panel .add-event-btn {
   background: var(--vscode-button-background);
   color: var(--vscode-button-foreground);
-  border: none;
-  border-radius: 2px;
-  cursor: pointer;
-  margin-top: 8px;
 }
 
-.add-event-btn:hover {
+.properties-panel .add-event-btn:hover {
   background: var(--vscode-button-hoverBackground);
+}
+
+/* 定时动画区域：与上方事件列表之间一条分隔线 */
+.timer-animations-section {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vscode-panel-border);
 }
 
 /* switchView 目标已失效（view 改名/删除后引用悬空）的警示行 */

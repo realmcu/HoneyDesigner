@@ -272,18 +272,10 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
               {/* 列表总长度显示 */}
               <div className="property-item">
                 <label>{t('List Total Length')}（{direction === 'VERTICAL' ? t('Height') : t('Width')}）</label>
-                <div style={{
-                  padding: '4px 8px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-descriptionForeground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                  fontSize: '13px',
-                  fontFamily: 'monospace',
-                }}>
+                <div className="property-readonly">
                   {calculateTotalLength()} px
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                <div className="property-hint">
                   {t('Formula')}：{direction === 'VERTICAL' ? t('Height') : t('Width')} × {t('Item Count')} + {t('Item Spacing')} × ({t('Item Count')} - 1)
                 </div>
               </div>
@@ -295,9 +287,9 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
               {/* 项尺寸 */}
               <div className="property-item">
                 <label>{t('Item Size')}</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('Width')}</label>
+                <div className="property-axis-grid">
+                  <div className="property-axis" title={t('Width')}>
+                    <span className="property-axis-label">W</span>
                     <PropertyEditor
                       type="number"
                       value={itemWidth}
@@ -319,8 +311,8 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                       }}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('Height')}</label>
+                  <div className="property-axis" title={t('Height')}>
+                    <span className="property-axis-label">H</span>
                     <PropertyEditor
                       type="number"
                       value={itemHeight}
@@ -344,12 +336,12 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                   </div>
                 </div>
                 {direction === 'VERTICAL' && (
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                  <div className="property-hint">
                     {t('Vertical direction: item width = list width (linked)')}
                   </div>
                 )}
                 {direction === 'HORIZONTAL' && (
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                  <div className="property-hint">
                     {t('Horizontal direction: item height = list height (linked)')}
                   </div>
                 )}
@@ -386,7 +378,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                   options={loop ? ['LIST_CLASSIC', 'LIST_CIRCLE', 'LIST_ZOOM', 'LIST_FADE', 'LIST_FAN', 'LIST_HELIX', 'LIST_CURL'] : ['LIST_CLASSIC', 'LIST_CIRCLE', 'LIST_ZOOM', 'LIST_CARD', 'LIST_FADE', 'LIST_FAN', 'LIST_HELIX', 'LIST_CURL']}
                 />
                 {loop && style === 'LIST_CARD' && (
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-errorForeground)', marginTop: '4px' }}>
+                  <div className="property-hint is-error">
                     ⚠️ {t('Loop scroll does not support LIST_CARD style')}
                   </div>
                 )}
@@ -401,7 +393,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                     value={cardStackLocation}
                     onChange={(value) => handleStyleChange('cardStackLocation', value)}
                   />
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                  <div className="property-hint">
                     {t('Card stack distance from')}{direction === 'VERTICAL' ? t('bottom') : t('right')}
                   </div>
                 </div>
@@ -416,7 +408,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                     value={circleRadius}
                     onChange={(value) => handleStyleChange('circleRadius', value)}
                   />
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                  <div className="property-hint">
                     {t('Default')}: {defaultCircleRadius} ({direction === 'VERTICAL' ? t('Width') : t('Height')})
                   </div>
                 </div>
@@ -454,7 +446,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                   onChange={handleLoopChange}
                 />
                 {style === 'LIST_CARD' && (
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                  <div className="property-hint">
                     {t('LIST_CARD style does not support loop scroll')}
                   </div>
                 )}
@@ -479,7 +471,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                   onChange={(value) => handleDataChange('outScope', value)}
                 />
                 {(loop || style === 'LIST_CARD') && outScope !== 0 && (
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-errorForeground)', marginTop: '4px' }}>
+                  <div className="property-hint is-error">
                     ⚠️ {t('Out of scope must be 0 when')} {loop ? t('loop scroll') : 'LIST_CARD'}
                   </div>
                 )}
@@ -514,7 +506,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                   onChange={handleCreateBarChange}
                 />
                 {loop && (
-                  <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                  <div className="property-hint">
                     {t('Loop scroll does not support scrollbar')}
                   </div>
                 )}
@@ -539,7 +531,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                     });
                   }}
                 />
-                <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                <div className="property-hint">
                   {t('Use user-defined note_design function from *_user.c')}
                 </div>
               </div>
@@ -555,7 +547,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                       background: 'var(--vscode-input-background)',
                       color: 'var(--vscode-input-foreground)',
                       border: '1px solid var(--vscode-input-border)',
-                      padding: '4px',
+                      padding: '0 6px',
                       borderRadius: '2px',
                     }}
                   >
@@ -565,7 +557,7 @@ export const HgListProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                     ))}
                   </select>
                   {noteDesignFunctions.length === 0 && (
-                    <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+                    <div className="property-hint">
                       {t('No note_design functions found in *_user.h')}
                     </div>
                   )}

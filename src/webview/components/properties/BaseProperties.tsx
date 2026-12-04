@@ -9,6 +9,16 @@ import { t } from '../../i18n';
 import { TimerAction, TimerConfig } from '../../../hml/types';
 import { SharedStyleSelector } from './SharedStyleSelector';
 
+const TEXT_INPUT_STYLE: React.CSSProperties = {
+  width: '100%',
+  minWidth: 0,
+  padding: '0 6px',
+  backgroundColor: 'var(--vscode-input-background)',
+  color: 'var(--vscode-input-foreground)',
+  border: '1px solid var(--vscode-input-border)',
+  borderRadius: '2px',
+};
+
 interface BasePropertiesProps extends PropertyPanelProps {
   disableSize?: boolean;
   sizeTooltip?: string;
@@ -193,85 +203,54 @@ export const BaseProperties: React.FC<BasePropertiesProps> = ({
     <>
       {/* 基本信息（不可折叠） */}
       <div className="property-group">
-        <div className="property-item" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label style={{ minWidth: '42px', flexShrink: 0, marginBottom: 0 }}>{t('Name')}</label>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <input
-              type="text"
-              value={editingId}
-              onChange={(e) => handleIdChange(e.target.value)}
-              onBlur={handleIdBlur}
-              onKeyDown={(e) => { 
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleIdCommit();
-                }
-              }}
-              style={{
-                width: '100%',
-                padding: '4px 8px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: idError 
-                  ? '1px solid var(--vscode-inputValidation-errorBorder, #f44)' 
-                  : '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-                fontFamily: 'monospace',
-                fontSize: '13px',
-                boxSizing: 'border-box',
-              }}
-            />
-            {idError && (
-              <div style={{ 
-                color: 'var(--vscode-inputValidation-errorForeground, #f44)', 
-                fontSize: '11px', 
-                marginTop: '2px' 
-              }}>
-                {idError}
-              </div>
-            )}
-          </div>
+        <div className="property-item">
+          <label>{t('Name')}</label>
+          <input
+            type="text"
+            value={editingId}
+            onChange={(e) => handleIdChange(e.target.value)}
+            onBlur={handleIdBlur}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleIdCommit();
+              }
+            }}
+            style={{
+              ...TEXT_INPUT_STYLE,
+              border: idError
+                ? '1px solid var(--vscode-inputValidation-errorBorder, #f44)'
+                : TEXT_INPUT_STYLE.border,
+            }}
+          />
+          {idError && (
+            <div className="property-hint is-error">
+              {idError}
+            </div>
+          )}
         </div>
 
         {/* 共享元素：两个页面里填同一个名字，切换页面时飞过去 */}
-        <div className="property-item" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label style={{ minWidth: '42px', flexShrink: 0, marginBottom: 0 }}>{t('Shared Element')}</label>
+        <div className="property-item">
+          <label>{t('Shared Element')}</label>
           <input
             type="text"
             value={sharedTag}
             placeholder={t('Same tag in both pages')}
             onChange={(e) => onUpdate({ data: { ...component.data, sharedTag: e.target.value } })}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              padding: '4px 8px',
-              backgroundColor: 'var(--vscode-input-background)',
-              color: 'var(--vscode-input-foreground)',
-              border: '1px solid var(--vscode-input-border)',
-              borderRadius: '2px',
-              fontSize: '13px',
-              boxSizing: 'border-box',
-            }}
+            style={TEXT_INPUT_STYLE}
           />
         </div>
 
         {/* Parent selection */}
         {!hideParent && (
-          <div className="property-item" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ minWidth: '42px', flexShrink: 0, marginBottom: 0 }}>{t('Parent')}</label>
+          <div className="property-item">
+            <label>{t('Parent')}</label>
             <select
               value={component.parent || ''}
               onChange={(e) => handleParentChange(e.target.value || null)}
               disabled={disableParent}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                padding: '4px 8px',
-                backgroundColor: 'var(--vscode-input-background)',
-                color: 'var(--vscode-input-foreground)',
-                border: '1px solid var(--vscode-input-border)',
-                borderRadius: '2px',
-              }}
+              style={TEXT_INPUT_STYLE}
             >
               <option value="">{t('None')}</option>
               {/* If current parent is not in available list, show it anyway */}
@@ -301,9 +280,10 @@ export const BaseProperties: React.FC<BasePropertiesProps> = ({
       {/* 布局（可折叠） */}
       <CollapsibleGroup title={t('Layout')} cacheKey="base-layout">
         <div className="property-item">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <div>
-              <label style={{ fontSize: '12px' }}>X</label>
+          <label>{t('Position')}</label>
+          <div className="property-axis-grid">
+            <div className="property-axis" title={positionTooltip}>
+              <span className="property-axis-label">X</span>
               <PropertyEditor
                 type="number"
                 value={component.position.x}
@@ -312,8 +292,8 @@ export const BaseProperties: React.FC<BasePropertiesProps> = ({
                 title={positionTooltip}
               />
             </div>
-            <div>
-              <label style={{ fontSize: '12px' }}>Y</label>
+            <div className="property-axis" title={positionTooltip}>
+              <span className="property-axis-label">Y</span>
               <PropertyEditor
                 type="number"
                 value={component.position.y}
@@ -322,8 +302,13 @@ export const BaseProperties: React.FC<BasePropertiesProps> = ({
                 title={positionTooltip}
               />
             </div>
-            <div>
-              <label style={{ fontSize: '12px' }}>{t('Width')}</label>
+          </div>
+        </div>
+        <div className="property-item">
+          <label>{t('Size')}</label>
+          <div className="property-axis-grid">
+            <div className="property-axis" title={sizeTooltip ?? t('Width')}>
+              <span className="property-axis-label">W</span>
               <PropertyEditor
                 type="number"
                 value={component.position.width}
@@ -333,8 +318,8 @@ export const BaseProperties: React.FC<BasePropertiesProps> = ({
                 min={0}
               />
             </div>
-            <div>
-              <label style={{ fontSize: '12px' }}>{t('Height')}</label>
+            <div className="property-axis" title={sizeTooltip ?? t('Height')}>
+              <span className="property-axis-label">H</span>
               <PropertyEditor
                 type="number"
                 value={component.position.height}
@@ -350,48 +335,43 @@ export const BaseProperties: React.FC<BasePropertiesProps> = ({
 
       {/* 状态（可折叠） */}
       <CollapsibleGroup title={t('State')} cacheKey="base-state">
-        <div className="property-item">
-          <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <PropertyEditor
-                type="boolean"
-                value={component.visible}
-                onChange={(value) => onUpdate({ visible: value })}
+        <div className="property-checks">
+          <label className="property-check">
+            <input
+              type="checkbox"
+              checked={!!component.visible}
+              onChange={(e) => onUpdate({ visible: e.target.checked })}
+            />
+            {t('Visible')}
+          </label>
+          <label className="property-check">
+            <input
+              type="checkbox"
+              checked={!!component.enabled}
+              onChange={(e) => onUpdate({ enabled: e.target.checked })}
+            />
+            {t('Enabled')}
+          </label>
+          <label className="property-check">
+            <input
+              type="checkbox"
+              checked={!!component.locked}
+              onChange={(e) => onUpdate({ locked: e.target.checked })}
+            />
+            {t('Locked')}
+          </label>
+          {/* Expand preview toggle for non-top-level containers */}
+          {['hg_list', 'hg_canvas', 'hg_list_item'].includes(component.type) && (
+            <label className="property-check">
+              <input
+                type="checkbox"
+                checked={component.showOverflow ?? false}
+                onChange={(e) => onUpdate({ showOverflow: e.target.checked })}
               />
-              <span style={{ fontSize: '12px' }}>{t('Visible')}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <PropertyEditor
-                type="boolean"
-                value={component.enabled}
-                onChange={(value) => onUpdate({ enabled: value })}
-              />
-              <span style={{ fontSize: '12px' }}>{t('Enabled')}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <PropertyEditor
-                type="boolean"
-                value={component.locked}
-                onChange={(value) => onUpdate({ locked: value })}
-              />
-              <span style={{ fontSize: '12px' }}>{t('Locked')}</span>
-            </div>
-          </div>
+              {t('Show Overflow')}
+            </label>
+          )}
         </div>
-
-        {/* Expand preview toggle for non-top-level containers */}
-        {['hg_list', 'hg_canvas', 'hg_list_item'].includes(component.type) && (
-          <div className="property-item">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <PropertyEditor
-                type="boolean"
-                value={component.showOverflow ?? false}
-                onChange={(value) => onUpdate({ showOverflow: value })}
-              />
-              <span style={{ fontSize: '12px' }}>{t('Show Overflow')}</span>
-            </div>
-          </div>
-        )}
       </CollapsibleGroup>
     </>
   );

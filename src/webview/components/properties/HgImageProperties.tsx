@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PropertyPanelProps } from './types';
-import { PropertyEditor } from './PropertyEditor';
+import { PropertyEditor, COLOR_SWATCH_STYLE } from './PropertyEditor';
 import { BaseProperties } from './BaseProperties';
 import { EventsPanel } from './EventsPanel';
 import { CollapsibleGroup } from './CollapsibleGroup';
@@ -90,7 +90,7 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
 
   const renderImageProperty = (value: any, onChange: (value: any) => void) => {
     return (
-      <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+      <div className="property-inline">
         <input
           type="text"
           value={value || ''}
@@ -107,26 +107,11 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
             }
           }}
           placeholder={t('Image Path')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            backgroundColor: 'var(--vscode-input-background)',
-            color: 'var(--vscode-input-foreground)',
-            border: '1px solid var(--vscode-input-border)',
-            borderRadius: '2px',
-          }}
+          className="prop-input"
         />
         <button
           onClick={handleSelectImagePath}
-          style={{
-            padding: '4px 8px',
-            backgroundColor: 'var(--vscode-button-background)',
-            color: 'var(--vscode-button-foreground)',
-            border: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-            fontSize: '12px'
-          }}
+          className="prop-btn is-primary"
           title={t('Select Image File')}
         >
           📁
@@ -206,7 +191,7 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
             {/* 透明度 */}
             <div className="property-item">
               <label>{t('Opacity (0-255)')}</label>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '4px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
                   type="range"
                   min="0"
@@ -249,15 +234,7 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
               <select
                 value={currentBlendMode}
                 onChange={(e) => handleDataChange('blendMode', e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '4px 6px',
-                  marginTop: '4px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                }}
+                className="prop-input"
               >
                 {blendModeOptions.map(option => (
                   <option key={option.value} value={option.value}>
@@ -276,15 +253,7 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 <select
                   value={component.data?.assetFormat || 'A8'}
                   onChange={(e) => handleDataChange('assetFormat', e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '4px 6px',
-                    marginTop: '4px',
-                    backgroundColor: 'var(--vscode-input-background)',
-                    color: 'var(--vscode-input-foreground)',
-                    border: '1px solid var(--vscode-input-border)',
-                    borderRadius: '2px',
-                  }}
+                  className="prop-input"
                 >
                   <option value="A8">A8 (8-bit alpha)</option>
                   <option value="A4">A4 (4-bit alpha, MSB)</option>
@@ -295,26 +264,19 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
 
               <div className="property-item">
                 <label>{t('Foreground Color')}</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                <div className="property-inline">
                   <input
                     type="color"
                     value={argbToHex(component.data?.fgColor || '0xFFFFFFFF')}
                     onChange={(e) => handleDataChange('fgColor', hexToArgb(e.target.value))}
-                    style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+                    style={COLOR_SWATCH_STYLE}
                   />
                   <input
                     type="text"
                     value={component.data?.fgColor || '0xFFFFFFFF'}
                     onChange={(e) => handleDataChange('fgColor', e.target.value)}
                     placeholder="0xFFRRGGBB"
-                    style={{
-                      flex: 1,
-                      padding: '4px 6px',
-                      backgroundColor: 'var(--vscode-input-background)',
-                      color: 'var(--vscode-input-foreground)',
-                      border: '1px solid var(--vscode-input-border)',
-                      borderRadius: '2px',
-                    }}
+                    className="prop-input"
                   />
                 </div>
               </div>
@@ -325,26 +287,19 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
             {showBgColor && (
               <div className="property-item">
                 <label>{t('Background Color')}</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                <div className="property-inline">
                   <input
                     type="color"
                     value={argbToHex(component.data?.bgColor || '0xFFFFFFFF')}
                     onChange={(e) => handleDataChange('bgColor', hexToArgb(e.target.value))}
-                    style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+                    style={COLOR_SWATCH_STYLE}
                   />
                   <input
                     type="text"
                     value={component.data?.bgColor || '0xFFFFFFFF'}
                     onChange={(e) => handleDataChange('bgColor', e.target.value)}
                     placeholder="0xFFRRGGBB"
-                    style={{
-                      flex: 1,
-                      padding: '4px 6px',
-                      backgroundColor: 'var(--vscode-input-background)',
-                      color: 'var(--vscode-input-foreground)',
-                      border: '1px solid var(--vscode-input-border)',
-                      borderRadius: '2px',
-                    }}
+                    className="prop-input"
                   />
                 </div>
               </div>
@@ -357,7 +312,6 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 type="checkbox"
                 checked={component.data?.highQuality === true}
                 onChange={(e) => handleDataChange('highQuality', e.target.checked)}
-                style={{ marginTop: '4px' }}
               />
             </div>
 
@@ -368,7 +322,6 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 type="checkbox"
                 checked={component.data?.needClip === true}
                 onChange={(e) => handleDataChange('needClip', e.target.checked)}
-                style={{ marginTop: '4px' }}
               />
             </div>
           </CollapsibleGroup>
@@ -379,9 +332,9 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
             {/* 缩放 */}
             <div className="property-item">
               <label>{t('Scale')}</label>
-              <div style={{ display: 'flex', gap: '4px', marginTop: '4px', alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>X</label>
+              <div className="property-inline">
+                <div className="property-axis" style={{ flex: 1 }}>
+                  <span className="property-axis-label">X</span>
                   <PropertyEditor
                     type="number"
                     min={0}
@@ -410,8 +363,8 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     )}
                   </svg>
                 </button>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>Y</label>
+                <div className="property-axis" style={{ flex: 1 }}>
+                  <span className="property-axis-label">Y</span>
                   <PropertyEditor
                     type="number"
                     min={0}
@@ -443,9 +396,9 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
             {/* 平移 */}
             <div className="property-item">
               <label>{t('Translation')}</label>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>X</label>
+              <div className="property-axis-grid">
+                <div className="property-axis">
+                  <span className="property-axis-label">X</span>
                   <PropertyEditor
                     type="number"
                     value={translateXInput}
@@ -459,8 +412,8 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     }}
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>Y</label>
+                <div className="property-axis">
+                  <span className="property-axis-label">Y</span>
                   <PropertyEditor
                     type="number"
                     value={translateYInput}
@@ -478,7 +431,7 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
             </div>
 
             {/* 变换中心点 */}
-            <div className="property-item">
+            <div className="property-item is-stacked">
               <label>{t('Transform Center')}</label>
               <div className="transform-center-presets">
                 {[
@@ -513,9 +466,9 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                   {t('Default')}
                 </button>
               </div>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>X</label>
+              <div className="property-axis-grid" style={{ marginTop: '6px' }}>
+                <div className="property-axis">
+                  <span className="property-axis-label">X</span>
                   <PropertyEditor
                     type="number"
                     value={transform.focusX ?? ''}
@@ -523,8 +476,8 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     onChange={(value) => handleTransformChange('focusX', value ? parseFloat(value) : undefined)}
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>Y</label>
+                <div className="property-axis">
+                  <span className="property-axis-label">Y</span>
                   <PropertyEditor
                     type="number"
                     value={transform.focusY ?? ''}
@@ -533,7 +486,7 @@ export const HgImageProperties: React.FC<PropertyPanelProps> = ({ component, onU
                   />
                 </div>
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+              <div className="property-hint" style={{ marginTop: '4px' }}>
                 {t('Leave empty to use default (rotation: image center, scale: top-left)')}
               </div>
             </div>

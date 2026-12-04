@@ -141,84 +141,62 @@ export const GeometryProperties: React.FC<PropertyPanelProps> = ({ component, on
                   onChange={(stops) => handleDataChange('gradientStops', stops)}
                 >
                   {/* 渐变类型提示 */}
-                  <div style={{ 
-                    padding: '8px',
-                    marginBottom: '8px',
-                    backgroundColor: 'var(--vscode-textBlockQuote-background)',
-                    borderLeft: '3px solid var(--vscode-textBlockQuote-border)',
-                    fontSize: '11px',
-                    color: 'var(--vscode-descriptionForeground)'
-                  }}>
-                    {getGradientHint()}
+                  <div className="property-item">
+                    <div className="property-note">
+                      {getGradientHint()}
+                    </div>
                   </div>
-  
+
                   {/* 弧形渐变角度设置 */}
                   {component.type === 'hg_arc' && (
-                    <div style={{ marginBottom: '12px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                        <div>
-                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '4px' }}>
-                            {t('Gradient Start Angle')}
-                          </label>
-                          <PropertyEditor
-                            type="number"
-                            value={component.data?.gradientStartAngle ?? component.style?.startAngle ?? 0}
-                            onChange={(value) => handleDataChange('gradientStartAngle', value)}
-                          />
-                        </div>
-                        <div>
-                          <label style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
-                            {t('Gradient End Angle')}
-                            <HelpIcon title={t('Tip: For full arcs (e.g. 270-270), SDK auto-compensates gradient angle for rounded caps')} />
-                          </label>
-                          <PropertyEditor
-                            type="number"
-                            value={component.data?.gradientEndAngle ?? component.style?.endAngle ?? 360}
-                            onChange={(value) => handleDataChange('gradientEndAngle', value)}
-                          />
-                        </div>
+                    <>
+                      <div className="property-item">
+                        <label>{t('Gradient Start Angle')}</label>
+                        <PropertyEditor
+                          type="number"
+                          value={component.data?.gradientStartAngle ?? component.style?.startAngle ?? 0}
+                          onChange={(value) => handleDataChange('gradientStartAngle', value)}
+                        />
                       </div>
-                    </div>
+                      <div className="property-item" style={{ marginBottom: '12px' }}>
+                        <label>
+                          {t('Gradient End Angle')}
+                          <HelpIcon title={t('Tip: For full arcs (e.g. 270-270), SDK auto-compensates gradient angle for rounded caps')} />
+                        </label>
+                        <PropertyEditor
+                          type="number"
+                          value={component.data?.gradientEndAngle ?? component.style?.endAngle ?? 360}
+                          onChange={(value) => handleDataChange('gradientEndAngle', value)}
+                        />
+                      </div>
+                    </>
                   )}
-  
+
                   {/* 圆形角度渐变的额外参数 */}
                   {component.type === 'hg_circle' && component.style?.gradientType === 'angular' && (
-                    <div style={{ marginBottom: '12px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                        <div>
-                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '4px' }}>
-                            {t('Start Angle')}
-                          </label>
-                          <PropertyEditor
-                            type="number"
-                            value={component.data?.gradientStartAngle ?? 0}
-                            onChange={(value) => handleDataChange('gradientStartAngle', value)}
-                          />
-                        </div>
-                        <div>
-                          <label style={{ fontSize: '12px', display: 'block', marginBottom: '4px' }}>
-                            {t('End Angle')}
-                          </label>
-                          <PropertyEditor
-                            type="number"
-                            value={component.data?.gradientEndAngle ?? 360}
-                            onChange={(value) => handleDataChange('gradientEndAngle', value)}
-                          />
-                        </div>
+                    <>
+                      <div className="property-item">
+                        <label>{t('Start Angle')}</label>
+                        <PropertyEditor
+                          type="number"
+                          value={component.data?.gradientStartAngle ?? 0}
+                          onChange={(value) => handleDataChange('gradientStartAngle', value)}
+                        />
                       </div>
-                    </div>
+                      <div className="property-item" style={{ marginBottom: '12px' }}>
+                        <label>{t('End Angle')}</label>
+                        <PropertyEditor
+                          type="number"
+                          value={component.data?.gradientEndAngle ?? 360}
+                          onChange={(value) => handleDataChange('gradientEndAngle', value)}
+                        />
+                      </div>
+                    </>
                   )}
                 </GradientStopsEditor>
 
                 {gradientStops.length > 0 && (
-                  <div style={{ 
-                    marginTop: '8px',
-                    padding: '8px',
-                    backgroundColor: 'var(--vscode-textBlockQuote-background)',
-                    borderLeft: '3px solid var(--vscode-textBlockQuote-border)',
-                    fontSize: '11px',
-                    color: 'var(--vscode-descriptionForeground)'
-                  }}>
+                  <div className="property-note" style={{ marginTop: '8px' }}>
                     <strong>{t('Tip')}：</strong>
                     <ul style={{ margin: '4px 0', paddingLeft: '16px' }}>
                       <li>{t('Position value ranges from 0-1, representing gradient start/end position')}</li>

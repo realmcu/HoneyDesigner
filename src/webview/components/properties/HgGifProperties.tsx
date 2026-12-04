@@ -89,7 +89,7 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
 
   const renderGifProperty = (value: any, onChange: (value: any) => void) => {
     return (
-      <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+      <div className="property-inline">
         <input
           type="text"
           value={value || ''}
@@ -105,26 +105,11 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
             }
           }}
           placeholder={t('GIF Path')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            backgroundColor: 'var(--vscode-input-background)',
-            color: 'var(--vscode-input-foreground)',
-            border: '1px solid var(--vscode-input-border)',
-            borderRadius: '2px',
-          }}
+          className="prop-input"
         />
         <button
           onClick={handleSelectGifPath}
-          style={{
-            padding: '4px 8px',
-            backgroundColor: 'var(--vscode-button-background)',
-            color: 'var(--vscode-button-foreground)',
-            border: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-            fontSize: '12px'
-          }}
+          className="prop-btn is-primary"
           title={t('Select GIF File')}
         >
           📁
@@ -180,7 +165,7 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
             {/* 透明度 */}
             <div className="property-item">
               <label>{t('Opacity (0-255)')}</label>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '4px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
                   type="range"
                   min="0"
@@ -223,15 +208,7 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
               <select
                 value={currentBlendMode}
                 onChange={(e) => handleDataChange('blendMode', e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '4px 6px',
-                  marginTop: '4px',
-                  backgroundColor: 'var(--vscode-input-background)',
-                  color: 'var(--vscode-input-foreground)',
-                  border: '1px solid var(--vscode-input-border)',
-                  borderRadius: '2px',
-                }}
+                className="prop-input"
               >
                 {blendModeOptions.map(option => (
                   <option key={option.value} value={option.value}>
@@ -248,7 +225,6 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
                 type="checkbox"
                 checked={component.data?.highQuality === true}
                 onChange={(e) => handleDataChange('highQuality', e.target.checked)}
-                style={{ marginTop: '4px' }}
               />
             </div>
           </CollapsibleGroup>
@@ -259,9 +235,9 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
             {/* 缩放 */}
             <div className="property-item">
               <label>{t('Scale')}</label>
-              <div style={{ display: 'flex', gap: '4px', marginTop: '4px', alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>X</label>
+              <div className="property-inline">
+                <div className="property-axis" style={{ flex: 1 }}>
+                  <span className="property-axis-label">X</span>
                   <PropertyEditor
                     type="number"
                     min={0}
@@ -290,8 +266,8 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
                     )}
                   </svg>
                 </button>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>Y</label>
+                <div className="property-axis" style={{ flex: 1 }}>
+                  <span className="property-axis-label">Y</span>
                   <PropertyEditor
                     type="number"
                     min={0}
@@ -323,9 +299,9 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
             {/* 平移 */}
             <div className="property-item">
               <label>{t('Translation')}</label>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>X</label>
+              <div className="property-axis-grid">
+                <div className="property-axis">
+                  <span className="property-axis-label">X</span>
                   <PropertyEditor
                     type="number"
                     value={translateXInput}
@@ -339,8 +315,8 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
                     }}
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>Y</label>
+                <div className="property-axis">
+                  <span className="property-axis-label">Y</span>
                   <PropertyEditor
                     type="number"
                     value={translateYInput}
@@ -358,7 +334,7 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
             </div>
 
             {/* 变换中心点 */}
-            <div className="property-item">
+            <div className="property-item is-stacked">
               <label>{t('Transform Center')}</label>
               <div className="transform-center-presets">
                 {[
@@ -393,9 +369,9 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
                   {t('Default')}
                 </button>
               </div>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>X</label>
+              <div className="property-axis-grid" style={{ marginTop: '6px' }}>
+                <div className="property-axis">
+                  <span className="property-axis-label">X</span>
                   <PropertyEditor
                     type="number"
                     value={transform.focusX ?? ''}
@@ -403,8 +379,8 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
                     onChange={(value) => handleTransformChange('focusX', value ? parseFloat(value) : undefined)}
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)' }}>Y</label>
+                <div className="property-axis">
+                  <span className="property-axis-label">Y</span>
                   <PropertyEditor
                     type="number"
                     value={transform.focusY ?? ''}
@@ -413,7 +389,7 @@ export const HgGifProperties: React.FC<PropertyPanelProps> = ({ component, onUpd
                   />
                 </div>
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '4px' }}>
+              <div className="property-hint" style={{ marginTop: '4px' }}>
                 {t('Leave empty to use default (rotation: image center, scale: top-left)')}
               </div>
             </div>

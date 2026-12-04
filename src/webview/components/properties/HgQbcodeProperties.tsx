@@ -108,17 +108,12 @@ export const HgQbcodeProperties: React.FC<PropertyPanelProps> = ({ component, on
               </div>
 
               {/* Display mode hint */}
-              <div style={{
-                padding: '6px 8px',
-                marginTop: '4px',
-                backgroundColor: 'var(--vscode-textBlockQuote-background)',
-                borderLeft: '3px solid var(--vscode-textBlockQuote-border)',
-                fontSize: '11px',
-                color: 'var(--vscode-descriptionForeground)',
-              }}>
-                {component.data?.displayMode === 'image'
-                  ? t('Image mode: pre-rendered to psRAM, better performance')
-                  : t('Section mode: real-time framebuffer draw')}
+              <div className="property-item">
+                <div className="property-note">
+                  {component.data?.displayMode === 'image'
+                    ? t('Image mode: pre-rendered to psRAM, better performance')
+                    : t('Section mode: real-time framebuffer draw')}
+                </div>
               </div>
             </CollapsibleGroup>
           </>

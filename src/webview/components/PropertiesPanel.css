@@ -1,11 +1,22 @@
 /**
  * Properties Panel Styles
+ *
+ * 所有控件的属性栏共用同一套排布：
+ *   - 属性行 .property-item：直接子元素 <label> 放左列，控件 / 提示放右列，整栏控件左边对齐
+ *   - 字号三级：分组标题 11px 粗体大写；标签与控件 12px；说明文字 11px 次要色
+ *   - 输入框、下拉框统一 24px 高
  */
 
 .properties-panel {
+  --prop-gutter: 12px;
+  --prop-label-col: 36%;
+  --prop-column-gap: 8px;
+  --prop-control-height: 24px;
+
   display: flex;
   flex-direction: column;
   height: 100%;
+  font-size: 12px;
   background-color: var(--vscode-sideBar-background);
 }
 
@@ -13,7 +24,7 @@
   height: var(--panel-header-height);
   display: flex;
   align-items: center;
-  padding: 0 16px;
+  padding: 0 var(--prop-gutter);
   background-color: var(--vscode-sideBarSectionHeader-background);
   border-bottom: 1px solid var(--vscode-panel-border);
 }
@@ -28,35 +39,44 @@
 
 .properties-tabs {
   display: flex;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 
 .properties-tabs button {
   flex: 1;
-  padding: 10px 16px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 12px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  color: var(--vscode-foreground);
-  font-size: 13px;
+  border-radius: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .properties-tabs button:hover {
+  color: var(--vscode-foreground);
   background-color: var(--vscode-list-hoverBackground);
 }
 
 .properties-tabs button.active {
-  color: var(--vscode-sideBarTitle-foreground);
+  color: var(--vscode-foreground);
   border-bottom-color: var(--vscode-focusBorder);
-  background-color: var(--vscode-sideBarSectionHeader-background);
+}
+
+.properties-tabs button:active {
+  transform: none;
 }
 
 .properties-content {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  overflow-x: hidden;
+  padding: 0 var(--prop-gutter) var(--prop-gutter);
 }
 
 .no-selection {
@@ -66,15 +86,13 @@
   font-size: 12px;
 }
 
-/* Property groups */
-.property-group {
-  margin-bottom: 0;
-  padding-bottom: 0;
-  border-bottom: 1px solid var(--vscode-panel-border);
-}
+/* ---------- 分组 ---------- */
 
-.property-group:last-child {
-  border-bottom: none;
+/* 不可折叠分组（名称、父对象等基本信息）：与可折叠分组同样贴边，分隔线横贯整栏 */
+.properties-content > .property-group:not(.collapsible-group) {
+  margin: 0 calc(-1 * var(--prop-gutter));
+  padding: 10px var(--prop-gutter);
+  border-bottom: 1px solid var(--vscode-panel-border);
 }
 
 .property-group-title {
@@ -83,24 +101,389 @@
   text-transform: uppercase;
   color: var(--vscode-descriptionForeground);
   margin-bottom: 6px;
-  padding-left: 4px;
 }
 
-/* Property items */
+/* ---------- 属性行 ---------- */
+
 .property-item {
+  min-width: 0;
   margin-bottom: 8px;
 }
 
 .property-item:last-child {
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
+/* 没有直接 label 的属性行（按钮、复选组、说明块）保持整行；这里是行内标签的兜底样式 */
 .property-item label {
   display: block;
   font-size: 12px;
+  font-weight: 400;
   color: var(--vscode-foreground);
   margin-bottom: 4px;
+}
+
+/* 标准属性行：标签左列，控件右列 */
+.property-item:has(> label) {
+  display: grid;
+  grid-template-columns: var(--prop-label-col) minmax(0, 1fr);
+  column-gap: var(--prop-column-gap);
+  row-gap: 4px;
+  align-items: center;
+}
+
+.property-item:has(> label) > label {
+  grid-column: 1;
+  align-self: start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--prop-control-height);
+  margin: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.property-item:has(> label) > :not(label) {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.property-item:has(> label) > input[type="checkbox"] {
+  justify-self: start;
+}
+
+/* 内容需要整行宽度的属性（列表、预设按钮组）：标签在上，内容在下 */
+.property-item.is-stacked {
+  display: block;
+}
+
+.property-item.is-stacked > label {
+  min-height: 0;
+  margin-bottom: 6px;
+}
+
+/* 动作行（预览按钮等）：与右列控件对齐 */
+.property-item.is-action {
+  padding-left: calc(var(--prop-label-col) + var(--prop-column-gap));
+}
+
+/* 控件内部的小标题（如「水平 / 垂直」） */
+.property-item > :not(label) label:not(.property-check) {
+  display: block;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  margin-bottom: 2px;
+}
+
+/* 说明文字 */
+.property-hint,
+.property-item > small {
+  display: block;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--vscode-descriptionForeground);
+}
+
+.property-hint.is-error {
+  color: var(--vscode-errorForeground);
+}
+
+/* 只读数值（统计信息等） */
+.property-value {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 只读的输入框外观 */
+.property-readonly {
+  display: flex;
+  align-items: center;
+  height: var(--prop-control-height);
+  padding: 0 6px;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  background-color: var(--vscode-input-background);
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 输入框 + 按钮并排 */
+.property-inline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.property-inline > input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.property-inline > select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 复选组：复选框 + 文字 */
+.property-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: var(--prop-control-height);
+}
+
+.properties-panel .property-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+/* X / Y / W / H 之类的成组数值：前缀字母 + 输入框 */
+.property-axis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.property-axis-grid.is-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.property-axis {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.property-axis-label {
+  flex: 0 0 auto;
+  min-width: 10px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.property-axis > :not(.property-axis-label) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ---------- 卡片内的嵌套编辑器（事件动作、定时动画、列表项等） ---------- */
+
+/* 卡片：一条事件 / 定时动画 / 动画段 / 列表项 */
+.prop-card {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  background-color: var(--vscode-editor-background);
+}
+
+/* 卡片头：折叠箭头 + 标题 / 名称 + 操作按钮 */
+.prop-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.prop-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 12px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.prop-card-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 卡片展开后的详细配置区，与卡片头之间一条分隔线 */
+.prop-card-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+/* 纵向排列的一组字段，间距统一 */
+.prop-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 两列并排的字段（起始 / 目标值等） */
+.prop-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* 字段：小标题在上，控件在下 */
+.prop-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 字段小标题用正文色，与灰色的说明文字（.property-hint）区分 */
+.properties-panel .prop-field > label {
+  display: block;
+  margin: 0 0 2px;
+  font-size: 11px;
   font-weight: 400;
+  line-height: 1.3;
+  color: var(--vscode-foreground);
+}
+
+/* 输入框 / 下拉框：背景、边框、高度由全局与面板规则提供，这里只补宽度与内边距 */
+.prop-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.prop-input.is-mono {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.prop-input.is-error {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
+/* 按钮：默认次要外观，is-primary 为主按钮，is-block 占满整行 */
+.properties-panel .prop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: var(--prop-control-height);
+  min-height: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  background-color: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+
+.properties-panel .prop-btn:hover {
+  background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+.properties-panel .prop-btn.is-primary {
+  background-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.properties-panel .prop-btn.is-primary:hover {
+  background-color: var(--vscode-button-hoverBackground);
+}
+
+.properties-panel .prop-btn.is-block {
+  width: 100%;
+}
+
+.properties-panel .prop-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 卡片头里的图标按钮（删除等） */
+.properties-panel .prop-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.properties-panel .prop-icon-btn:hover {
+  opacity: 1;
+  background-color: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+/* 卡片之间、卡片与下方按钮之间的统一间距 */
+.prop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* ---------- 控件 ---------- */
+
+.properties-panel :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]), select) {
+  height: var(--prop-control-height);
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.properties-panel textarea {
+  font-size: 12px;
+}
+
+.properties-panel input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.properties-panel input[type="color"] {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/*
+ * 面板内未单独设计样式的按钮统一用次要按钮外观。
+ * 优先级与 global.css 的 button / button:hover 相同（本文件后加载，覆盖之），
+ * 低于任何类名选择器和内联样式，已有专门样式的按钮不受影响。
+ */
+:where(.properties-panel) button {
+  border-radius: 2px;
+  font-size: 12px;
+  background-color: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+
+:where(.properties-panel) button:hover {
+  background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* 属性行里的整行按钮（预览、添加等） */
+:where(.property-item) > :where(button) {
+  width: 100%;
+  min-height: var(--prop-control-height);
+  padding: 0 10px;
+}
+
+/* 属性栏底部的组件级分组（按下反馈）在滚动区之外，补一条分隔线 */
+.properties-panel > .collapsible-group {
+  border-top: 1px solid var(--vscode-panel-border);
 }
 
 .property-warning {
@@ -123,74 +506,14 @@
   margin-bottom: 8px;
 }
 
-/* Position grid */
-.position-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.position-input {
-  display: flex;
-  flex-direction: column;
-}
-
-.position-input label {
-  font-size: 11px;
-  margin-bottom: 4px;
-}
-
-/* Color picker */
-.color-picker-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.color-input {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: none;
-  border-radius: 2px;
-  cursor: pointer;
-}
-
-.color-text {
-  flex: 1;
-}
-
-/* Checkbox */
-.checkbox-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.checkbox-wrapper input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-}
-
-/* Select */
-.select-wrapper {
-  position: relative;
-}
-
-.select-wrapper select {
-  width: 100%;
-  appearance: none;
+/* Note block (format notes, gradient tips) */
+.property-note {
   padding: 6px 8px;
-  padding-right: 24px;
-}
-
-.select-arrow {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--vscode-foreground);
+  border-left: 3px solid var(--vscode-textBlockQuote-border);
+  background-color: var(--vscode-textBlockQuote-background);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--vscode-descriptionForeground);
 }
 
 /* Textarea */
@@ -203,53 +526,13 @@
   background-color: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
   font-family: var(--vscode-font-family);
-  font-size: 13px;
+  font-size: 12px;
   resize: vertical;
 }
 
 .property-textarea:focus {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: -1px;
-}
-
-/* Events panel */
-.events-panel {
-  padding: 16px 0;
-}
-
-.event-item {
-  margin-bottom: 12px;
-}
-
-.event-item label {
-  display: block;
-  font-size: 12px;
-  color: var(--vscode-foreground);
-  margin-bottom: 4px;
-}
-
-.event-handler {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.event-handler input {
-  flex: 1;
-}
-
-.event-handler button {
-  padding: 4px 8px;
-  background-color: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
-  border: none;
-  border-radius: 2px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.event-handler button:hover {
-  background-color: var(--vscode-button-hoverBackground);
 }
 
 /* Disabled */
@@ -277,19 +560,21 @@ textarea:disabled {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 3px;
-  margin-top: 4px;
 }
 
 .transform-center-preset-btn {
+  min-height: 22px;
   padding: 2px 4px;
-  font-size: 10px;
+  font-size: 11px;
   background-color: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 2px;
   cursor: pointer;
   transition: all 0.15s ease;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
 }
 
@@ -315,7 +600,7 @@ textarea:disabled {
   width: 22px;
   height: 22px;
   min-width: 22px;
-  margin-bottom: 2px;
+  min-height: 22px;
   padding: 0;
   border: 1px solid var(--vscode-input-border);
   border-radius: 3px;

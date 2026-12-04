@@ -1,14 +1,24 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { PropertyEditorProps } from './types';
 
+// 间距由属性行（.property-item）统一控制，控件本身不带外边距
 const inputStyle: React.CSSProperties = {
   width: '100%',
-  padding: '4px 6px',
-  marginTop: '4px',
+  padding: '0 6px',
   backgroundColor: 'var(--vscode-input-background)',
   color: 'var(--vscode-input-foreground)',
   border: '1px solid var(--vscode-input-border)',
   borderRadius: '2px',
+};
+
+/** 颜色色块：与输入框同高 */
+export const COLOR_SWATCH_STYLE: React.CSSProperties = {
+  width: '24px',
+  height: '24px',
+  padding: 0,
+  border: '1px solid var(--vscode-input-border, transparent)',
+  borderRadius: '2px',
+  background: 'none',
 };
 
 export const PropertyEditor: React.FC<PropertyEditorProps> = ({
@@ -79,7 +89,7 @@ export const PropertyEditor: React.FC<PropertyEditorProps> = ({
           checked={!!value}
           onChange={(e) => onChange(e.target.checked)}
           disabled={disabled}
-          style={{ marginTop: '4px' }}
+          title={title}
         />
       );
 
@@ -136,13 +146,13 @@ export const PropertyEditor: React.FC<PropertyEditorProps> = ({
     case 'color':
       return (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="property-inline">
             <input
               type="color"
               value={normalizeColor(value || '#000000')}
               onChange={(e) => onChange(e.target.value)}
               disabled={disabled}
-              style={{ width: '30px', height: '30px', padding: 0, border: 'none' }}
+              style={COLOR_SWATCH_STYLE}
             />
             <input
               ref={colorTextRef}
@@ -178,13 +188,8 @@ export const PropertyEditor: React.FC<PropertyEditorProps> = ({
             />
           </div>
           {hint && (
-            <div style={{
-              fontSize: '10px',
-              color: 'var(--vscode-descriptionForeground)',
-              marginTop: '4px',
-              lineHeight: '1.4'
-            }}>
-              💡 {hint}
+            <div className="property-hint" style={{ marginTop: '4px' }}>
+              {hint}
             </div>
           )}
         </div>

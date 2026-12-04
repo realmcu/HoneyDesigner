@@ -54,11 +54,11 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
             {/* 内容 */}
             <CollapsibleGroup title={t('Content')}>
               <div className="property-item">
-                <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <label>
                   {t('Model Path')}
                   <HelpIcon title={`${t('OBJ format: MTL material and textures must be in the same directory')}\n${t('GLTF format: BIN file and textures must be in the same directory')}`} />
                 </label>
-                <div style={{ display: 'flex', gap: '4px' }}>
+                <div className="property-inline">
                   <PropertyEditor
                     type="string"
                     value={component.data?.modelPath}
@@ -67,16 +67,7 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
                   />
                   <button
                     onClick={handleBrowseModel}
-                    style={{
-                      padding: '4px 8px',
-                      backgroundColor: 'var(--vscode-button-background)',
-                      color: 'var(--vscode-button-foreground)',
-                      border: 'none',
-                      borderRadius: '2px',
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                      whiteSpace: 'nowrap'
-                    }}
+                    className="prop-btn is-primary"
                     title={t('Browse')}
                   >
                     📁
@@ -85,7 +76,7 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
               </div>
 
               <div className="property-item">
-                <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Draw Type')} <HelpIcon title={t('Front only / Front and back / Front and sort (default)')} /></label>
+                <label>{t('Draw Type')} <HelpIcon title={t('Front only / Front and back / Front and sort (default)')} /></label>
                 <PropertyEditor
                   type="select"
                   value={component.data?.drawType ?? 'L3_DRAW_FRONT_AND_SORT'}
@@ -100,25 +91,25 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
 
               <div className="property-item">
                 <label>{t('Camera Position')}</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '8px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>X</label>
+                <div className="property-axis-grid is-3">
+                  <div className="property-axis">
+                    <span className="property-axis-label">X</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.cameraPosX ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, cameraPosX: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Y</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Y</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.cameraPosY ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, cameraPosY: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Z</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Z</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.cameraPosZ ?? 0}
@@ -130,25 +121,25 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
 
               <div className="property-item">
                 <label>{t('Camera Direction')}</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '8px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>X</label>
+                <div className="property-axis-grid is-3">
+                  <div className="property-axis">
+                    <span className="property-axis-label">X</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.cameraLookX ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, cameraLookX: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Y</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Y</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.cameraLookY ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, cameraLookY: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Z</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Z</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.cameraLookZ ?? 1}
@@ -164,25 +155,25 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
 
               <div className="property-item">
                 <label>{t('Translation')}</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '8px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>X</label>
+                <div className="property-axis-grid is-3">
+                  <div className="property-axis">
+                    <span className="property-axis-label">X</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.worldX ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, worldX: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Y</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Y</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.worldY ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, worldY: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Z</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Z</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.worldZ ?? 30}
@@ -194,25 +185,25 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
 
               <div className="property-item">
                 <label>{t('Rotation (degrees)')}</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '8px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('X-axis')}</label>
+                <div className="property-axis-grid is-3">
+                  <div className="property-axis" title={t('X-axis')}>
+                    <span className="property-axis-label">X</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.rotationX ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, rotationX: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('Y-axis')}</label>
+                  <div className="property-axis" title={t('Y-axis')}>
+                    <span className="property-axis-label">Y</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.rotationY ?? 0}
                       onChange={(value) => onUpdate({ data: { ...component.data, rotationY: value } })}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('Z-axis')}</label>
+                  <div className="property-axis" title={t('Z-axis')}>
+                    <span className="property-axis-label">Z</span>
                     <PropertyEditor
                       type="number"
                       value={component.data?.rotationZ ?? 0}
@@ -237,15 +228,14 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
 
               <div className="property-item">
                 <label>
-                  <input
-                    type="checkbox"
-                    checked={component.data?.touchRotationEnabled ?? false}
-                    onChange={(e) => onUpdate({ data: { ...component.data, touchRotationEnabled: e.target.checked } })}
-                    style={{ marginRight: '8px' }}
-                  />
                   {t('Enable Touch Rotation')}
                   <HelpIcon title={t('In designer, use middle mouse button to preview; on device, responds to touch')} />
                 </label>
+                <input
+                  type="checkbox"
+                  checked={component.data?.touchRotationEnabled ?? false}
+                  onChange={(e) => onUpdate({ data: { ...component.data, touchRotationEnabled: e.target.checked } })}
+                />
               </div>
 
               {component.data?.touchRotationEnabled && (
@@ -261,7 +251,7 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
                   </div>
 
                   <div className="property-item">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Sensitivity')} <HelpIcon title={t('Higher value = slower rotation (default 5.0)')} /></label>
+                    <label>{t('Sensitivity')} <HelpIcon title={t('Higher value = slower rotation (default 5.0)')} /></label>
                     <PropertyEditor
                       type="number"
                       value={component.data?.touchRotationSensitivity ?? 5.0}
@@ -271,16 +261,13 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
                 </>
               )}
 
-              <div className="property-item" style={{ marginTop: '16px' }}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={component.data?.autoRotationEnabled ?? false}
-                    onChange={(e) => onUpdate({ data: { ...component.data, autoRotationEnabled: e.target.checked } })}
-                    style={{ marginRight: '8px' }}
-                  />
-                  {t('Enable Auto Rotation')}
-                </label>
+              <div className="property-item">
+                <label>{t('Enable Auto Rotation')}</label>
+                <input
+                  type="checkbox"
+                  checked={component.data?.autoRotationEnabled ?? false}
+                  onChange={(e) => onUpdate({ data: { ...component.data, autoRotationEnabled: e.target.checked } })}
+                />
               </div>
 
               {component.data?.autoRotationEnabled && (
@@ -296,7 +283,7 @@ export const Hg3DProperties: React.FC<PropertyPanelProps> = ({ component, onUpda
                   </div>
 
                   <div className="property-item">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Rotation Speed')} <HelpIcon title={t('Rotation angle per frame, positive = counterclockwise (default 1.0)')} /></label>
+                    <label>{t('Rotation Speed')} <HelpIcon title={t('Rotation angle per frame, positive = counterclockwise (default 1.0)')} /></label>
                     <PropertyEditor
                       type="number"
                       value={component.data?.autoRotationSpeed ?? 1.0}

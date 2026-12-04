@@ -105,43 +105,6 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
 
   const getAction = (index: number): IconAction => iconActions[index] || {};
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    padding: '4px 6px',
-    backgroundColor: 'var(--vscode-input-background)',
-    color: 'var(--vscode-input-foreground)',
-    border: '1px solid var(--vscode-input-border)',
-    borderRadius: '2px',
-    fontSize: '12px',
-    boxSizing: 'border-box',
-  };
-
-  const selectStyle: React.CSSProperties = {
-    ...inputStyle,
-    cursor: 'pointer',
-  };
-
-  const buttonStyle: React.CSSProperties = {
-    padding: '4px 8px',
-    backgroundColor: 'var(--vscode-button-background)',
-    color: 'var(--vscode-button-foreground)',
-    border: 'none',
-    borderRadius: '2px',
-    cursor: 'pointer',
-    fontSize: '12px',
-    whiteSpace: 'nowrap',
-  };
-
-  const secondaryButtonStyle: React.CSSProperties = {
-    padding: '4px 8px',
-    backgroundColor: 'var(--vscode-button-secondaryBackground)',
-    color: 'var(--vscode-button-secondaryForeground)',
-    border: 'none',
-    borderRadius: '2px',
-    cursor: 'pointer',
-    fontSize: '12px',
-  };
-
   return (
     <>
       <div className="properties-tabs">
@@ -178,36 +141,33 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
 
             <div className="property-item">
               <label>{t('Icon Folder')}</label>
-              <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+              <div className="property-inline">
                 <input
                   type="text"
                   value={data.iconFolder || ''}
                   onChange={(e) => handleDataChange('iconFolder', e.target.value)}
                   placeholder="icons/menu"
-                  style={{ ...inputStyle, flex: 1 }}
+                  className="prop-input"
                 />
-                <button onClick={handleSelectFolder} style={buttonStyle} title={t('Select Folder')}>
+                <button type="button" className="prop-btn is-primary" onClick={handleSelectFolder} title={t('Select Folder')}>
                   📁
                 </button>
               </div>
             </div>
 
-            <div className="property-item">
-              <button onClick={handleAddImage} style={{ ...secondaryButtonStyle, width: '100%' }}>
+            <div className="property-item is-action">
+              <button onClick={handleAddImage}>
                 + {t('Add Image')}
               </button>
-            </div>
-
-            <div className="property-item">
-              <span style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)' }}>
+              <div className="property-hint" style={{ marginTop: '4px' }}>
                 {t('Icon Count').replace('{count}', String(iconImages.length))}
-              </span>
+              </div>
             </div>
 
             {/* 图标列表 + 每个图标的跳转配置 */}
             {iconImages.length > 0 && (
               <div className="property-item">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div className="prop-fields">
                   {iconImages.map((imgPath, index) => {
                     const action = getAction(index);
                     return (
@@ -218,43 +178,32 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
                         onDragOver={(e) => handleDragOver(e, index)}
                         onDrop={(e) => handleDrop(e, index)}
                         onDragEnd={handleDragEnd}
+                        className="prop-card prop-fields"
                         style={{
-                          border: `1px solid ${dragOverIndex === index ? 'var(--vscode-focusBorder)' : 'var(--vscode-widget-border, #444)'}`,
-                          borderRadius: '3px',
                           padding: '6px',
-                          backgroundColor: 'var(--vscode-editor-background)',
+                          gap: '6px',
+                          borderColor: dragOverIndex === index ? 'var(--vscode-focusBorder)' : undefined,
                           cursor: 'grab',
                           opacity: dragIndexRef.current === index ? 0.5 : 1,
                         }}
                       >
                         {/* 图标路径行 */}
-                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '6px' }}>
-                          <span style={{
-                            fontSize: '11px',
-                            color: 'var(--vscode-descriptionForeground)',
-                            minWidth: '18px',
-                            textAlign: 'right',
-                          }}>
+                        <div className="property-inline">
+                          <span className="property-axis-label" style={{ minWidth: '18px', textAlign: 'right' }}>
                             {index}
                           </span>
                           <input
                             type="text"
                             value={imgPath}
                             readOnly
-                            style={{ ...inputStyle, flex: 1, fontSize: '11px' }}
+                            className="prop-input"
                             title={imgPath}
                           />
                           <button
+                            type="button"
+                            className="prop-btn"
                             onClick={() => handleRemoveImage(index)}
-                            style={{
-                              padding: '2px 6px',
-                              backgroundColor: 'var(--vscode-button-secondaryBackground)',
-                              color: 'var(--vscode-errorForeground, #f44)',
-                              border: 'none',
-                              borderRadius: '2px',
-                              cursor: 'pointer',
-                              fontSize: '12px',
-                            }}
+                            style={{ color: 'var(--vscode-errorForeground, #f44)' }}
                             title={t('Delete')}
                           >
                             ✕
@@ -262,14 +211,14 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
                         </div>
 
                         {/* 跳转目标 */}
-                        <div style={{ marginBottom: '4px' }}>
-                          <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', display: 'block', marginBottom: '2px' }}>
+                        <div className="prop-field">
+                          <label>
                             {t('Target View')}
                           </label>
                           <select
                             value={action.target || ''}
                             onChange={(e) => handleActionChange(index, 'target', e.target.value)}
-                            style={selectStyle}
+                            className="prop-input"
                           >
                             <option value="">-- {t('None')} --</option>
                             {views.map(v => (
@@ -283,28 +232,28 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
                         {/* 仅当选了目标时显示动画选项 */}
                         {action.target && action.target.trim() !== '' && (
                           <>
-                            <div style={{ marginBottom: '4px' }}>
-                              <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', display: 'block', marginBottom: '2px' }}>
+                            <div className="prop-field">
+                              <label>
                                 {t('Exit Animation')}
                               </label>
                               <select
                                 value={action.switchOutStyle || 'SWITCH_OUT_TO_LEFT_USE_TRANSLATION'}
                                 onChange={(e) => handleActionChange(index, 'switchOutStyle', e.target.value)}
-                                style={selectStyle}
+                                className="prop-input"
                               >
                                 {SWITCH_OUT_STYLES.map(s => (
                                   <option key={s.value} value={s.value}>{t(s.labelKey as any)}</option>
                                 ))}
                               </select>
                             </div>
-                            <div>
-                              <label style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', display: 'block', marginBottom: '2px' }}>
+                            <div className="prop-field">
+                              <label>
                                 {t('Enter Animation')}
                               </label>
                               <select
                                 value={normalizeSwitchInStyle(action.switchInStyle) || 'SWITCH_IN_FROM_RIGHT_USE_TRANSLATION'}
                                 onChange={(e) => handleActionChange(index, 'switchInStyle', e.target.value)}
-                                style={selectStyle}
+                                className="prop-input"
                               >
                                 {SWITCH_IN_STYLES.map(s => (
                                   <option key={s.value} value={s.value}>{t(s.labelKey as any)}</option>
@@ -343,7 +292,7 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
                 emptyValue={0}
                 value={offsetX}
                 onChange={(v) => handleDataChange('offsetX', v)}
-                style={{ ...inputStyle, marginTop: '4px' }}
+                className="prop-input"
               />
             </div>
             <div className="property-item">
@@ -353,7 +302,7 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
                 emptyValue={0}
                 value={offsetY}
                 onChange={(v) => handleDataChange('offsetY', v)}
-                style={{ ...inputStyle, marginTop: '4px' }}
+                className="prop-input"
               />
             </div>
           </CollapsibleGroup>

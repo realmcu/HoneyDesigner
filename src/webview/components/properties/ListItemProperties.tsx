@@ -63,7 +63,7 @@ export const ListItemProperties: React.FC<PropertyPanelProps> = ({ component, on
                   disabled
                   style={{
                     width: '100%',
-                    padding: '4px 8px',
+                    padding: '0 6px',
                     backgroundColor: 'var(--vscode-input-background)',
                     color: 'var(--vscode-input-foreground)',
                     border: '1px solid var(--vscode-input-border)',
@@ -87,22 +87,27 @@ export const ListItemProperties: React.FC<PropertyPanelProps> = ({ component, on
             {/* 位置与大小（只读） */}
             <div className="property-group">
               <div className="property-item">
-                <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Position & Size')} <HelpIcon title={t('Managed by parent list, cannot be modified')} /></label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>X</label>
+                <label>{t('Position')} <HelpIcon title={t('Managed by parent list, cannot be modified')} /></label>
+                <div className="property-axis-grid">
+                  <div className="property-axis">
+                    <span className="property-axis-label">X</span>
                     <PropertyEditor type="number" value={component.position.x} onChange={() => {}} disabled />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>Y</label>
+                  <div className="property-axis">
+                    <span className="property-axis-label">Y</span>
                     <PropertyEditor type="number" value={component.position.y} onChange={() => {}} disabled />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('Width')}</label>
+                </div>
+              </div>
+              <div className="property-item">
+                <label>{t('Size')}</label>
+                <div className="property-axis-grid">
+                  <div className="property-axis" title={t('Width')}>
+                    <span className="property-axis-label">W</span>
                     <PropertyEditor type="number" value={component.position.width} onChange={() => {}} disabled />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px' }}>{t('Height')}</label>
+                  <div className="property-axis" title={t('Height')}>
+                    <span className="property-axis-label">H</span>
                     <PropertyEditor type="number" value={component.position.height} onChange={() => {}} disabled />
                   </div>
                 </div>

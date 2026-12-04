@@ -1,16 +1,25 @@
-/* Collapsible Group */
+/* Collapsible Group
+ *
+ * 分组横贯整栏（抵消 .properties-content 的左右内边距），分隔线贴边；
+ * 折叠箭头与下方属性行左边对齐，同一条竖线。
+ */
 
 .collapsible-group.property-group {
-  margin-bottom: 0;
-  padding-bottom: 0;
-  border-bottom: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.properties-content > .collapsible-group.property-group {
+  margin: 0 calc(-1 * var(--prop-gutter, 12px));
 }
 
 .collapsible-group-header {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 4px;
+  height: 28px;
+  padding: 0 var(--prop-gutter, 12px);
   cursor: pointer;
   user-select: none;
 }
@@ -28,11 +37,20 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
   flex-shrink: 0;
-  color: var(--vscode-foreground);
+  color: var(--vscode-descriptionForeground);
   transition: transform 0.15s ease;
+}
+
+.collapsible-group-arrow svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .collapsible-group-arrow.expanded {
@@ -42,31 +60,12 @@
 .collapsible-group .collapsible-group-title {
   font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--vscode-descriptionForeground);
-  margin-bottom: 0;
-  padding-left: 0;
+  color: var(--vscode-foreground);
+  opacity: 0.85;
 }
 
 .collapsible-group-content {
-  padding: 4px 4px 6px 4px;
-  border-bottom: 1px solid var(--vscode-panel-border);
-}
-
-/* 展开内容内的 property-item 间距压缩 */
-.collapsible-group-content .property-item {
-  margin-bottom: 6px;
-}
-
-.collapsible-group-content .property-item:last-child {
-  margin-bottom: 0;
-}
-
-.collapsible-group.collapsed {
-  border-bottom: 1px solid var(--vscode-panel-border);
-  padding-bottom: 0;
-}
-
-.collapsible-group.collapsed .collapsible-group-header {
-  border-bottom: none;
+  padding: 2px var(--prop-gutter, 12px) 12px;
 }

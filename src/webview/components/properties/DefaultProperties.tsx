@@ -19,6 +19,31 @@ import { TEXT_GRADIENT_MAX_STOPS, DEFAULT_TEXT_GRADIENT_BOX } from '../../../sha
 
 const TEXT_GRADIENT_PROPS = ['useGradient', 'gradientDirection', 'gradientBox'];
 
+// 属性栏内的输入框 / 下拉框（高度由 PropertiesPanel.css 统一为 24px）
+const FIELD_STYLE: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  width: '100%',
+  padding: '0 6px',
+  backgroundColor: 'var(--vscode-input-background)',
+  color: 'var(--vscode-input-foreground)',
+  border: '1px solid var(--vscode-input-border)',
+  borderRadius: '2px',
+};
+
+// 输入框旁的浏览 / 清除按钮
+const SIDE_BUTTON_STYLE: React.CSSProperties = {
+  flexShrink: 0,
+  height: '24px',
+  padding: '0 8px',
+  backgroundColor: 'var(--vscode-button-secondaryBackground)',
+  color: 'var(--vscode-button-secondaryForeground)',
+  border: 'none',
+  borderRadius: '2px',
+  cursor: 'pointer',
+  fontSize: '12px',
+};
+
 // 字体文件扩展名
 const FONT_EXTS = ['ttf', 'otf', 'woff', 'woff2', 'bin'];
 
@@ -466,24 +491,16 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
     const value = (component.data as any)?.[propertyName] || '';
     const eventFunctions = userFunctions.filter(f => f.type === 'event');
     return (
-      <div style={{ display: 'flex', gap: '4px', marginTop: '4px', alignItems: 'center' }}>
+      <div className="property-inline">
         {eventFunctions.length === 0 ? (
-          <div style={{ fontSize: '12px', color: 'var(--vscode-descriptionForeground)', flex: 1 }}>
+          <div className="property-hint" style={{ flex: 1 }}>
             {t('No user functions found, declare in src/user/**_user.h')}
           </div>
         ) : (
           <select
             value={value}
             onChange={(e) => handleDataChange(propertyName, e.target.value)}
-            style={{
-              flex: 1,
-              padding: '4px 6px',
-              backgroundColor: 'var(--vscode-dropdown-background)',
-              color: 'var(--vscode-dropdown-foreground)',
-              border: '1px solid var(--vscode-dropdown-border)',
-              borderRadius: '2px',
-              fontSize: '12px',
-            }}
+            style={FIELD_STYLE}
           >
             <option value="">-- {t('None')} --</option>
             {eventFunctions.map(func => (
@@ -494,15 +511,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
         {value && (
           <button
             onClick={() => handleDataChange(propertyName, '')}
-            style={{
-              padding: '4px 6px',
-              backgroundColor: 'var(--vscode-button-secondaryBackground)',
-              color: 'var(--vscode-button-secondaryForeground)',
-              border: 'none',
-              borderRadius: '2px',
-              cursor: 'pointer',
-              fontSize: '12px',
-            }}
+            style={SIDE_BUTTON_STYLE}
             title={t('Clear')}
           >
             ✕
@@ -514,32 +523,17 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
 
   const renderImageProperty = (value: any, onChange: (value: any) => void, propertyName?: string) => {
     return (
-      <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+      <div className="property-inline">
         <input
           type="text"
           value={value || ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={t('Image Path')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            backgroundColor: 'var(--vscode-input-background)',
-            color: 'var(--vscode-input-foreground)',
-            border: '1px solid var(--vscode-input-border)',
-            borderRadius: '2px',
-          }}
+          style={FIELD_STYLE}
         />
         <button
           onClick={() => handleSelectImagePath(propertyName)}
-          style={{
-            padding: '4px 8px',
-            backgroundColor: 'var(--vscode-button-background)',
-            color: 'var(--vscode-button-foreground)',
-            border: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-            fontSize: '12px'
-          }}
+          style={SIDE_BUTTON_STYLE}
           title={t('Select Image File')}
         >
           📁
@@ -550,32 +544,17 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
 
   const renderGlassProperty = (value: any, onChange: (value: any) => void) => {
     return (
-      <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+      <div className="property-inline">
         <input
           type="text"
           value={value || ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={`${t('Shape Path')} (.glass)`}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            backgroundColor: 'var(--vscode-input-background)',
-            color: 'var(--vscode-input-foreground)',
-            border: '1px solid var(--vscode-input-border)',
-            borderRadius: '2px',
-          }}
+          style={FIELD_STYLE}
         />
         <button
           onClick={handleSelectGlassPath}
-          style={{
-            padding: '4px 8px',
-            backgroundColor: 'var(--vscode-button-background)',
-            color: 'var(--vscode-button-foreground)',
-            border: 'none',
-            borderRadius: '2px',
-            cursor: 'pointer',
-            fontSize: '12px'
-          }}
+          style={SIDE_BUTTON_STYLE}
           title={t('Select Shape File')}
         >
           📁
@@ -587,32 +566,17 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
   const renderFontProperty = (value: any, onChange: (value: any) => void, propertyName: string = 'fontFile') => {
     return (
       <div style={{ position: 'relative' }}>
-        <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+        <div className="property-inline">
           <input
             type="text"
             value={value || ''}
             onChange={(e) => onChange(e.target.value)}
             placeholder={t('Font File Path')}
-            style={{
-              flex: 1,
-              padding: '4px 6px',
-              backgroundColor: 'var(--vscode-input-background)',
-              color: 'var(--vscode-input-foreground)',
-              border: '1px solid var(--vscode-input-border)',
-              borderRadius: '2px',
-            }}
+            style={FIELD_STYLE}
           />
           <button
             onClick={() => handleOpenFontPicker(propertyName)}
-            style={{
-              padding: '4px 8px',
-              backgroundColor: 'var(--vscode-button-background)',
-              color: 'var(--vscode-button-foreground)',
-              border: 'none',
-              borderRadius: '2px',
-              cursor: 'pointer',
-              fontSize: '12px'
-            }}
+            style={SIDE_BUTTON_STYLE}
             title={t('Select Font File')}
           >
             🔤
@@ -634,7 +598,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
             boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
           }}>
             {fontFiles.length === 0 ? (
-              <div style={{ padding: '8px', color: 'var(--vscode-descriptionForeground)', fontSize: '12px' }}>
+              <div className="property-hint" style={{ padding: '8px' }}>
                 {t('No font files, please upload to assets directory')}
               </div>
             ) : (
@@ -717,53 +681,43 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
     return (
       <div>
         {i18nAutoCharset.charCount > 0 && (
-          <div style={{
-            marginBottom: '6px',
-            padding: '6px 8px',
-            border: '1px solid var(--vscode-panel-border)',
-            borderRadius: '3px',
-            background: 'var(--vscode-editor-background)',
-            fontSize: '11px',
-            color: 'var(--vscode-descriptionForeground)',
-            lineHeight: 1.4,
-          }}>
-            <div style={{ color: 'var(--vscode-foreground)' }}>
+          <div className="prop-card" style={{ marginBottom: '6px', padding: '6px 8px' }}>
+            <div>
               {t('Auto I18n Charset')}: {i18nAutoCharset.charCount.toLocaleString()} {t('characters')}
             </div>
-            <div title={i18nAutoCharset.preview}>
+            <div className="property-hint" title={i18nAutoCharset.preview}>
               {t('From this label i18n key')}
             </div>
           </div>
         )}
-        <div style={{
-          border: '1px solid var(--vscode-panel-border)',
-          borderRadius: '3px',
-          maxHeight: '200px',
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          marginBottom: '6px'
-        }}>
+        <div
+          className="prop-card"
+          style={{
+            padding: 0,
+            background: 'transparent',
+            maxHeight: '200px',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            marginBottom: '6px'
+          }}
+        >
           {charsets.length === 0 ? (
-            <div style={{
-              padding: '12px',
-              textAlign: 'center',
-              fontSize: '11px',
-              color: 'var(--vscode-descriptionForeground)'
-            }}>
+            <div className="property-hint" style={{ padding: '12px', textAlign: 'center' }}>
               {t('No manual additional character sets')}
             </div>
           ) : (
             charsets.map((cs: any, index: number) => (
-              <div key={index} style={{
-                padding: '6px',
-                fontSize: '11px',
-                borderBottom: index < charsets.length - 1 ? '1px solid var(--vscode-panel-border)' : 'none',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '4px'
-              }}>
+              <div
+                key={index}
+                className="prop-fields"
+                style={{
+                  gap: '4px',
+                  padding: '6px',
+                  borderBottom: index < charsets.length - 1 ? '1px solid var(--vscode-panel-border)' : 'none',
+                }}
+              >
                 {/* 第一行：类型选择 + 删除（删除按钮固定在右上角，任意宽度都可见） */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div className="property-inline">
                   <select
                     value={cs.type || 'range'}
                     onChange={(e) => {
@@ -773,16 +727,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                       newCharsets[index] = { ...cs, type: nextType, value: nextType === 'range' ? '0x20-0x7E' : '' };
                       handleDataChange('characterSets', newCharsets);
                     }}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      padding: '3px 6px',
-                      backgroundColor: 'var(--vscode-input-background)',
-                      color: 'var(--vscode-input-foreground)',
-                      border: '1px solid var(--vscode-input-border)',
-                      borderRadius: '2px',
-                      fontSize: '11px'
-                    }}
+                    style={FIELD_STYLE}
                   >
                     <option value="range">{t('Unicode Range')}</option>
                     <option value="string">{t('String')}</option>
@@ -790,18 +735,11 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     <option value="codepage">{t('CodePage')}</option>
                   </select>
                   <button
+                    type="button"
+                    className="prop-icon-btn"
                     onClick={() => {
                       const newCharsets = charsets.filter((_: any, i: number) => i !== index);
                       handleDataChange('characterSets', newCharsets);
-                    }}
-                    style={{
-                      flexShrink: 0,
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--vscode-descriptionForeground)',
-                      cursor: 'pointer',
-                      padding: '2px 4px',
-                      fontSize: '12px'
                     }}
                     title={t('Remove')}
                   >
@@ -809,7 +747,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                   </button>
                 </div>
                 {/* 第二行：字符集来源（值），占满整行，下拉箭头始终可见 */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div className="property-inline">
                   {(cs.type === 'file' || cs.type === 'codepage') ? (
                     (() => {
                       // 预置 charset/CodePage 已随插件分发，改为下拉直接选取（存稳定标识符）；
@@ -833,16 +771,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                               newCharsets[index] = { ...cs, value: v };
                               handleDataChange('characterSets', newCharsets);
                             }}
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              padding: '3px 6px',
-                              backgroundColor: 'var(--vscode-input-background)',
-                              color: 'var(--vscode-input-foreground)',
-                              border: '1px solid var(--vscode-input-border)',
-                              borderRadius: '2px',
-                              fontSize: '11px'
-                            }}
+                            style={FIELD_STYLE}
                           >
                             <option value="">{t('Select preset...')}</option>
                             {presetList.map((p) => (
@@ -853,17 +782,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                           {isCustom && (
                             <button
                               onClick={() => handleBrowseCharsetFile(index, cs.type)}
-                              style={{
-                                flexShrink: 0,
-                                padding: '3px 6px',
-                                backgroundColor: 'var(--vscode-button-background)',
-                                color: 'var(--vscode-button-foreground)',
-                                border: 'none',
-                                borderRadius: '2px',
-                                cursor: 'pointer',
-                                fontSize: '11px',
-                                whiteSpace: 'nowrap'
-                              }}
+                              style={SIDE_BUTTON_STYLE}
                               title={getDisplayValue(cs) || t('Browse')}
                             >
                               📁
@@ -883,16 +802,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                       }}
                       placeholder={cs.type === 'range' ? '0x20-0x7E' : 'ABC123'}
                       title={cs.value || ''}
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        padding: '3px 6px',
-                        backgroundColor: 'var(--vscode-input-background)',
-                        color: 'var(--vscode-input-foreground)',
-                        border: '1px solid var(--vscode-input-border)',
-                        borderRadius: '2px',
-                        fontSize: '11px'
-                      }}
+                      style={FIELD_STYLE}
                     />
                   )}
                 </div>
@@ -905,34 +815,19 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
             const newCharsets = [...charsets, { type: 'range', value: '0x20-0x7E' }];
             handleDataChange('characterSets', newCharsets);
           }}
-          style={{
-            padding: '4px 10px',
-            fontSize: '11px',
-            backgroundColor: 'var(--vscode-button-secondaryBackground)',
-            color: 'var(--vscode-button-secondaryForeground)',
-            border: 'none',
-            borderRadius: '3px',
-            cursor: 'pointer',
-            width: '100%'
-          }}
+          style={{ ...SIDE_BUTTON_STYLE, width: '100%' }}
         >
           + {t('Add Character Set')}
         </button>
         {fontStats.charCount > 0 && (
-          <div style={{
-            fontSize: '10px',
-            color: 'var(--vscode-descriptionForeground)',
-            marginTop: '6px'
-          }}>
+          <div className="property-hint" style={{ marginTop: '6px' }}>
             {t('Includes {0} characters, estimated about {1} KB', fontStats.charCount.toLocaleString(), fontStats.estimatedSizeKB)}
           </div>
         )}
         {fontStats.missingChars.length > 0 && (
-          <div style={{
-            fontSize: '10px',
+          <div className="property-hint" style={{
             color: 'var(--vscode-editorWarning-foreground)',
             marginTop: '4px',
-            lineHeight: '1.4',
             whiteSpace: 'pre-wrap'
           }}>
             {(() => {
@@ -977,15 +872,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
             onBlur={(event) => handleI18nKeyChange(event.target.value, true)}
             placeholder="pairing.scan_code"
             title={t('Localized Key Hint')}
-            style={{
-              width: '100%',
-              padding: '4px 6px',
-              marginTop: '4px',
-              backgroundColor: 'var(--vscode-input-background)',
-              color: 'var(--vscode-input-foreground)',
-              border: '1px solid var(--vscode-input-border)',
-              borderRadius: '2px',
-            }}
+            style={FIELD_STYLE}
           />
           {i18nKeys.length > 0 && (
             <select
@@ -996,16 +883,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 }
               }}
               title={t('Pick an existing i18n key')}
-              style={{
-                width: '100%',
-                padding: '4px 6px',
-                marginTop: '4px',
-                backgroundColor: 'var(--vscode-dropdown-background)',
-                color: 'var(--vscode-dropdown-foreground)',
-                border: '1px solid var(--vscode-dropdown-border)',
-                borderRadius: '2px',
-                fontSize: '12px',
-              }}
+              style={FIELD_STYLE}
             >
               <option value="">{t('Pick an existing i18n key')}</option>
               {i18nKeys.map((key) => (
@@ -1099,11 +977,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
             {component.type === 'hg_canvas' && (
               <CollapsibleGroup title={t('Content')}>
                 <div className="property-item">
-                  <div style={{
-                    fontSize: '12px',
-                    color: 'var(--vscode-descriptionForeground)',
-                    marginBottom: '8px'
-                  }}>
+                  <div className="property-hint" style={{ marginBottom: '6px' }}>
                     {(component.data as any)?.svgContent
                       ? '✓ ' + t('canvasEditor.preview')
                       : t('No SVG content configured')
@@ -1116,14 +990,8 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                       }));
                     }}
                     style={{
-                      width: '100%',
-                      padding: '6px 12px',
                       backgroundColor: 'var(--vscode-button-background)',
                       color: 'var(--vscode-button-foreground)',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: 'pointer',
-                      fontSize: '12px'
                     }}
                   >
                     {t('canvasEditor.editSvg')}
@@ -1140,17 +1008,17 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                   <>
                     <div className="property-item">
                       <label>{t('Item Size')}</label>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-                        <div>
-                          <label style={{ fontSize: '12px' }}>{t('Width')}</label>
+                      <div className="property-axis-grid">
+                        <div className="property-axis" title={t('Width')}>
+                          <span className="property-axis-label">W</span>
                           <PropertyEditor
                             type="number"
                             value={(component.style as any)?.itemWidth ?? 100}
                             onChange={(value) => handleStyleChange('itemWidth', value)}
                           />
                         </div>
-                        <div>
-                          <label style={{ fontSize: '12px' }}>{t('Height')}</label>
+                        <div className="property-axis" title={t('Height')}>
+                          <span className="property-axis-label">H</span>
                           <PropertyEditor
                             type="number"
                             value={(component.style as any)?.itemHeight ?? 100}
@@ -1176,41 +1044,32 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                   </>
                 ) : component.type === 'hg_label' || component.type === 'hg_time_label' || component.type === 'hg_timer_label' ? (
                   <>
-                    {/* hg_label / hg_time_label / hg_timer_label 特殊处理：对齐方式在一行 */}
+                    {/* hg_label / hg_time_label / hg_timer_label 特殊处理：对齐、换行、间距、滚动单独排布 */}
                     <div className="property-item">
-                      <label>{t('Alignment')}</label>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-                        <div style={{ opacity: (component.data as any)?.enableScroll ? 0.5 : 1 }}>
-                          <label style={{ fontSize: '12px' }}>{t('Horizontal')}</label>
-                          <PropertyEditor
-                            type="select"
-                            value={(component.style as any)?.hAlign || 'LEFT'}
-                            onChange={(value) => handleStyleChange('hAlign', value)}
-                            options={['LEFT', 'CENTER', 'RIGHT']}
-                            disabled={(component.data as any)?.enableScroll}
-                          />
-                          {(component.data as any)?.enableScroll && (
-                            <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                              ({t('Disabled when scrolling')})
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ opacity: (component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical' ? 0.5 : 1 }}>
-                          <label style={{ fontSize: '12px' }}>{t('Vertical')}</label>
-                          <PropertyEditor
-                            type="select"
-                            value={vAlignValue}
-                            onChange={(value) => handleStyleChange('vAlign', value)}
-                            options={vAlignOptions}
-                            disabled={(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical'}
-                          />
-                          {(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical' && (
-                            <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                              ({t('Disabled for vertical scroll')})
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                      <label>{t('Horizontal Align')}</label>
+                      <PropertyEditor
+                        type="select"
+                        value={(component.style as any)?.hAlign || 'LEFT'}
+                        onChange={(value) => handleStyleChange('hAlign', value)}
+                        options={['LEFT', 'CENTER', 'RIGHT']}
+                        disabled={(component.data as any)?.enableScroll}
+                      />
+                      {(component.data as any)?.enableScroll && (
+                        <div className="property-hint">{t('Disabled when scrolling')}</div>
+                      )}
+                    </div>
+                    <div className="property-item">
+                      <label>{t('Vertical Align')}</label>
+                      <PropertyEditor
+                        type="select"
+                        value={vAlignValue}
+                        onChange={(value) => handleStyleChange('vAlign', value)}
+                        options={vAlignOptions}
+                        disabled={(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical'}
+                      />
+                      {(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical' && (
+                        <div className="property-hint">{t('Disabled for vertical scroll')}</div>
+                      )}
                     </div>
                     {/* 其他样式属性（排除对齐、间距、换行相关） */}
                     {definition.properties
@@ -1238,103 +1097,92 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                       ))}
                     {/* 渐变填充开关 - 紧跟颜色；详细设置在「渐变设置」组 */}
                     {supportsTextGradient && (
-                      <div className="property-item">
-                        <div
-                          style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '4px', opacity: isVectorFont ? 1 : 0.5 }}
-                          title={isVectorFont ? undefined : t('Gradient requires vector font')}
-                        >
-                          <PropertyEditor
-                            type="boolean"
-                            value={useTextGradientFill}
-                            onChange={(value) => handleTextGradientToggle(value)}
-                            disabled={!isVectorFont && !useTextGradientFill}
-                          />
-                          <span style={{ fontSize: '12px' }}>{t('Enable Gradient')}</span>
-                          {!isVectorFont && (
-                            <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                              ({t('Gradient requires vector font')})
-                            </span>
-                          )}
-                        </div>
+                      <div
+                        className="property-item"
+                        style={{ opacity: isVectorFont ? 1 : 0.5 }}
+                        title={isVectorFont ? undefined : t('Gradient requires vector font')}
+                      >
+                        <label>{t('Enable Gradient')}</label>
+                        <PropertyEditor
+                          type="boolean"
+                          value={useTextGradientFill}
+                          onChange={(value) => handleTextGradientToggle(value)}
+                          disabled={!isVectorFont && !useTextGradientFill}
+                        />
+                        {!isVectorFont && (
+                          <div className="property-hint">{t('Gradient requires vector font')}</div>
+                        )}
                       </div>
                     )}
                     {/* Word wrap and word break - 滚动时根据方向自动处理 */}
                     <div className="property-item">
                       <label>{t('Line Break')}</label>
-                      <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', opacity: (component.data as any)?.enableScroll ? 0.5 : 1 }}>
-                          <PropertyEditor
-                            type="boolean"
-                            value={(component.data as any)?.enableScroll
+                      <div className="property-checks">
+                        <label
+                          className="property-check"
+                          style={{ opacity: (component.data as any)?.enableScroll ? 0.5 : 1 }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={(component.data as any)?.enableScroll
                               ? (component.data as any)?.scrollDirection === 'vertical'
                               : ((component.style as any)?.wordWrap ?? false)}
-                            onChange={(value) => handleStyleChange('wordWrap', value)}
+                            onChange={(e) => handleStyleChange('wordWrap', e.target.checked)}
                             disabled={(component.data as any)?.enableScroll}
                           />
-                          <span style={{ fontSize: '12px' }}>{t('Word Wrap')}</span>
-                          {(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical' && (
-                            <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                              ({t('Auto enabled for vertical scroll')})
-                            </span>
-                          )}
-                          {(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'horizontal' && (
-                            <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                              ({t('Auto disabled for horizontal scroll')})
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} title={t('Break at word boundaries')}>
-                          <PropertyEditor
-                            type="boolean"
-                            value={(component.style as any)?.wordBreak ?? false}
-                            onChange={(value) => handleStyleChange('wordBreak', value)}
+                          {t('Word Wrap')}
+                        </label>
+                        <label className="property-check" title={t('Break at word boundaries')}>
+                          <input
+                            type="checkbox"
+                            checked={(component.style as any)?.wordBreak ?? false}
+                            onChange={(e) => handleStyleChange('wordBreak', e.target.checked)}
                           />
-                          <span style={{ fontSize: '12px' }}>{t('Word Break')}</span>
-                        </div>
+                          {t('Word Break')}
+                        </label>
                       </div>
+                      {(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'vertical' && (
+                        <div className="property-hint">{t('Auto enabled for vertical scroll')}</div>
+                      )}
+                      {(component.data as any)?.enableScroll && (component.data as any)?.scrollDirection === 'horizontal' && (
+                        <div className="property-hint">{t('Auto disabled for horizontal scroll')}</div>
+                      )}
                     </div>
                     {/* Letter and line spacing */}
                     <div className="property-item">
-                      <label>{t('Spacing')}</label>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-                        <div>
-                          <label style={{ fontSize: '12px' }}>{t('Letter Spacing')}</label>
-                          <PropertyEditor
-                            type="number"
-                            value={(component.style as any)?.letterSpacing ?? 0}
-                            onChange={(value) => handleStyleChange('letterSpacing', value)}
-                          />
-                        </div>
-                        <div>
-                          <label style={{ fontSize: '12px' }}>{t('Line Spacing')}</label>
-                          <PropertyEditor
-                            type="number"
-                            value={(component.style as any)?.lineSpacing ?? 0}
-                            onChange={(value) => handleStyleChange('lineSpacing', value)}
-                          />
-                        </div>
-                      </div>
+                      <label>{t('Letter Spacing')}</label>
+                      <PropertyEditor
+                        type="number"
+                        value={(component.style as any)?.letterSpacing ?? 0}
+                        onChange={(value) => handleStyleChange('letterSpacing', value)}
+                      />
+                    </div>
+                    <div className="property-item">
+                      <label>{t('Line Spacing')}</label>
+                      <PropertyEditor
+                        type="number"
+                        value={(component.style as any)?.lineSpacing ?? 0}
+                        onChange={(value) => handleStyleChange('lineSpacing', value)}
+                      />
                     </div>
                     {/* 启用滚动 - 放在样式组最后 */}
                     <div className="property-item">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '4px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <PropertyEditor
-                            type="boolean"
-                            value={(component.data as any)?.enableScroll ?? false}
-                            onChange={(value) => handleDataChange('enableScroll', value)}
-                          />
-                          <span style={{ fontSize: '12px' }}>{t('Enable Scroll')}</span>
-                        </div>
+                      <label>{t('Enable Scroll')}</label>
+                      <div className="property-checks">
+                        <input
+                          type="checkbox"
+                          checked={(component.data as any)?.enableScroll ?? false}
+                          onChange={(e) => handleDataChange('enableScroll', e.target.checked)}
+                        />
                         {(component.data as any)?.enableScroll && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} title={t('Enable scroll animation preview')}>
-                            <PropertyEditor
-                              type="boolean"
-                              value={(component.data as any)?.scrollPreview ?? false}
-                              onChange={(value) => handleDataChange('scrollPreview', value)}
+                          <label className="property-check" title={t('Enable scroll animation preview')}>
+                            <input
+                              type="checkbox"
+                              checked={(component.data as any)?.scrollPreview ?? false}
+                              onChange={(e) => handleDataChange('scrollPreview', e.target.checked)}
                             />
-                            <span style={{ fontSize: '12px' }}>{t('Scroll Preview')}</span>
-                          </div>
+                            {t('Scroll Preview')}
+                          </label>
                         )}
                       </div>
                     </div>
@@ -1369,38 +1217,34 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                   </div>
                 )}
                 <div className="property-item">
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <label style={{ fontSize: '12px' }}>{t('Gradient Direction')}</label>
-                      <PropertyEditor
-                        type="select"
-                        value={(component.style as any)?.gradientDirection || 'horizontal'}
-                        onChange={(value) => handleStyleChange('gradientDirection', value)}
-                        options={[
-                          { value: 'horizontal', label: t('Left to Right') },
-                          { value: 'vertical', label: t('Top to Bottom') },
-                          { value: 'diagonal_tl_br', label: t('Top-Left to Bottom-Right') },
-                          { value: 'diagonal_tr_bl', label: t('Top-Right to Bottom-Left') },
-                        ]}
-                      />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <label style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        {t('Gradient Box')}
-                        <HelpIcon title={t('Gradient Box Help')} />
-                      </label>
-                      <PropertyEditor
-                        type="select"
-                        value={(component.style as any)?.gradientBox || DEFAULT_TEXT_GRADIENT_BOX}
-                        onChange={(value) => handleStyleChange('gradientBox', value)}
-                        options={[
-                          { value: 'layout', label: t('Text Layout Box') },
-                          { value: 'ink', label: t('Glyph Ink Box') },
-                          { value: 'widget', label: t('Widget Box') },
-                        ]}
-                      />
-                    </div>
-                  </div>
+                  <label>{t('Gradient Direction')}</label>
+                  <PropertyEditor
+                    type="select"
+                    value={(component.style as any)?.gradientDirection || 'horizontal'}
+                    onChange={(value) => handleStyleChange('gradientDirection', value)}
+                    options={[
+                      { value: 'horizontal', label: t('Left to Right') },
+                      { value: 'vertical', label: t('Top to Bottom') },
+                      { value: 'diagonal_tl_br', label: t('Top-Left to Bottom-Right') },
+                      { value: 'diagonal_tr_bl', label: t('Top-Right to Bottom-Left') },
+                    ]}
+                  />
+                </div>
+                <div className="property-item">
+                  <label>
+                    {t('Gradient Box')}
+                    <HelpIcon title={t('Gradient Box Help')} />
+                  </label>
+                  <PropertyEditor
+                    type="select"
+                    value={(component.style as any)?.gradientBox || DEFAULT_TEXT_GRADIENT_BOX}
+                    onChange={(value) => handleStyleChange('gradientBox', value)}
+                    options={[
+                      { value: 'layout', label: t('Text Layout Box') },
+                      { value: 'ink', label: t('Glyph Ink Box') },
+                      { value: 'widget', label: t('Widget Box') },
+                    ]}
+                  />
                 </div>
                 <GradientStopsEditor
                   stops={textGradientStops}
@@ -1422,34 +1266,28 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 {/* 滚动方向 */}
                 <div className="property-item">
                   <label>{t('Scroll Direction')}</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px', marginTop: '4px' }}>
+                  <div className="property-inline" style={{ gap: '8px' }}>
                     <select
                       value={(component.data as any)?.scrollDirection || 'horizontal'}
                       onChange={(e) => handleDataChange('scrollDirection', e.target.value)}
-                      style={{
-                        padding: '4px 6px',
-                        backgroundColor: 'var(--vscode-input-background)',
-                        color: 'var(--vscode-input-foreground)',
-                        border: '1px solid var(--vscode-input-border)',
-                        borderRadius: '2px',
-                      }}
+                      style={FIELD_STYLE}
                     >
                       <option value="horizontal">{t('horizontal' as any)}</option>
                       <option value="vertical">{t('vertical' as any)}</option>
                     </select>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <PropertyEditor
-                        type="boolean"
-                        value={(component.data as any)?.scrollReverse ?? false}
-                        onChange={(value) => handleDataChange('scrollReverse', value)}
+                    <label className="property-check" style={{ flexShrink: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={(component.data as any)?.scrollReverse ?? false}
+                        onChange={(e) => handleDataChange('scrollReverse', e.target.checked)}
                       />
-                      <span style={{ fontSize: '12px' }}>{t('Reverse')}</span>
-                    </div>
+                      {t('Reverse')}
+                    </label>
                   </div>
                 </div>
                 {/* 起始偏移 */}
                 <div className="property-item">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Start Offset (px)')} <HelpIcon title={t('Initial blank space before text')} /></label>
+                  <label>{t('Start Offset (px)')} <HelpIcon title={t('Initial blank space before text')} /></label>
                   <PropertyEditor
                     type="number"
                     value={(component.data as any)?.scrollStartOffset ?? 0}
@@ -1458,7 +1296,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 </div>
                 {/* 结束偏移 */}
                 <div className="property-item">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('End Offset (px)')} <HelpIcon title={t('Final blank space after text')} /></label>
+                  <label>{t('End Offset (px)')} <HelpIcon title={t('Final blank space after text')} /></label>
                   <PropertyEditor
                     type="number"
                     value={(component.data as any)?.scrollEndOffset ?? 0}
@@ -1467,7 +1305,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 </div>
                 {/* 循环间隔 */}
                 <div className="property-item">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Loop Interval (ms)')} <HelpIcon title={t('Time for one complete scroll cycle')} /></label>
+                  <label>{t('Loop Interval (ms)')} <HelpIcon title={t('Time for one complete scroll cycle')} /></label>
                   <PropertyEditor
                     type="number"
                     value={(component.data as any)?.scrollInterval ?? 3000}
@@ -1476,7 +1314,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 </div>
                 {/* 总持续时间 */}
                 <div className="property-item">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Total Duration (ms)')} <HelpIcon title={t('Total scrolling duration, 0 = infinite')} /></label>
+                  <label>{t('Total Duration (ms)')} <HelpIcon title={t('Total scrolling duration, 0 = infinite')} /></label>
                   <PropertyEditor
                     type="number"
                     value={(component.data as any)?.scrollDuration ?? 0}
@@ -1560,7 +1398,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                         />
                       ) : property.name === 'text' && (component.type === 'hg_timer_label' || component.type === 'hg_time_label') ? (
                         <>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <div className="property-inline">
                             <PropertyEditor
                               type="string"
                               value={(component.data as any)?.text || ''}
@@ -1578,17 +1416,8 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                           value={(component.data as any)?.[property.name] || ''}
                           onChange={(e) => handleDataChange(property.name, e.target.value)}
                           rows={3}
-                          style={{
-                            width: '100%',
-                            padding: '4px 6px',
-                            backgroundColor: 'var(--vscode-input-background)',
-                            color: 'var(--vscode-input-foreground)',
-                            border: '1px solid var(--vscode-input-border)',
-                            borderRadius: '2px',
-                            resize: 'vertical',
-                            fontFamily: 'inherit',
-                            fontSize: '13px',
-                          }}
+                          className="property-textarea"
+                          style={{ padding: '4px 6px', minHeight: 0 }}
                         />
                       ) : (
                         <PropertyEditor
@@ -1652,11 +1481,11 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     }}
                     options={['none', 'dual-state', 'opacity']}
                   />
-                  <span style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '2px' }}>
+                  <div className="property-hint">
                     {(component.data as any)?.buttonMode === 'dual-state' && t('Switch between two states on click')}
                     {(component.data as any)?.buttonMode === 'opacity' && t('Change opacity on press/release')}
                     {((component.data as any)?.buttonMode === 'none' || !(component.data as any)?.buttonMode) && t('No button effect')}
-                  </span>
+                  </div>
                 </div>
 
                 {/* 双态模式属性 */}
@@ -1675,64 +1504,52 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
 
                     {/* 几何组件：双态颜色 */}
                     {(component.type === 'hg_rect' || component.type === 'hg_circle') && (
-                      <div className="property-item">
-                        <label>{t('State Colors')}</label>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-                          <div>
-                            <label style={{ fontSize: '12px' }}>{t('On State')}</label>
-                            <PropertyEditor
-                              type="color"
-                              value={(component.data as any)?.buttonStateOnColor || '#00FF00'}
-                              onChange={(value) => handleDataChange('buttonStateOnColor', value)}
-                            />
-                          </div>
-                          <div>
-                            <label style={{ fontSize: '12px' }}>{t('Off State')}</label>
-                            <PropertyEditor
-                              type="color"
-                              value={(component.data as any)?.buttonStateOffColor || '#FF0000'}
-                              onChange={(value) => handleDataChange('buttonStateOffColor', value)}
-                            />
-                          </div>
+                      <>
+                        <div className="property-item">
+                          <label>{t('On State Color')}</label>
+                          <PropertyEditor
+                            type="color"
+                            value={(component.data as any)?.buttonStateOnColor || '#00FF00'}
+                            onChange={(value) => handleDataChange('buttonStateOnColor', value)}
+                          />
                         </div>
-                      </div>
+                        <div className="property-item">
+                          <label>{t('Off State Color')}</label>
+                          <PropertyEditor
+                            type="color"
+                            value={(component.data as any)?.buttonStateOffColor || '#FF0000'}
+                            onChange={(value) => handleDataChange('buttonStateOffColor', value)}
+                          />
+                        </div>
+                      </>
                     )}
                   </>
                 )}
 
                 {/* 透明度模式属性 */}
                 {(component.data as any)?.buttonMode === 'opacity' && (
-                  <div className="property-item">
-                    <label>{t('Opacity States')}</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
-                      <div>
-                        <label style={{ fontSize: '12px' }}>{t('Pressed')}</label>
-                        <PropertyEditor
-                          type="number"
-                          value={(component.data as any)?.buttonPressedOpacity ?? 128}
-                          onChange={(value) => handleDataChange('buttonPressedOpacity', value)}
-                          min={0}
-                          max={255}
-                        />
-                        <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                          (0-255)
-                        </span>
-                      </div>
-                      <div>
-                        <label style={{ fontSize: '12px' }}>{t('Released')}</label>
-                        <PropertyEditor
-                          type="number"
-                          value={(component.data as any)?.buttonReleasedOpacity ?? 255}
-                          onChange={(value) => handleDataChange('buttonReleasedOpacity', value)}
-                          min={0}
-                          max={255}
-                        />
-                        <span style={{ fontSize: '10px', color: 'var(--vscode-descriptionForeground)' }}>
-                          (0-255)
-                        </span>
-                      </div>
+                  <>
+                    <div className="property-item" title="0-255">
+                      <label>{t('Pressed Opacity')}</label>
+                      <PropertyEditor
+                        type="number"
+                        value={(component.data as any)?.buttonPressedOpacity ?? 128}
+                        onChange={(value) => handleDataChange('buttonPressedOpacity', value)}
+                        min={0}
+                        max={255}
+                      />
                     </div>
-                  </div>
+                    <div className="property-item" title="0-255">
+                      <label>{t('Released Opacity')}</label>
+                      <PropertyEditor
+                        type="number"
+                        value={(component.data as any)?.buttonReleasedOpacity ?? 255}
+                        onChange={(value) => handleDataChange('buttonReleasedOpacity', value)}
+                        min={0}
+                        max={255}
+                      />
+                    </div>
+                  </>
                 )}
               </CollapsibleGroup>
             )}
@@ -1767,7 +1584,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 {/* 字体类型 - 仅定义了 fontType 属性的控件显示 */}
                 {definition.properties.some(p => p.name === 'fontType') && (
                 <div className="property-item">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <label>
                     {t('Font Type')}
                     <HelpIcon title={`${t('Bitmap font')}: ${t('Bitmap font hint')}\n${t('Vector font')}: ${t('Vector font hint')}`} />
                   </label>
@@ -1802,7 +1619,7 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 {/* 像素序 - 仅 LVGL 项目且定义了 renderMode 属性且点阵字体时显示 */}
                 {isLvglProject && definition.properties.some(p => p.name === 'renderMode') && ((component.data as any)?.fontType || 'bitmap') === 'bitmap' && (
                   <div className="property-item">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Pixel Order')} <HelpIcon title={t('Bit order for glyph bitmap')} /></label>
+                    <label>{t('Pixel Order')} <HelpIcon title={t('Bit order for glyph bitmap')} /></label>
                     <PropertyEditor
                       type="select"
                       value={(component.data as any)?.pixelOrder || 'LSB'}
@@ -1816,14 +1633,12 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                 )}
                 {/* 附加字符集 - 仅定义了 fontType 属性的控件显示（label 系列） */}
                 {definition.properties.some(p => p.name === 'fontType') && (
-                <div className="property-item">
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <div className="property-item is-stacked">
+                  <label>
                     {t('Additional Character Sets')}
                     <HelpIcon title={charsetHelpText} />
                   </label>
-                  <div style={{ marginTop: '4px' }}>
-                    {renderCharacterSets()}
-                  </div>
+                  {renderCharacterSets()}
                 </div>
                 )}
               </CollapsibleGroup>
@@ -1863,9 +1678,9 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     value={(component.data as any)?.timerInitialValue || 0}
                     onChange={(value) => handleDataChange('timerInitialValue', value)}
                   />
-                  <span style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '2px' }}>
+                  <div className="property-hint">
                     {t('Timer value in milliseconds')}
-                  </span>
+                  </div>
                 </div>
                 {/* 自动启动 */}
                 <div className="property-item">
@@ -1875,9 +1690,9 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                     value={(component.data as any)?.timerAutoStart !== false}
                     onChange={(value) => handleDataChange('timerAutoStart', value)}
                   />
-                  <span style={{ fontSize: '11px', color: 'var(--vscode-descriptionForeground)', marginTop: '2px' }}>
+                  <div className="property-hint">
                     {t('Start timer automatically on load')}
-                  </span>
+                  </div>
                 </div>
               </CollapsibleGroup>
             )}

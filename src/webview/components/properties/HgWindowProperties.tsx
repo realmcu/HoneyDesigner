@@ -52,14 +52,12 @@ export const HgWindowProperties: React.FC<PropertyPanelProps> = ({ component, on
             {/* 样式属性（合并背景 + 模糊） */}
             <CollapsibleGroup title={t('Style')}>
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Show Background')}</label>
-                  <PropertyEditor
-                    type="boolean"
-                    value={showBackground}
-                    onChange={(value) => handleStyleChange('showBackground', value)}
-                  />
-                </div>
+                <label>{t('Show Background')}</label>
+                <PropertyEditor
+                  type="boolean"
+                  value={showBackground}
+                  onChange={(value) => handleStyleChange('showBackground', value)}
+                />
               </div>
 
               {showBackground && (
@@ -74,19 +72,17 @@ export const HgWindowProperties: React.FC<PropertyPanelProps> = ({ component, on
               )}
 
               <div className="property-item">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label>{t('Enable Blur')}</label>
-                  <PropertyEditor
-                    type="boolean"
-                    value={enableBlur}
-                    onChange={(value) => onUpdate({ data: { ...component.data, enableBlur: value } })}
-                  />
-                </div>
+                <label>{t('Enable Blur')}</label>
+                <PropertyEditor
+                  type="boolean"
+                  value={enableBlur}
+                  onChange={(value) => onUpdate({ data: { ...component.data, enableBlur: value } })}
+                />
               </div>
 
               {enableBlur && (
                 <div className="property-item">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{t('Blur Degree')} (0-255) <HelpIcon title={t('Default value: 225')} /></label>
+                  <label>{t('Blur Degree')} (0-255) <HelpIcon title={t('Default value: 225')} /></label>
                   <PropertyEditor
                     type="number"
                     value={blurDegree}
