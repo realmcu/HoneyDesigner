@@ -1,10 +1,13 @@
 /**
- * 页面入场动画的 C 代码公共部分（HoneyGUI 与 LVGL 共用）
+ * 页面入场动画的 C 代码公共部分
  *
  * 曲线在 src/shared/entranceAnimation.ts 里算好，这里只负责：
- * - 找出页面里参与入场的组件并分组（列表按引擎规则拆成一项一项）
+ * - 找出页面里参与入场的组件并分组（分组结果 HoneyGUI 与 LVGL 共用）
  * - 把每组的 60 fps 表（位移 / 旋转 / 缩放）写成 const 数组
- * - 生成两套引擎共用的「按时间查表插值」C 片段
+ * - 生成「按时间查表插值」C 片段
+ *
+ * HoneyGUI 侧改成调用引擎的 gui_view_entrance 接口（见 honeygui/components/ViewEntranceGenerator.ts），
+ * 只有 LVGL 还在用这里的表。
  */
 import { Component } from '../hml/types';
 import {

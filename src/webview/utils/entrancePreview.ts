@@ -1,14 +1,19 @@
 /**
  * 在设计器画布上预览 hg_view 的页面入场动画
  *
- * 用与代码生成同一份曲线（shared/entranceAnimation），把每组 60 fps 的位移、旋转、缩放写成
+ * 用 shared/entranceAnimation 的曲线，把每组 60 fps 的位移、旋转、缩放写成
  * Web Animations 关键帧，直接作用在画布里组件的 DOM 节点上；动画结束后自动移除，
  * 不改动组件数据。画布整体做了 scale，所以位移用设计坐标的像素即可。
+ *
+ * 哪些组件参与、怎么分组按目标引擎走，与生成代码一致（HoneyGUI 下列表整体一张卡片、
+ * 3D 不动；LVGL 下列表逐项弹入）。HoneyGUI 的运动曲线由引擎 gui_view_entrance 实现，
+ * 预览是同一种风格的近似，节奏和幅度以真机为准。
  */
 import type { Component } from '../types';
 import {
   ENTRANCE_FPS,
   collectEntrancePieces,
+  entranceCollectRulesFor,
   entranceFadeAt,
   planEntrance,
   readEntranceOptions,
@@ -35,13 +40,13 @@ export function stopEntrancePreview(): void {
 /**
  * 播放预览；页面未开启入场动画或没有子组件时返回 false。
  */
-export function playEntrancePreview(view: Component, components: Component[]): boolean {
+export function playEntrancePreview(view: Component, components: Component[], engine: 'honeygui' | 'lvgl' = 'honeygui'): boolean {
   const options = readEntranceOptions(view.data);
   if (!options || typeof Element.prototype.animate !== 'function') {
     return false;
   }
   const byId = new Map(components.map(c => [c.id, c]));
-  const collected = collectEntrancePieces(view, id => byId.get(id), { expandList: () => true });
+  const collected = collectEntrancePieces(view, id => byId.get(id), entranceCollectRulesFor<Component>(engine));
   if (collected.length === 0) {
     return false;
   }

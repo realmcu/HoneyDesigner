@@ -8,9 +8,11 @@ import { t } from '../../i18n';
 import { calculateViewComplexity } from '../../utils/viewComplexity';
 import { playEntrancePreview, stopEntrancePreview } from '../../utils/entrancePreview';
 import { ENTRANCE_DEFAULTS, readEntranceOptions } from '../../../shared/entranceAnimation';
+import { useDesignerStore } from '../../store';
 
 export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUpdate, components }) => {
   const [activeTab, setActiveTab] = useState<'properties' | 'events'>('properties');
+  const targetEngine = useDesignerStore(state => state.projectConfig?.targetEngine || 'honeygui');
   const [viewFunctions, setViewFunctions] = useState<Array<{ name: string }>>([]);
   const viewFunctionsLoaded = useRef(false);
 
@@ -191,7 +193,7 @@ export const HgViewProperties: React.FC<PropertyPanelProps> = ({ component, onUp
                   </div>
                   <div className="property-item">
                     <button
-                      onClick={() => playEntrancePreview(component, components ?? [])}
+                      onClick={() => playEntrancePreview(component, components ?? [], targetEngine === 'lvgl' ? 'lvgl' : 'honeygui')}
                       style={{ width: '100%' }}
                     >
                       {t('Preview Entrance')}

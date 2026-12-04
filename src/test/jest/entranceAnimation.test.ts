@@ -10,8 +10,9 @@ import {
   readEntranceOptions,
   toFixedOffset,
 } from '../../shared/entranceAnimation';
-import { ViewGenerator } from '../../codegen/honeygui/components/ViewGenerator';
-import { generateHoneyGuiViewEntrance } from '../../codegen/honeygui/components/ViewEntranceGenerator';
+import { generateHoneyGuiViewEntrance, honeyGuiEntranceOffset } from '../../codegen/honeygui/components/ViewEntranceGenerator';
+import { HoneyGuiCCodeGenerator } from '../../codegen/honeygui/HoneyGuiCCodeGenerator';
+import { CallbackFileGenerator } from '../../codegen/honeygui/files/CallbackFileGenerator';
 import { generateLvglEntranceHelpers, generateLvglEntranceRegistration } from '../../codegen/lvgl/LvglEntranceGenerator';
 // index 先加载：ListGenerator 与 index 互相引用
 import { ComponentGeneratorFactory } from '../../codegen/honeygui/components';
@@ -228,85 +229,165 @@ describe('entrance styles', () => {
 });
 
 describe('HoneyGUI view entrance', () => {
+  /** 跑完整的 HoneyGUI 生成器，取出某个页面的 switch_in 函数体 */
+  function switchInOf(components: Component[], viewName: string): string {
+    const generator = new HoneyGuiCCodeGenerator(components, { srcDir: '/tmp/src', designName: 'page' });
+    const impl: string = (generator as any).generateUiImplementation('page');
+    const from = impl.indexOf(`static void ${viewName}_switch_in(gui_view_t *view)`);
+    return impl.slice(from, impl.indexOf('GUI_VIEW_INSTANCE', from));
+  }
+  const rootView = (view: Component): Component => ({ ...view, parent: null as any });
+
   it('emits nothing when the entrance is off', () => {
     const { view, componentMap } = makeNotificationView({});
-    expect(generateHoneyGuiViewEntrance(view, componentMap, '')).toBeNull();
-    const code = new ViewGenerator().generateCreation(view, 0, { componentMap } as any);
-    expect(code).not.toContain('_entrance');
+    expect(generateHoneyGuiViewEntrance(view, componentMap)).toBeNull();
+    const code = switchInOf([rootView(view), ...[...componentMap.values()].filter(c => c !== view)], 'notify_view');
+    expect(code).not.toContain('gui_view_entrance');
+    expect(code).toContain('card1 = gui_rect_create((gui_obj_t *)view, "card1", 20, 40,');
   });
 
-  it('bakes the tables before switch_in and starts the timer at its end', () => {
+  it('creates the container and one card per group, then puts the members inside', () => {
     const { view, componentMap } = makeNotificationView();
-    const code = new ViewGenerator().generateCreation(view, 0, { componentMap } as any);
+    const code = switchInOf([rootView(view), ...[...componentMap.values()].filter(c => c !== view)], 'notify_view');
 
-    const tablesAt = code.indexOf('static const int16_t notify_view_entrance_track0[][4]');
-    const switchInAt = code.indexOf('static void notify_view_switch_in(gui_view_t *view)');
-    const setupAt = code.indexOf('// Page entrance animation: fromBottom');
-    const endOfSwitchIn = code.indexOf('}\n', code.indexOf('__EVENT_BINDINGS_PLACEHOLDER__'));
-    expect(tablesAt).toBeGreaterThanOrEqual(0);
-    expect(tablesAt).toBeLessThan(switchInAt);
-    expect(setupAt).toBeGreaterThan(code.indexOf('__EVENT_BINDINGS_PLACEHOLDER__'));
-    expect(setupAt).toBeLessThan(endOfSwitchIn);
+    expect(code).toContain('gui_view_entrance_t *notify_view_entrance = gui_view_entrance_create(view, "notify_view_entrance", GUI_VIEW_ENTRANCE_FROM_BOTTOM);');
+    // 容器对象名用变量名，不和组件重名（按名字查找组件时不会拿到容器）
+    expect(code).toContain('gui_obj_t *notify_view_entrance_g0 = gui_view_entrance_group_create(notify_view_entrance, "notify_view_entrance_g0", 20, 40, 370, 120);');
+    expect(code).toContain('gui_obj_t *notify_view_entrance_g1 = gui_view_entrance_group_create(notify_view_entrance, "notify_view_entrance_g1", 20, 180, 370, 120);');
 
-    // 两张卡片 → 两组，文字随卡片
-    expect(code).toContain('static const uint16_t notify_view_entrance_obj_group[] = { 0, 0, 1, 1 };');
-    expect(code).toContain('notify_view_entrance_wrap(1, GUI_BASE(title1));');
-    expect(code).toContain('obj->obj_cb = notify_view_entrance_obj_cb;');
-    expect(code).toContain('if (gui_view_get_current() != notify_view_entrance_view)');
-    expect(code).toContain('gui_rect_set_opacity((gui_rounded_rect_t *)card1, opacity);');
-    // 绕卡片中心倾斜、缩放：title1 的中心点是 card1 的中心相对 title1 左上角
-    expect(code).toContain('static const int16_t notify_view_entrance_obj_pivot[][2] = { {185, 60}, {165, 40}, {185, 60}, {165, 40} };');
-    expect(code).toContain('matrix_rotate((float)v[2] / 10.0f, obj->matrix);');
-    expect(code).toContain('matrix_scale(s, s, obj->matrix);');
+    // 全是默认值：设计器默认值就是引擎默认值，不调用 set_options
+    expect(code).not.toContain('gui_view_entrance_set_options');
+    expect(code).not.toContain('GUI_VIEW_ENTRANCE_OPTIONS_DEFAULT');
+
+    // 成员挂进卡片，坐标改成相对卡片左上角
+    expect(code).toContain('card1 = gui_rect_create((gui_obj_t *)notify_view_entrance_g0, "card1", 0, 0, 370, 120,');
+    expect(code).toContain('title1 = gui_text_create((gui_obj_t *)notify_view_entrance_g0, "title1", 20, 20, 200, 30);');
+    expect(code).toContain('card2 = gui_rect_create((gui_obj_t *)notify_view_entrance_g1, "card2", 0, 0, 370, 120,');
+
+    // 每张卡片在它第一个成员之前才建
+    expect(code.indexOf('notify_view_entrance_g1 = gui_view_entrance_group_create')).toBeGreaterThan(code.indexOf('title1 = gui_text_create'));
+    expect(code.indexOf('notify_view_entrance_g1 = gui_view_entrance_group_create')).toBeLessThan(code.indexOf('card2 = gui_rect_create'));
+
+    // 不再内联逐帧实现
+    expect(code).not.toContain('_entrance_obj_cb');
+    expect(code).not.toContain('matrix_rotate');
   });
 
-  it('animates each list note through the generated note_design', () => {
+  it('keeps a full-page background below the cards', () => {
+    const view = makeComponent('home', 'hg_view', 0, 0, 410, 502, { data: { entranceAnim: 'rise' }, children: ['bg', 'card'] });
+    const bg = makeComponent('bg', 'hg_rect', 0, 0, 410, 502, { parent: 'home' });
+    const card = makeComponent('card', 'hg_rect', 20, 40, 370, 120, { parent: 'home' });
+    const code = switchInOf([rootView(view), bg, card], 'home');
+
+    // 底色块不参与入场，仍然直接挂在页面下，而且先建（画在下面）
+    expect(code).toContain('bg = gui_rect_create((gui_obj_t *)view, "bg", 0, 0, 410, 502,');
+    expect(code.indexOf('bg = gui_rect_create')).toBeLessThan(code.indexOf('gui_view_entrance_create'));
+    expect(code.indexOf('gui_view_entrance_create')).toBeLessThan(code.indexOf('card = gui_rect_create'));
+  });
+
+  it('follows the style, the tunables and the fade switch', () => {
+    const fromLeft = makeNotificationView({ entranceAnim: 'fromLeft' });
+    expect(generateHoneyGuiViewEntrance(fromLeft.view, fromLeft.componentMap)!.containerLines.join('\n'))
+      .toContain('GUI_VIEW_ENTRANCE_FROM_LEFT');
+
+    const cascade = makeNotificationView({ entranceAnim: 'cascade', entranceDuration: 500, entranceStagger: 30, entranceBounce: 0 });
+    const setup = generateHoneyGuiViewEntrance(cascade.view, cascade.componentMap)!.containerLines.join('\n');
+    expect(setup).toContain('GUI_VIEW_ENTRANCE_CASCADE');
+    expect(setup).toContain('notify_view_entrance_options = GUI_VIEW_ENTRANCE_OPTIONS_DEFAULT;');
+    expect(setup).toContain('duration_ms = 500;');
+    expect(setup).toContain('stagger_ms = 30;');
+    expect(setup).toContain('bounce = 0;');
+    expect(setup).toContain('gui_view_entrance_set_options(notify_view_entrance, &notify_view_entrance_options);');
+    // 只写改过的字段
+    expect(setup).not.toContain('.fade =');
+
+    // 只改一项时只写那一项
+    const slow = makeNotificationView({ entranceAnim: 'pop', entranceDuration: 1200 });
+    const slowSetup = generateHoneyGuiViewEntrance(slow.view, slow.componentMap)!.containerLines.join('\n');
+    expect(slowSetup).toContain('duration_ms = 1200;');
+    expect(slowSetup).not.toContain('stagger_ms');
+    expect(slowSetup).not.toContain('bounce =');
+
+    const noFade = makeNotificationView({ entranceAnim: 'rise', entranceFade: false });
+    expect(generateHoneyGuiViewEntrance(noFade.view, noFade.componentMap)!.containerLines.join('\n'))
+      .toContain('notify_view_entrance_options.fade = 0;');
+  });
+
+  it('treats a whole list as one card', () => {
     const view = makeComponent('feed', 'hg_view', 0, 0, 480, 320, { data: { entranceAnim: 'fromTop' }, children: ['list'] });
-    const list = makeComponent('list', 'hg_list', 0, 0, 480, 320, { parent: 'feed', children: ['item0', 'item1', 'item2', 'item3', 'item4'] });
-    const items = [0, 1, 2, 3, 4].map(i => makeComponent(`item${i}`, 'hg_list_item', 0, i * 90, 480, 85, { parent: 'list', data: { index: i } }));
+    const list = makeComponent('list', 'hg_list', 0, 0, 480, 320, { parent: 'feed', children: ['item0', 'item1'] });
+    const items = [0, 1].map(i => makeComponent(`item${i}`, 'hg_list_item', 0, i * 90, 480, 85, { parent: 'list', data: { index: i } }));
     const componentMap = new Map<string, Component>([view, list, ...items].map(c => [c.id, c]));
 
-    const entrance = generateHoneyGuiViewEntrance(view, componentMap, '')!;
-    // item4 (y 360) 在列表可视区外，不参与
-    expect(entrance.helpers).toContain('static const int16_t feed_entrance_note_index[] = { 0, 1, 2, 3 };');
-    expect(entrance.helpers).toContain('static void feed_entrance_note_created(gui_obj_t *obj)');
-    expect(entrance.setup).toContain('feed_entrance_note_list[0] = GUI_BASE(list);');
-    // 创建列表时已建好的 note 在 setup 里补挂
-    expect(entrance.setup).toContain('gui_list_for_each(node, &GUI_BASE(list)->child_list)');
-    expect(entrance.setup).toContain('feed_entrance_note_created(note);');
+    const entrance = generateHoneyGuiViewEntrance(view, componentMap)!;
+    // 列表项滚进可视区才创建，没法挪进容器，整个列表当一张卡片
+    expect([...entrance.groups.keys()]).toEqual(['list']);
+    expect(entrance.groupLines.get('feed_entrance_g0')).toContain('gui_view_entrance_group_create(feed_entrance, "feed_entrance_g0", 0, 0, 480, 320);');
 
+    // note_design 里不再挂入场钩子
     const note = new ListGenerator().generateNoteDesignCallback(list, { componentMap } as any, type => ComponentGeneratorFactory.getGenerator(type));
-    expect(note).toContain('static void feed_entrance_note_created(gui_obj_t *obj);');
-    expect(note).toMatch(/default:\n {8}break;\n {4}}\n {4}feed_entrance_note_created\(obj\);\n}/);
-
-    // 卡片堆叠样式：超出列表的项叠在底部显示，也要一起弹入
-    componentMap.set('list', { ...list, style: { style: 'LIST_CARD' } });
-    const stacked = generateHoneyGuiViewEntrance(view, componentMap, '')!;
-    expect(stacked.helpers).toContain('static const int16_t feed_entrance_note_index[] = { 0, 1, 2, 3, 4 };');
-
-    // 用户自己写 note_design：整个列表作为一张卡片
-    componentMap.set('list', { ...list, data: { useUserNoteDesign: true, userNoteDesignFunc: 'my_design' } });
-    const whole = generateHoneyGuiViewEntrance(view, componentMap, '')!;
-    expect(whole.setup).toContain('feed_entrance_wrap(0, GUI_BASE(list));');
-    expect(whole.helpers).not.toContain('note_created');
+    expect(note).not.toContain('feed_entrance');
   });
 
-  it('drops the fade helpers when fading is off', () => {
-    const { view, componentMap } = makeNotificationView({ entranceAnim: 'fromLeft', entranceFade: false });
-    const entrance = generateHoneyGuiViewEntrance(view, componentMap, '')!;
-    expect(entrance.helpers).not.toContain('_set_opacity');
-    expect(entrance.helpers).not.toContain('_obj_opacity');
-    expect(entrance.helpers).not.toContain('uint32_t fade');
+  it('leaves out arc group members and 3D models', () => {
+    const view = makeComponent('dial', 'hg_view', 0, 0, 410, 502, {
+      data: { entranceAnim: 'pop' }, children: ['card', 'arc_a', 'arc_b', 'model'],
+    });
+    const card = makeComponent('card', 'hg_rect', 20, 40, 370, 120, { parent: 'dial' });
+    const arcA = makeComponent('arc_a', 'hg_arc', 20, 200, 120, 120, { parent: 'dial', data: { arcGroup: 'g1' } });
+    const arcB = makeComponent('arc_b', 'hg_arc', 20, 200, 120, 120, { parent: 'dial', data: { arcGroup: 'g1' } });
+    const model = makeComponent('model', 'hg_3d', 200, 300, 150, 150, { parent: 'dial' });
+    const componentMap = new Map<string, Component>([view, card, arcA, arcB, model].map(c => [c.id, c]));
+
+    const entrance = generateHoneyGuiViewEntrance(view, componentMap)!;
+    expect([...entrance.groups.keys()]).toEqual(['card']);
   });
 
-  it('skips children that cannot be moved on their own', () => {
+  it('skips hidden children', () => {
     const { view, componentMap } = makeNotificationView();
     componentMap.set('card1', { ...componentMap.get('card1')!, visible: false });
-    componentMap.set('card2', { ...componentMap.get('card2')!, type: 'hg_3d' as any });
-    const entrance = generateHoneyGuiViewEntrance(view, componentMap, '')!;
-    expect(entrance.helpers).toContain('static gui_obj_t *notify_view_entrance_objs[2];');
-    expect(entrance.setup).not.toContain('GUI_BASE(card1)');
-    expect(entrance.setup).not.toContain('GUI_BASE(card2)');
+    const entrance = generateHoneyGuiViewEntrance(view, componentMap)!;
+    // 底板藏起来了，文字就自己当一张卡片
+    expect(entrance.groups.has('card1')).toBe(false);
+    expect(entrance.groups.get('title1')).toEqual({ handle: 'notify_view_entrance_g0', ox: 40, oy: 60 });
+    expect(entrance.groups.has('card2')).toBe(true);
+  });
+
+  it('warns when there are more cards than the engine animates', () => {
+    const ids = Array.from({ length: 18 }, (_, i) => `tile${i}`);
+    const view = makeComponent('grid', 'hg_view', 0, 0, 480, 960, { data: { entranceAnim: 'fromCenter' }, children: ids });
+    const tiles = ids.map((id, i) => makeComponent(id, 'hg_rect', (i % 3) * 160, Math.floor(i / 3) * 160, 150, 150, { parent: 'grid' }));
+    const componentMap = new Map<string, Component>([view, ...tiles].map(c => [c.id, c]));
+
+    const entrance = generateHoneyGuiViewEntrance(view, componentMap)!;
+    expect(entrance.overUnitLimit).toBe(true);
+    expect(entrance.containerLines.join('\n')).toContain('Only the first 16 cards move');
+  });
+
+  it('shifts timer position actions of card members into card coordinates', () => {
+    const { view, componentMap } = makeNotificationView();
+    expect(honeyGuiEntranceOffset(componentMap.get('title1')!, componentMap)).toEqual({ ox: 20, oy: 40 });
+
+    // 设计器里填的是页面坐标；成员挂在卡片下后，gui_obj_move 要换成卡片坐标
+    const title1: any = {
+      ...componentMap.get('title1')!,
+      data: {
+        timers: [{
+          id: 't1', name: 'slide', enabled: true, mode: 'preset', interval: 20,
+          segments: [{ duration: 300, actions: [{ type: 'position', fromX: 40, fromY: 60, toX: 140, toY: 60 }] }],
+        }],
+      },
+    };
+    componentMap.set('title1', title1);
+    const callbacks = new CallbackFileGenerator([...componentMap.values()]);
+    const impl: string = (callbacks as any).generatePresetTimerCallbackFromConfig(title1, title1.data.timers[0]);
+    expect(impl).toContain('// Relative to its entrance card at (20, 40)');
+    expect(impl).toContain('const int16_t x_origin = 20;');
+    expect(impl).toContain('const int16_t y_origin = 20;');
+    expect(impl).toContain('const int16_t x_target = 120;');
+
+    // 不在卡片里的组件照旧
+    expect(honeyGuiEntranceOffset(componentMap.get('title1')!, new Map([...componentMap].map(([k, v]) => [k, k === 'notify_view' ? { ...v, data: {} } : v])))).toBeNull();
   });
 });
 

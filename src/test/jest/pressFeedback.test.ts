@@ -178,13 +178,16 @@ describe('HoneyGUI press feedback', () => {
     expect(code.setup).toContain('apps_entrance_press_progress[0] = 0;');
   });
 
-  it('is installed before the entrance wrapper so the entrance can restore it', () => {
+  it('no longer shares obj_cb with the entrance animation', () => {
     const { view, componentMap } = makeGrid({ entranceAnim: 'fromCenter' });
     const code = new ViewGenerator().generateCreation(view, 0, { componentMap } as any);
     const pressAt = code.indexOf('apps_entrance_press_wrap(0, GUI_BASE(tile1));');
-    const entranceAt = code.indexOf('apps_entrance_wrap(0, GUI_BASE(tile1));');
+    // 入场动画交给引擎，不再劫持 obj_cb，按下反馈是唯一包装回调的一方
     expect(pressAt).toBeGreaterThanOrEqual(0);
-    expect(entranceAt).toBeGreaterThan(pressAt);
+    expect(code).not.toContain('apps_entrance_wrap(');
+    expect(code).not.toContain('apps_entrance_obj_cb');
+    // 按下反馈装在子组件建完之后
+    expect(pressAt).toBeGreaterThan(code.indexOf('__CHILDREN_PLACEHOLDER__'));
   });
 });
 

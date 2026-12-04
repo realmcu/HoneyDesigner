@@ -6,7 +6,6 @@ import { Component } from '../../../hml/types';
 import { ComponentCodeGenerator, GeneratorContext } from './ComponentGenerator';
 import { convertColor } from '../utils';
 import { timerReloadArg } from '../PresetTimerModel';
-import { generateHoneyGuiViewEntrance } from './ViewEntranceGenerator';
 import { generateHoneyGuiPressFeedback } from './PressFeedbackGenerator';
 import { honeyGuiSwitchOnEventStyles } from '../files/ViewTransitionGenerator';
 
@@ -49,16 +48,10 @@ export class ViewGenerator implements ComponentCodeGenerator {
 
     let code = '';
 
-    // Press feedback: wrapped inside the entrance callbacks, so install its helpers first
+    // Press feedback: helpers go before switch_in, the install code after the children exist
     const press = generateHoneyGuiPressFeedback(component, context.componentMap, indentStr);
     if (press) {
       code += press.helpers;
-    }
-
-    // Page entrance animation: static tables + timer callback go before switch_in
-    const entrance = generateHoneyGuiViewEntrance(component, context.componentMap, indentStr);
-    if (entrance) {
-      code += entrance.helpers;
     }
 
     // Generate switch_out callback
@@ -142,7 +135,9 @@ export class ViewGenerator implements ComponentCodeGenerator {
       code += '\n';
     }
     
-    // Child component creation handled by main generator (via childrenCode callback)
+    // Child component creation handled by main generator (via childrenCode callback).
+    // The page entrance container and its cards are inserted there too, right before
+    // their first member, so components left out keep their stacking order.
     code += `__CHILDREN_PLACEHOLDER__`;
     
     // Event binding code placeholder (filled by main generator)
@@ -170,10 +165,6 @@ export class ViewGenerator implements ComponentCodeGenerator {
     // After the user callback, so visibility changes made there are respected
     if (press) {
       code += press.setup;
-    }
-    // Entrance wraps the press callbacks, so it must be installed last
-    if (entrance) {
-      code += entrance.setup;
     }
 
     code += `${indentStr}}\n`;

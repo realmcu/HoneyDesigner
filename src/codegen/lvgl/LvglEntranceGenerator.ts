@@ -16,7 +16,7 @@ import {
   emitEntranceTables,
   entrancePrefix,
 } from '../entranceCodegen';
-import { ENTRANCE_FIXED_SHIFT, ENTRANCE_SCALE_UNIT } from '../../shared/entranceAnimation';
+import { ENTRANCE_FIXED_SHIFT, ENTRANCE_SCALE_UNIT, entranceCollectRulesFor } from '../../shared/entranceAnimation';
 
 function baseOpacityOf(component: Component): number {
   if (component.type === 'hg_image' || component.type === 'hg_gif' || component.type === 'hg_svg') {
@@ -30,7 +30,7 @@ function baseOpacityOf(component: Component): number {
 
 export function computeLvglViewEntrance(view: Component, componentMap: Map<string, Component>): ViewEntrance | null {
   // LVGL 的列表项是常驻的 lv_obj，每项单独弹入
-  return computeViewEntrance(view, componentMap, { expandList: () => true });
+  return computeViewEntrance(view, componentMap, entranceCollectRulesFor<Component>('lvgl'));
 }
 
 /** create 函数之前的静态表与回调 */

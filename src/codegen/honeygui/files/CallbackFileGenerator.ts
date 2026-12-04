@@ -17,6 +17,7 @@ import {
 } from '../PresetTimerModel';
 import { cLiteral } from '../../cLiteral';
 import { honeyGuiSwitchViewLine } from './ViewTransitionGenerator';
+import { honeyGuiEntranceOffset } from '../components/ViewEntranceGenerator';
 
 /** Name of the generated file-local helper used for segment entry detection. */
 const BOUNDARY_HELPER_NAME = 'preset_anim_boundary_crossed';
@@ -1111,12 +1112,23 @@ static bool ${BOUNDARY_HELPER_NAME}(uint32_t at_ms, uint32_t prev_ms, uint32_t n
       code += `    return; // Return immediately after timer control\n`;
       code += `\n`;
     } else if (action.type === 'position') {
-      // Position adjustment action
+      // Position adjustment action. The values are relative to the view; a component
+      // placed in a page entrance card is positioned relative to that card instead.
+      const offset = component ? honeyGuiEntranceOffset(component, this.componentMap) : null;
+      const ox = offset?.ox ?? 0;
+      const oy = offset?.oy ?? 0;
+      const fromX = (Number(action.fromX) || 0) - ox;
+      const fromY = (Number(action.fromY) || 0) - oy;
+      const toX = (Number(action.toX) || 0) - ox;
+      const toY = (Number(action.toY) || 0) - oy;
       code += `    // Adjust position: (${action.fromX}, ${action.fromY}) -> (${action.toX}, ${action.toY})\n`;
-      code += `    const int16_t x_origin = ${action.fromX};\n`;
-      code += `    const int16_t y_origin = ${action.fromY};\n`;
-      code += `    const int16_t x_target = ${action.toX};\n`;
-      code += `    const int16_t y_target = ${action.toY};\n`;
+      if (offset) {
+        code += `    // Relative to its entrance card at (${ox}, ${oy})\n`;
+      }
+      code += `    const int16_t x_origin = ${fromX};\n`;
+      code += `    const int16_t y_origin = ${fromY};\n`;
+      code += `    const int16_t x_target = ${toX};\n`;
+      code += `    const int16_t y_target = ${toY};\n`;
       code += `    int16_t x_cur = (int16_t)(x_origin + (x_target - x_origin) * ${progressExpr});\n`;
       code += `    int16_t y_cur = (int16_t)(y_origin + (y_target - y_origin) * ${progressExpr});\n`;
       code += `    gui_obj_move(target, x_cur, y_cur);\n`;

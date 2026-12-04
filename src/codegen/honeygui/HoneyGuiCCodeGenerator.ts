@@ -21,7 +21,7 @@ import { ListGenerator } from './components/ListGenerator';
 import { LabelGenerator } from './components/LabelGenerator';
 import { ArcGenerator } from './components/ArcGenerator';
 import { ProgressGenerator } from './components/ProgressGenerator';
-import { computeHoneyGuiViewEntrance } from './components/ViewEntranceGenerator';
+import { computeHoneyGuiViewEntrance, generateHoneyGuiViewEntrance, EntranceGroupRef } from './components/ViewEntranceGenerator';
 import { computeHoneyGuiPressFeedback } from './components/PressFeedbackGenerator';
 import { isIndeterminateProgressMode, progressConfig } from '../../shared/progressConfig';
 import { CallbackFileGenerator, UserFileGenerator, ProtectedAreaMerger } from './files';
@@ -36,6 +36,11 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
   private components: Component[];
   private options: CodeGenOptions;
   private componentMap: Map<string, Component>;
+  /**
+   * 当前正在生成的页面里，哪些直接子组件被放进了入场动画的卡片容器。
+   * 生成子组件时用：父对象换成容器，坐标减掉容器原点。
+   */
+  private entranceGroups: Map<string, EntranceGroupRef> = new Map();
 
   constructor(components: Component[], options: CodeGenOptions) {
     this.apiMapper = new HoneyGuiApiMapper();
@@ -180,18 +185,19 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
     if (hasWindow || componentTypes.includes('hg_progress')) {
       code += `#include "gui_win.h"\n`;
     }
-    // Entrance and press feedback time themselves with gui_ms_get()
+    // Entrance and press feedback drive their own timing and redraws
     const hasEntrance = this.components.some(c => c.type === 'hg_view' && computeHoneyGuiViewEntrance(c, this.componentMap) !== null);
     const hasPressFeedback = this.components.some(c => c.type === 'hg_view' && computeHoneyGuiPressFeedback(c, this.componentMap) !== null);
     const hasIndeterminateProgress = this.components.some(c => c.type === 'hg_progress' && isIndeterminateProgressMode(progressConfig(c.data, c.style).mode));
-    if ((hasEntrance || hasPressFeedback) && !hasIndeterminateProgress) {
+    if (hasEntrance) {
+      code += `#include "gui_view_entrance.h"\n`;
+    }
+    if (hasPressFeedback && !hasIndeterminateProgress) {
       code += `#include "gui_api_os.h"\n`;
     }
-    if (hasEntrance || hasPressFeedback) {
-      // Both tilt and scale each card through its matrix and request redraws
-      code += `#include "gui_fb.h"\n#include "gui_matrix.h"\n`;
-    }
     if (hasPressFeedback) {
+      // Tilt and scale each card through its matrix and request redraws
+      code += `#include "gui_fb.h"\n#include "gui_matrix.h"\n`;
       // 图形控件把透明度存在自己的字段里，按下反馈要按类型写回
       code += `#include "gui_rect.h"\n#include "gui_circle.h"\n#include "gui_img.h"\n`;
     }
@@ -664,7 +670,31 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
     let childrenCode = '';
     if (component.children && component.children.length > 0) {
       childrenCode += '\n';
-      
+
+      // 页面入场动画：参与入场的子组件挂到卡片容器下面，坐标改成相对容器左上角。
+      // 入场容器和每张卡片都在它的第一个成员之前才建，不参与入场的底图仍然压在卡片下面
+      const previousEntranceGroups = this.entranceGroups;
+      const entrance = component.type === 'hg_view' ? generateHoneyGuiViewEntrance(component, this.componentMap) : null;
+      this.entranceGroups = entrance?.groups ?? new Map();
+      let entranceContainerEmitted = false;
+      const emittedEntranceGroups = new Set<string>();
+      const emitEntranceFor = (group: EntranceGroupRef, childIndent: number): string => {
+        if (!entrance) {
+          return '';
+        }
+        const pad = '    '.repeat(childIndent);
+        let out = '';
+        if (!entranceContainerEmitted) {
+          entranceContainerEmitted = true;
+          out += '\n' + entrance.containerLines.map(line => pad + line).join('\n') + '\n';
+        }
+        if (!emittedEntranceGroups.has(group.handle)) {
+          emittedEntranceGroups.add(group.handle);
+          out += `${pad}${entrance.groupLines.get(group.handle)}\n`;
+        }
+        return out;
+      };
+
       // Collect arc groups
       const childComponents = component.children
         .map(id => this.componentMap.get(id))
@@ -703,11 +733,27 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
           
           // Adjust indentation for hg_window children (no switch_in callback wrapper)
           const childIndent = component.type === 'hg_window' ? indent : indent + 1;
-          childrenCode += this.generateComponentTree(child, childIndent);
+          const group = this.entranceGroups.get(child.id);
+          if (group) {
+            childrenCode += emitEntranceFor(group, childIndent);
+            // 挂进卡片容器的组件：坐标从「相对页面」改成「相对容器」
+            const shifted: Component = {
+              ...child,
+              position: {
+                ...child.position,
+                x: (Number(child.position.x) || 0) - group.ox,
+                y: (Number(child.position.y) || 0) - group.oy,
+              },
+            };
+            childrenCode += this.generateComponentTree(shifted, childIndent);
+          } else {
+            childrenCode += this.generateComponentTree(child, childIndent);
+          }
         }
       });
+      this.entranceGroups = previousEntranceGroups;
     }
-    
+
     // Generate event binding code (for hg_view and hg_window onMessage, key events, etc.)
     let eventBindingsCode = '';
     if (component.type === 'hg_view' || component.type === 'hg_window') {
@@ -756,6 +802,11 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
       projectRoot,
       projectI18nCatalog: this.options.projectI18nCatalog,
       getParentRef: (component: Component) => {
+        // 参与入场动画的页面直接子组件建在卡片容器下面
+        const group = this.entranceGroups.get(component.id);
+        if (group) {
+          return `(gui_obj_t *)${group.handle}`;
+        }
         if (!component.parent) return 'NULL';
         const parentComp = this.componentMap.get(component.parent);
         if (parentComp?.type === 'hg_view') {

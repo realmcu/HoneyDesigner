@@ -44,16 +44,20 @@ export interface EntranceOptions {
   duration: number;
   /** 相邻卡片的启动间隔（毫秒），默认 52 */
   stagger: number;
-  /** 回弹强度 0~100，0 为不回弹，默认 60 */
+  /** 回弹强度 0~100，0 为不回弹，默认 80 */
   bounce: number;
   /** 是否在开始的几帧淡入，默认 true */
   fade: boolean;
 }
 
+/**
+ * 默认值与 HoneyGUI 引擎 gui_view_entrance.h 一致（GUI_VIEW_ENTRANCE_DURATION_MS /
+ * _STAGGER_MS / _BOUNCE、fade = 1）：用户不改时生成代码不需要设置参数。
+ */
 export const ENTRANCE_DEFAULTS: Omit<EntranceOptions, 'direction'> = {
   duration: 800,
   stagger: 52,
-  bounce: 60,
+  bounce: 80,
   fade: true,
 };
 
@@ -255,6 +259,25 @@ export interface EntranceCollectRules<T extends EntranceSource> {
   skip?: (child: T) => boolean;
   /** 是否把列表拆成一项一项单独弹入；不拆时整个列表作为一张卡片 */
   expandList?: (list: T) => boolean;
+}
+
+/**
+ * HoneyGUI 下进不了卡片容器的子组件：列表项只在 note_design 里创建，圆弧组共用一次创建，
+ * 3D 模型自己管视口坐标，放进容器后位置不可靠。
+ */
+export function isHoneyGuiEntranceExcluded(child: EntranceSource): boolean {
+  return child.type === 'hg_3d' || child.type === 'hg_list_item' || (child.type === 'hg_arc' && !!child.data?.arcGroup);
+}
+
+/**
+ * 每个引擎怎么挑参与入场的组件。代码生成和设计器预览共用，预览才和真机分组一致。
+ * - HoneyGUI：卡片要挂进 gui_view_entrance 的容器，列表整体是一张卡片
+ * - LVGL：列表项是常驻对象，每项单独弹入
+ */
+export function entranceCollectRulesFor<T extends EntranceSource>(engine: 'honeygui' | 'lvgl'): EntranceCollectRules<T> {
+  return engine === 'lvgl'
+    ? { expandList: () => true }
+    : { skip: isHoneyGuiEntranceExcluded };
 }
 
 /** 铺满页面的底图、底色块：不参与入场，也不把整页内容并成一组 */
