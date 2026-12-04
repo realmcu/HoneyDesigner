@@ -1,4 +1,5 @@
 import React from 'react';
+import { Trash2 } from 'lucide-react';
 import { NumberInput } from '../NumberInput';
 import { COLOR_SWATCH_STYLE } from './PropertyEditor';
 import { t } from '../../i18n';
@@ -104,11 +105,13 @@ export const GradientStopsEditor: React.FC<GradientStopsEditorProps> = ({ stops,
               </div>
               <button
                 type="button"
-                className="prop-btn"
+                className="prop-icon-btn"
+                style={{ marginBottom: '2px' }}
                 onClick={() => handleRemove(index)}
                 title={t('Delete this color stop')}
+                aria-label={t('Delete this color stop')}
               >
-                ✕
+                <Trash2 size={13} />
               </button>
             </div>
           ))}

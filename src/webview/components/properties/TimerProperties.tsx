@@ -983,10 +983,13 @@ const TimerActionEditor: React.FC<{
           <option value="setFocus">{t('Set Focus')}</option>
         </select>
         <button
+          type="button"
           onClick={onDelete}
-          className="prop-btn"
+          className="prop-icon-btn"
+          title={t('Remove')}
+          aria-label={t('Remove')}
         >
-          {t('Remove')}
+          <Trash2 size={13} />
         </button>
       </div>
 
@@ -1125,10 +1128,12 @@ const TimerActionEditor: React.FC<{
                     const newSeq = (action.imageSequence || []).filter((_, i) => i !== idx);
                     onUpdate({ imageSequence: newSeq });
                   }}
-                  className="prop-btn"
+                  type="button"
+                  className="prop-icon-btn"
                   title={t('Remove')}
+                  aria-label={t('Remove')}
                 >
-                  ✕
+                  <Trash2 size={13} />
                 </button>
               </div>
             ))}

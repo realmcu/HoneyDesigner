@@ -402,7 +402,7 @@
   cursor: not-allowed;
 }
 
-/* 卡片头里的图标按钮（删除等） */
+/* 卡片里的删除按钮：统一用垃圾桶图标，悬停时变红提示删除 */
 .properties-panel .prop-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -422,6 +422,7 @@
 
 .properties-panel .prop-icon-btn:hover {
   opacity: 1;
+  color: var(--vscode-errorForeground);
   background-color: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 

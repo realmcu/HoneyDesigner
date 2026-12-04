@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { PropertyPanelProps } from './types';
 import { PropertyEditor } from './PropertyEditor';
 import { BaseProperties } from './BaseProperties';
@@ -742,8 +743,9 @@ export const DefaultProperties: React.FC<PropertyPanelProps> = ({ component, onU
                       handleDataChange('characterSets', newCharsets);
                     }}
                     title={t('Remove')}
+                    aria-label={t('Remove')}
                   >
-                    ✕
+                    <Trash2 size={13} />
                   </button>
                 </div>
                 {/* 第二行：字符集来源（值），占满整行，下拉箭头始终可见 */}

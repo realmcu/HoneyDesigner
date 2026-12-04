@@ -36,6 +36,7 @@ import { normalizeSwitchInStyle } from '../../../shared/viewTransition';
 import { ViewTransitionHint } from './ViewTransitionHint';
 import { isTimerTargetBroken } from '../../utils/componentUtils';
 import { TimerProperties } from './TimerProperties';
+import { Trash2 } from 'lucide-react';
 import './EventsPanel.css';
 
 interface EventsPanelProps {
@@ -359,11 +360,13 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
             <option value="controlTimer">{t(ACTION_LABEL_KEYS.controlTimer as any)}</option>
           </select>
           <button
-            className="action-remove-btn"
+            type="button"
+            className="prop-icon-btn"
             onClick={() => handleRemoveAction(eventIndex, actionIndex)}
             title={t('Delete action')}
+            aria-label={t('Delete action')}
           >
-            ×
+            <Trash2 size={13} />
           </button>
         </div>
 
@@ -525,8 +528,9 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                                   handleActionUpdate(eventIndex, actionIndex, { timerTargets: newTargets });
                                 }}
                                 title={t('Remove')}
+                                aria-label={t('Remove')}
                               >
-                                ×
+                                <Trash2 size={13} />
                               </button>
                             </div>
                             {/* Enable/Disable radio buttons */}
@@ -656,14 +660,16 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
                 })}
               </select>
               <button
-                className="event-remove-btn"
+                type="button"
+                className="prop-icon-btn"
                 onClick={(e) => {
                   e.stopPropagation();
                   handleRemoveEvent(eventIndex);
                 }}
                 title={t('Delete event')}
+                aria-label={t('Delete event')}
               >
-                {t('Delete')}
+                <Trash2 size={13} />
               </button>
             </div>
 

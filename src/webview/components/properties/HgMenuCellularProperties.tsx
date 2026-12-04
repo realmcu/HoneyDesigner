@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { PropertyPanelProps } from './types';
 import { PropertyEditor } from './PropertyEditor';
 import { BaseProperties } from './BaseProperties';
@@ -201,12 +202,12 @@ export const HgMenuCellularProperties: React.FC<PropertyPanelProps> = ({ compone
                           />
                           <button
                             type="button"
-                            className="prop-btn"
+                            className="prop-icon-btn"
                             onClick={() => handleRemoveImage(index)}
-                            style={{ color: 'var(--vscode-errorForeground, #f44)' }}
                             title={t('Delete')}
+                            aria-label={t('Delete')}
                           >
-                            ✕
+                            <Trash2 size={13} />
                           </button>
                         </div>
 

@@ -52,24 +52,6 @@
   padding: 0 6px;
 }
 
-.properties-panel .event-remove-btn {
-  flex-shrink: 0;
-  height: var(--prop-control-height);
-  min-height: 0;
-  padding: 0 8px;
-  font-size: 12px;
-  background: var(--vscode-button-secondaryBackground);
-  color: var(--vscode-button-secondaryForeground);
-  border: none;
-  border-radius: 2px;
-  cursor: pointer;
-}
-
-.properties-panel .event-remove-btn:hover {
-  background: var(--vscode-errorForeground);
-  color: white;
-}
-
 /* 事件内容 */
 .event-content {
   display: flex;
@@ -108,26 +90,6 @@
   flex: 1;
   min-width: 0;
   padding: 0 6px;
-}
-
-.properties-panel .action-remove-btn {
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  min-height: 0;
-  padding: 0;
-  font-size: 12px;
-  line-height: 1;
-  background: transparent;
-  color: var(--vscode-descriptionForeground);
-  border: none;
-  border-radius: 2px;
-  cursor: pointer;
-}
-
-.properties-panel .action-remove-btn:hover {
-  background: var(--vscode-errorForeground);
-  color: white;
 }
 
 /* 动作参数 */
