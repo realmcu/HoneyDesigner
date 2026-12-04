@@ -840,7 +840,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                                         <p className="hg-lede">
                                             {t('Turn the controls on the canvas into C code, keeping layout and logic apart.')}
                                             <br />
-                                            {t('Simulation and flashing need the VS Code extension.')}
+                                            {t('HoneyGUI simulation runs in the browser. Flashing to a board needs the VS Code extension.')}
                                         </p>
                                     </>
                                 )}

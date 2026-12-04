@@ -1315,7 +1315,8 @@ const en = {
   'Drag a HoneyGUI interface together,': 'Design HoneyGUI interfaces visually.',
   'get the matching C code.': 'Generate C code.',
   'Turn the controls on the canvas into C code, keeping layout and logic apart.': 'Turn canvas widgets into C code, keeping UI layout and application logic separate.',
-  'Simulation and flashing need the VS Code extension.': 'Simulation and flashing require the VS Code extension.',
+  'HoneyGUI simulation runs in the browser. Flashing to a board needs the VS Code extension.':
+    'HoneyGUI simulation runs in the browser. Flashing to a board needs the VS Code extension.',
   'Start designing a HoneyGUI interface': 'Start designing a HoneyGUI interface',
   'Pick up where you left off, or start something new from an example.': 'Pick up where you left off, or start something new from an example.',
   'Or import a ZIP project': 'Or import a ZIP project',
@@ -1362,7 +1363,8 @@ const en = {
   '{0} files': '{0} files',
   '{0} of {1} files': '{0} of {1} files',
   '{0} has {1} files and is about {2}.': '{0} has {1} files and is about {2}.',
-  'It is downloaded into this browser. Simulation and flashing still require the VS Code extension.': 'It is downloaded into this browser. Simulation and flashing still require the VS Code extension.',
+  'It is downloaded into this browser. HoneyGUI simulation runs here; flashing to a board needs the VS Code extension.':
+    'It is downloaded into this browser. HoneyGUI simulation runs here; flashing to a board needs the VS Code extension.',
   'The repository must be public. You can download the project to a local folder or into this browser.': 'The repository must be public. You can download the project to a local folder or into this browser.',
   'Choose a save location and a "{0}" folder is created there, so AI tools can read and edit the project files directly. Files kept in the browser cannot be reached by AI tools or other programs.':
     'Choose a save location and a "{0}" folder is created there, so AI tools can read and edit the project files directly. Files kept in the browser cannot be reached by AI tools or other programs.',
@@ -1402,7 +1404,8 @@ const en = {
   'The selected folder does not contain project.json': 'The selected folder does not contain project.json',
   'Remove "{0}" from the list? Files in the local folder are not deleted.': 'Remove "{0}" from the list? Files in the local folder are not deleted.',
   'Delete project "{0}"? This cannot be undone.': 'Delete project "{0}"? This cannot be undone.',
-  'Design HoneyGUI / LVGL interfaces in the browser and generate C code. Simulation and flashing require the VS Code extension.': 'Design HoneyGUI / LVGL interfaces in the browser and generate C code. Simulation and flashing require the VS Code extension.',
+  'Design HoneyGUI / LVGL interfaces in the browser and generate C code. HoneyGUI simulation runs in the browser; flashing needs the VS Code extension.':
+    'Design HoneyGUI / LVGL interfaces in the browser and generate C code. HoneyGUI simulation runs in the browser; flashing needs the VS Code extension.',
   'No HML file found in the ui/ folder': 'No HML file found in the ui/ folder',
   'The design has unsaved changes. Close anyway?': 'The design has unsaved changes. Close anyway?',
   'Saving...': 'Saving...',

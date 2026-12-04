@@ -1315,7 +1315,8 @@ const zhCN = {
   'Drag a HoneyGUI interface together,': '把 HoneyGUI 界面拖出来，',
   'get the matching C code.': '生成对应的 C 代码。',
   'Turn the controls on the canvas into C code, keeping layout and logic apart.': '把画布上的控件变成 C 代码，逻辑与界面分开维护。',
-  'Simulation and flashing need the VS Code extension.': '仿真与烧录请配合 VS Code 插件使用。',
+  'HoneyGUI simulation runs in the browser. Flashing to a board needs the VS Code extension.':
+    'HoneyGUI 仿真直接在浏览器里运行；烧录到板子才需要 VS Code 插件。',
   'Start designing a HoneyGUI interface': '开始设计 HoneyGUI 界面',
   'Pick up where you left off, or start something new from an example.': '接着上次的进度继续，或者从示例工程开始新的设计。',
   'Or import a ZIP project': '或导入 ZIP 工程',
@@ -1362,7 +1363,8 @@ const zhCN = {
   '{0} files': '{0} 个文件',
   '{0} of {1} files': '{1} 个文件中的 {0} 个',
   '{0} has {1} files and is about {2}.': '{0} 共 {1} 个文件，约 {2}。',
-  'It is downloaded into this browser. Simulation and flashing still require the VS Code extension.': '工程会下载到当前浏览器。仿真和烧录仍需使用 VS Code 扩展。',
+  'It is downloaded into this browser. HoneyGUI simulation runs here; flashing to a board needs the VS Code extension.':
+    '工程会下载到当前浏览器。HoneyGUI 仿真可以直接在这里运行；烧录到板子才需要 VS Code 插件。',
   'The repository must be public. You can download the project to a local folder or into this browser.': '仓库必须是公开的。工程可以下载到本地文件夹，也可以下载到当前浏览器。',
   'Choose a save location and a "{0}" folder is created there, so AI tools can read and edit the project files directly. Files kept in the browser cannot be reached by AI tools or other programs.':
     '选择保存位置后，会在其中新建「{0}」文件夹，AI 工具可以直接读取和修改工程文件；下载到浏览器里的文件，AI 工具和其他程序都读不到。',
@@ -1402,7 +1404,8 @@ const zhCN = {
   'The selected folder does not contain project.json': '所选文件夹中没有 project.json',
   'Remove "{0}" from the list? Files in the local folder are not deleted.': '从列表中移除“{0}”？本地文件夹中的文件不会被删除。',
   'Delete project "{0}"? This cannot be undone.': '删除工程“{0}”？此操作无法撤销。',
-  'Design HoneyGUI / LVGL interfaces in the browser and generate C code. Simulation and flashing require the VS Code extension.': '在浏览器中设计 HoneyGUI / LVGL 界面并生成 C 代码。仿真与烧录需要使用 VS Code 插件。',
+  'Design HoneyGUI / LVGL interfaces in the browser and generate C code. HoneyGUI simulation runs in the browser; flashing needs the VS Code extension.':
+    '在浏览器中设计 HoneyGUI / LVGL 界面并生成 C 代码。HoneyGUI 仿真在浏览器中运行；烧录需要使用 VS Code 插件。',
   'No HML file found in the ui/ folder': 'ui/ 目录中没有 HML 文件',
   'The design has unsaved changes. Close anyway?': '设计有未保存的修改，仍要关闭吗？',
   'Saving...': '正在保存...',

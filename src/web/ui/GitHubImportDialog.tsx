@@ -520,7 +520,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
                         ? t('It replaces the existing copy "{0}" in this browser.', step.replace.name)
                         : canChooseFolder
                             ? t('Choose a save location and a "{0}" folder is created there, so AI tools can read and edit the project files directly. Files kept in the browser cannot be reached by AI tools or other programs.', projectFolderName(step.candidate.name))
-                            : t('It is downloaded into this browser. Simulation and flashing still require the VS Code extension.')}
+                            : t('It is downloaded into this browser. HoneyGUI simulation runs here; flashing to a board needs the VS Code extension.')}
                 </p>
                 {step.error && <p className="web-field-error">{step.error}</p>}
                 <div className="web-modal-actions">

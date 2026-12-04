@@ -25,7 +25,8 @@ Try it in the browser without installing anything: **https://realmcu.github.io/H
 - Design HML and generate HoneyGUI / LVGL C code in Chrome, Edge or Firefox
 - Projects are stored in the browser; import and export them as ZIP. In Chrome and Edge you can also open a local project folder directly
 - Works offline after the first visit and can be installed as an app from the address bar
-- Simulation, UART download and resource conversion need the VS Code extension: export the project as ZIP and open it in VS Code
+- HoneyGUI simulation runs in the browser too (quick preview needs no compile; full simulation compiles the project C code in a worker)
+- UART flashing, LVGL simulation and the standalone resource-conversion tool need the VS Code extension: export the project as ZIP and open it in VS Code
 
 ## Quick Start
 
