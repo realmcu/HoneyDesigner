@@ -9,6 +9,7 @@
 import * as path from 'path';
 import * as fs from '../shims/fs';
 import { HmlValidationService } from '../../services/HmlValidationService';
+import { isRepairableWarning } from '../../shared/repairableWarnings';
 import { loadProjectI18nCatalog } from '../../project-i18n/files';
 import hmlSpec from '../../../vibe-designer/skills/honeygui-designer/references/hml-spec.md?raw';
 import commonMistakes from '../../../vibe-designer/skills/honeygui-designer/references/common-mistakes.md?raw';
@@ -120,5 +121,11 @@ export function validateGeneratedHml(hml: string, projectRoot: string, filePath:
         i18nCatalog,
         previewLocale: i18nCatalog.activeLocale || i18nCatalog.defaultLocale,
     });
-    return result.errors.map(error => error.componentId ? `[${error.componentId}] ${error.message}` : error.message);
+    const format = (finding: { componentId?: string; message: string }) =>
+        finding.componentId ? `[${finding.componentId}] ${finding.message}` : finding.message;
+
+    return [
+        ...result.errors.map(format),
+        ...result.warnings.filter(warning => isRepairableWarning(warning.message)).map(format),
+    ];
 }
