@@ -262,7 +262,53 @@ curl -X POST http://localhost:38912/api/codegen
 
 ---
 
-### 5. POST /api/build
+### 5. GET /api/diagnostics
+
+取「最近一次自动校验」的全工程结果。
+
+编辑器在保存和磁盘变更时本来就会跑一遍校验（结果画成编辑器里的波浪线），这个端点只是把那份结果
+吐出来。改完一批文件后，用它一次拿到全部清单，比逐个文件调 `/api/validate-hml` 便宜得多。
+
+```bash
+curl http://localhost:38912/api/diagnostics
+curl "http://localhost:38912/api/diagnostics?file=ui/main.hml"
+```
+
+**响应**：
+```json
+{
+  "success": true,
+  "data": {
+    "files": [
+      {
+        "file": "ui/main.hml",
+        "updatedAt": 1796614000000,
+        "errors": 0,
+        "warnings": 1,
+        "findings": [
+          {
+            "severity": "warning",
+            "type": "best-practice",
+            "message": "[top_metric_uv] component extends outside \"top_weather\" (29px past the right edge) — the part outside is clipped and cannot be tapped",
+            "componentId": "top_metric_uv",
+            "line": 39
+          }
+        ]
+      }
+    ],
+    "totals": { "errors": 0, "warnings": 1 },
+    "generatedAt": 1796614000123
+  }
+}
+```
+
+- 只包含**被保存或改动过**的文件；VS Code 启动后没碰过的文件不在列表里。
+- 想校验还没落盘的内容，仍然用 `POST /api/validate-hml` 传 `hmlContent`。
+- 显示级别（`honeygui.validation.level`）只影响编辑器里的波浪线，不影响这里的结果。
+
+---
+
+### 6. POST /api/build
 
 只编译，不启动仿真器。返回结构化诊断。
 
@@ -325,7 +371,7 @@ curl "http://localhost:38912/api/build/status?id=build-1"
 
 ---
 
-### 6. POST /api/simulation/run
+### 7. POST /api/simulation/run
 
 运行 GUI 仿真。
 
@@ -347,7 +393,7 @@ curl -X POST http://localhost:38912/api/simulation/run
 
 ---
 
-### 7. POST /api/simulation/stop
+### 8. POST /api/simulation/stop
 
 停止运行中的仿真。
 
@@ -369,7 +415,7 @@ curl -X POST http://localhost:38912/api/simulation/stop
 
 ---
 
-### 8. POST /api/svg-to-image
+### 9. POST /api/svg-to-image
 
 把 SVG 字符串栅格化为 PNG，写入项目 `assets/`，返回供 HML 引用的路径。
 图标取材完整流程见 `references/icon-sourcing.md`：从 Iconify 检索现成矢量图 → 清洗 → 交本端点栅格化。
@@ -424,6 +470,7 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `POST /api/open-designer` | 在设计器中打开 HML | 否（需 filePath）|
 | `POST /api/open-text-editor` | 在文本编辑器中打开 HML | 否（需 filePath）|
 | `POST /api/codegen` | 生成 C 代码 | 否 |
+| `GET /api/diagnostics` | 最近一次自动校验的全工程结果 | 否 |
 | `POST /api/build` | 只编译不运行，起后台任务并返回 jobId | 否 |
 | `GET /api/build/status` | 查后台构建状态与结构化诊断 | 否 |
 | `POST /api/simulation/run` | 运行仿真 | 否 |
@@ -455,11 +502,12 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 }
 ```
 
-提供的 6 个工具：
+提供的 7 个工具：
 
 | 工具 | 对应端点 | 说明 |
 |------|----------|------|
 | `validate_hml` | `POST /api/validate-hml` | 参数 `filePath` 或 `hmlContent` |
+| `get_diagnostics` | `GET /api/diagnostics` | 一次取全工程的最近校验结果，可选 `file` |
 | `generate_code` | `POST /api/codegen` | 由 HML 生成 C |
 | `build` | `POST /api/build` | 起后台构建，内部最多等 120 秒（`waitSeconds` 可调） |
 | `build_status` | `GET /api/build/status` | 按 jobId 收结果；不带 id 取最近一个 |

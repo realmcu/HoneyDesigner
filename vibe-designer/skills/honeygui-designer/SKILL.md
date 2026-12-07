@@ -165,6 +165,17 @@ Windows PowerShell 中 `curl` 是 `Invoke-WebRequest` 的别名，要写 `curl.e
 `<events>` 子节点，所以这类写法到不了校验器，写了也永远不会生效——不要用 `onClick="fn"`）、
 以及任意未知属性（规范允许未知属性原样保留，可能是有意的）。
 
+编辑器在文件保存、磁盘变更时自动跑同一套校验，结果显示给用户（「问题」面板的波浪线）。
+这些结果同时存着，你可以一次取走，不必逐个文件校验：
+
+```bash
+curl http://localhost:38912/api/diagnostics          # 全工程
+curl "http://localhost:38912/api/diagnostics?file=ui/main.hml"
+```
+
+改完一轮文件后调它一次即可。只有被保存或改动过的文件在里面；想校验还没落盘的内容，
+用 `POST /api/validate-hml` 传 `hmlContent`。
+
 服务连不上时按上述规则人工核对，并在交付时说明本次没有执行自动校验。
 
 ## 仿真
