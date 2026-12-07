@@ -86,7 +86,20 @@ function clearRaised(): void {
 
 let raiseListenerInstalled = false;
 
-/** 装上按下/抬手的提层监听（只装一次） */
+/** 移动超过这么多像素就不再是「按下」，而是拖动 */
+const DRAG_THRESHOLD_PX = 3;
+
+/** 当前按下的起点；为空表示没有在按 */
+let pressOrigin: { x: number; y: number } | null = null;
+
+/**
+ * 装上按下/抬手的提层监听（只装一次）。
+ *
+ * 提层只是为了在按下时看清按压效果。设计器里的按下大多数是选中或拖动：
+ * 一旦开始移动就立刻撤销，否则拖动后包含关系变了（文字不再完全落在卡片里），
+ * 只有卡片被抬到 9999，会把原本压在它上面的文字盖住；抬手事件在拖动时
+ * 还可能被画布吞掉，标记就会残留下来。
+ */
 function ensureRaiseListener(): void {
   if (raiseListenerInstalled) {
     return;
@@ -97,6 +110,7 @@ function ensureRaiseListener(): void {
     'pointerdown',
     event => {
       clearRaised();
+      pressOrigin = null;
       const target = event.target as Element | null;
       if (!target || typeof target.closest !== 'function') {
         return;
@@ -105,13 +119,34 @@ function ensureRaiseListener(): void {
       if (!element || !element.closest('.designer-canvas')) {
         return;
       }
+      pressOrigin = { x: event.clientX, y: event.clientY };
       raiseGroupElements(element).forEach(node => node.setAttribute(RAISED_ATTRIBUTE, ''));
     },
     true,
   );
-  const release = () => clearRaised();
+  document.addEventListener(
+    'pointermove',
+    event => {
+      if (!pressOrigin) {
+        return;
+      }
+      const moved = Math.hypot(event.clientX - pressOrigin.x, event.clientY - pressOrigin.y);
+      if (moved > DRAG_THRESHOLD_PX) {
+        // 开始拖了：这不是按压预览
+        pressOrigin = null;
+        clearRaised();
+      }
+    },
+    true,
+  );
+  const release = () => {
+    pressOrigin = null;
+    clearRaised();
+  };
   document.addEventListener('pointerup', release, true);
   document.addEventListener('pointercancel', release, true);
+  // 鼠标拖出窗口再松开时 pointerup 可能收不到；窗口失焦也要清
+  window.addEventListener('blur', release);
 }
 
 /**

@@ -67,6 +67,12 @@ export function widgetMemo<P extends WidgetProps>(Wrapped: React.ComponentType<P
     if (prev.style.opacity !== next.style.opacity) return false;
     if (prev.style.backgroundColor !== next.style.backgroundColor) return false;
     if (prev.style.transform !== next.style.transform) return false;
+    // 拖动时渲染层把被拖组件临时抬到 9999（见 componentRenderer.ts），松手恢复。
+    // 这期间 component.zIndex 一直没变，只有 style.zIndex 在变——不比它，
+    // 松手后就跳过重渲染，DOM 上残留 9999，组件永久盖住同层的文字。
+    if (prev.style.zIndex !== next.style.zIndex) return false;
+    // 容器在子组件被拖动时临时 overflow: visible，同理需要在松手后恢复
+    if (prev.style.overflow !== next.style.overflow) return false;
 
     // children 变化（容器组件需要重新渲染子组件）
     if (prev.children !== next.children) return false;
