@@ -48,6 +48,8 @@ out/src/test/**
 
 # 脚本和文档
 scripts/**
+# 但要带上 MCP 转发层：用户从扩展安装目录直接启动它
+!scripts/honeygui-mcp.js
 docs/**
 
 # 已移除功能的编译残留：源文件在 c645d99b "remove collaboration feature" 中删除，
