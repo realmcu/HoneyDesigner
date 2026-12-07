@@ -84,6 +84,37 @@ describe('HmlValidationService layout rules', () => {
       expect(warnings).toHaveLength(1);
       expect(warnings[0].componentId).toBe('btn_off');
       expect(warnings[0].message).toContain('60px past the right edge');
+      expect(warnings[0].message).toContain('extends outside');
+    });
+
+    it('warns for a container with content outside the view even without an event', () => {
+      // 卡片本身不可点（没有 <events>），但里面的标签会被裁掉——这是可见的坏画面
+      const warnings = warningsOf(
+        docWith(`      <hg_window id="top_metric_uv" x="200" y="100" width="130" height="80">\n` +
+          `        <hg_label id="top_metric_uv_name" x="0" y="0" width="100" height="30" text="紫外线" />\n` +
+          `      </hg_window>\n`),
+        'extends outside "view_main"',
+      );
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0].componentId).toBe('top_metric_uv');
+    });
+
+    it('warns for a standalone label outside the view', () => {
+      const warnings = warningsOf(
+        docWith(`      <hg_label id="lbl_stray" x="220" y="10" width="80" height="30" text="出界" />\n`),
+        'extends outside',
+      );
+      expect(warnings).toHaveLength(1);
+    });
+
+    it('does not warn for a background image or shape that bleeds off the edge', () => {
+      // 背景图/色块故意超出边界来避免露边，这类不算缺陷
+      const warnings = warningsOf(
+        docWith(`      <hg_image id="img_bg" x="-20" y="-20" width="300" height="300" src="assets/bg.png" />\n` +
+          `      <hg_rect id="rect_bg" x="-10" y="-10" width="280" height="280" />\n`),
+        'extends outside',
+      );
+      expect(warnings).toHaveLength(0);
     });
 
     it('does not warn for decorative content outside the view (glow circle)', () => {
@@ -118,9 +149,11 @@ describe('HmlValidationService layout rules', () => {
 
   describe('rule 16: overlapping click targets', () => {
     it('warns when a clickable component is completely covered by a later, also clickable sibling', () => {
+      // 两个不同的动作：点 rect_under 的意图和 rect_over 不同，被盖住就是缺陷
+      const otherClick = `<events><event type="onClick"><action type="callFunction" functionName="on_other" /></event></events>`;
       const warnings = warningsOf(
         docWith(`      <hg_rect id="rect_under" x="20" y="20" width="100" height="100">${CLICK}</hg_rect>\n` +
-          `      <hg_rect id="rect_over" x="0" y="0" width="200" height="200">${CLICK}</hg_rect>\n`),
+          `      <hg_rect id="rect_over" x="0" y="0" width="200" height="200">${otherClick}</hg_rect>\n`),
         'is completely covered by',
       );
       expect(warnings).toHaveLength(1);

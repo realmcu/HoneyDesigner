@@ -36,6 +36,9 @@ const MIN_TOUCH_TARGET = 32;
  */
 const LAYOUT_TOLERANCE = 4;
 
+/** 工程入口页存在性的缓存时长（毫秒） */
+const ENTRY_VIEW_CACHE_MS = 5000;
+
 /**
  * 常见的短别名写法 → 真正的属性名。
  *
@@ -92,6 +95,8 @@ const ATTRIBUTE_ALIASES: Readonly<Record<string, string>> = {
  */
 export class HmlValidationService {
     private parser: HmlParser;
+    /** 工程里是否有入口页的缓存，避免每次保存都扫一遍 ui/ */
+    private readonly _entryViewCache = new Map<string, { hasEntry: boolean; checkedAt: number }>();
 
     // 容器组件类型（可以包含子组件）
     private readonly containerTypes = new Set([
@@ -206,7 +211,7 @@ export class HmlValidationService {
             // - 这是 HML 应用的入口点
             // ========================================
             validationRules.push('Entry View 唯一性验证（必须有且只有一个 entry="true"）');
-            this.validateEntryView(document.view.components || [], errors);
+            this.validateEntryView(document.view.components || [], context, errors);
 
             // ========================================
             // 规则 9: hg_view id 必填警告（HML-Spec Section 6.1）
@@ -648,6 +653,51 @@ export class HmlValidationService {
         }
     }
 
+    /**
+     * 工程里别的 HML 是否已经有入口页。
+     *
+     * 有工程根目录时扫一遍 ui/；同一工程的结果缓存几秒，避免每次保存都全量读盘。
+     * 目标引擎的 entry 只要存在一处即可——「唯一」仍按单文件判（一个文件里出现两个
+     * entry 依然报错）。
+     */
+    private _projectHasEntryView(context: HmlValidationContext): boolean {
+        if (!context.projectRoot) {
+            return false;
+        }
+        const cached = this._entryViewCache.get(context.projectRoot);
+        if (cached && Date.now() - cached.checkedAt < ENTRY_VIEW_CACHE_MS) {
+            return cached.hasEntry;
+        }
+
+        const uiDir = ProjectUtils.getUiDir(context.projectRoot);
+        const selfKey = context.filePath ? path.resolve(context.filePath) : null;
+        let hasEntry = false;
+
+        for (const file of this._findHmlFiles(uiDir)) {
+            if (selfKey && path.resolve(file) === selfKey) {
+                continue;
+            }
+            try {
+                const raw = stripXmlComments(fs.readFileSync(file, 'utf-8'));
+                for (const tag of scanOpenTags(raw, 'hg_view')) {
+                    const entry = parseTagAttributes(tag.attrsText).get('entry')?.trim().toLowerCase();
+                    if (entry === 'true') {
+                        hasEntry = true;
+                        break;
+                    }
+                }
+            } catch {
+                // 单文件读取失败不影响判定
+            }
+            if (hasEntry) {
+                break;
+            }
+        }
+
+        this._entryViewCache.set(context.projectRoot, { hasEntry, checkedAt: Date.now() });
+        return hasEntry;
+    }
+
     /** 递归收集某根目录下全部 .hml（跳过依赖/产物/版本库目录；根不存在时返回空） */
     private _findHmlFiles(root: string): string[] {
         const skip = new Set(['node_modules', 'build', 'out', '.git', '.honeygui']);
@@ -707,7 +757,7 @@ export class HmlValidationService {
      *
      * 依据：HML-Spec.md Section 6.1（Entry View）
      */
-    private validateEntryView(components: Component[], errors: ValidationError[]): void {
+    private validateEntryView(components: Component[], context: HmlValidationContext, errors: ValidationError[]): void {
         const entryViews = components.filter(c => {
             if (c.type !== 'hg_view') {
                 return false;
@@ -718,10 +768,14 @@ export class HmlValidationService {
         });
 
         if (entryViews.length === 0) {
-            errors.push({
-                type: 'structure',
-                message: 'Exactly one hg_view must have entry="true"'
-            });
+            // 多页面工程里只有入口页有 entry="true"，其余页面本来就没有。
+            // 不看别的文件就报，等于每个非入口页都挂一条红错。
+            if (!this._projectHasEntryView(context)) {
+                errors.push({
+                    type: 'structure',
+                    message: 'Exactly one hg_view must have entry="true"'
+                });
+            }
         } else if (entryViews.length > 1) {
             errors.push({
                 type: 'structure',
@@ -809,13 +863,33 @@ export class HmlValidationService {
     }
 
     /**
-     * 组件是否绑定至少一个事件动作。
+     * 组件是否真的绑定了事件动作（会响应点击）。
+     *
+     * 和 `_isInteractive` 的区别：`pressEffect` 只是按下时的视觉反馈，不接收点击，
+     * 不能算「可点」。判定遮挡和触控尺寸时用它才对——否则「圆形背景 + 图标」
+     * 这种纯视觉组合会被当成两个互相遮挡的按钮。
+     */
+    private _hasEventActions(comp: Component): boolean {
+        if (this._actionSignature(comp) !== '') {
+            return true;
+        }
+        const clickCallback = (comp.data as any)?.clickCallback;
+        return typeof clickCallback === 'string' && clickCallback.trim() !== '';
+    }
+
+    /**
+     * 组件是否有交互外观：绑了事件，或者设了按压反馈（视觉上是颗按钮）。
      *
      * 兼容两种写法：`eventConfigs`（设计器的 Event-Action 结构）和遗留的
      * `on*="函数名"` 属性（解析时保留在 data 里）。
      */
     private _isInteractive(comp: Component): boolean {
         if ((comp.eventConfigs || []).some(config => (config.actions || []).length > 0)) {
+            return true;
+        }
+        // 有价值的卡片常写成 hg_rect + pressEffect（按下去有反馈），它就是个按钮
+        const pressEffect = (comp.data as any)?.pressEffect;
+        if (typeof pressEffect === 'string' && pressEffect.trim() !== '') {
             return true;
         }
         // 遗留写法：clickCallback 直接绑一个 C 函数（见 ButtonGenerator）。
@@ -827,6 +901,40 @@ export class HmlValidationService {
     /** 可见且启用：隐藏或禁用的组件不参与点击，也不该拿去做可用性判定 */
     private _isVisible(comp: Component): boolean {
         return comp.visible !== false && comp.enabled !== false;
+    }
+
+    /**
+     * 组件里有会被裁掉的内容：有子组件，或者是带文字的文本组件。
+     *
+     * 出屏判定用它来区分「卡片被切掉一半」和「背景图故意超出边界避免露边」。
+     * 纯色块、图片、圆形没有内部内容，超出边界往往是刻意的（氛围光、背景铺满），
+     * 报了就是噪音；而容器里的标签被裁掉，是用户一眼能看出来的坏画面。
+     */
+    private _hasInnerContent(comp: Component): boolean {
+        if ((comp.children?.length ?? 0) > 0) {
+            return true;
+        }
+        if (!LABEL_TYPES.has(comp.type)) {
+            return false;
+        }
+        const text = (comp.data as any)?.text;
+        return typeof text === 'string' && text.trim() !== '';
+    }
+
+    /**
+     * 组件的动作签名：用于判断两个组件是不是「同一颗按钮」。
+     *
+     * 圆形按钮常写成背景圆 + 图标标签，两者绑同一个 switchView。点哪个结果都一样，
+     * 不该按「互相遮挡」报出来。
+     */
+    private _actionSignature(comp: Component): string {
+        const parts: string[] = [];
+        for (const config of comp.eventConfigs || []) {
+            for (const action of config.actions || []) {
+                parts.push(`${config.type}:${JSON.stringify(action)}`);
+            }
+        }
+        return parts.sort().join('|');
     }
 
     /** 从近到远的祖先链（成环或断开时提前结束） */
@@ -869,7 +977,7 @@ export class HmlValidationService {
      */
     private validateTouchTargetSize(components: Component[], warnings: ValidationWarning[]): void {
         for (const comp of components) {
-            if (!this._isInteractive(comp) || !this._isVisible(comp)) {
+            if (!this._hasEventActions(comp) || !this._isVisible(comp)) {
                 continue;
             }
             const rect = absoluteRectOf(components, comp);
@@ -881,15 +989,22 @@ export class HmlValidationService {
                 continue;
             }
 
-            const coveredByAncestor = this._ancestorsOf(components, comp).some(ancestor => {
-                if (!this._isInteractive(ancestor) || !this._isVisible(ancestor)) {
+            // 小圆点挂在大卡片的同一个动作上时，用户点的其实是那张卡。
+            // 注意不能只看「祖先」：设计器写出来的卡片和点常常是平级的兄弟
+            // （都用绝对坐标定位），所以要在全部组件里找「更大、包含它、动作相同」的那个。
+            const signature = this._actionSignature(comp);
+            const coveredByBiggerTarget = components.some(other => {
+                if (other.id === comp.id || !this._hasEventActions(other) || !this._isVisible(other)) {
                     return false;
                 }
-                const ancestorRect = absoluteRectOf(components, ancestor);
-                return Math.min(ancestorRect.width, ancestorRect.height) >= MIN_TOUCH_TARGET
-                    && rectContains(ancestorRect, rect, LAYOUT_TOLERANCE);
+                if (this._actionSignature(other) !== signature) {
+                    return false;
+                }
+                const otherRect = absoluteRectOf(components, other);
+                return Math.min(otherRect.width, otherRect.height) >= MIN_TOUCH_TARGET
+                    && rectContains(otherRect, rect, LAYOUT_TOLERANCE);
             });
-            if (coveredByAncestor) {
+            if (coveredByBiggerTarget) {
                 continue;
             }
 
@@ -902,17 +1017,22 @@ export class HmlValidationService {
     }
 
     /**
-     * 规则 15：可点内容超出所属页面。
+     * 规则 15：内容超出所属页面。
      *
-     * 只判「可点但点不到」：装饰性出界（辉光氛围圆之类）与滚动容器里的内容是正常的。
-     * 不拿屏幕尺寸卡 hg_view 本身——多页面工程会把多个 view 平铺在画布上。
+     * 判两类：可点但点不到的，和容器里的内容被裁掉的。装饰性出界（辉光氛围圆、
+     * 铺满边界的背景图）与滚动容器里的内容不报。不拿屏幕尺寸卡 hg_view 本身——
+     * 多页面工程会把多个 view 平铺在画布上。
+     *
+     * 同一处裁剪只报最外层：卡片出界时它里面的标签必然也出界，逐个报是重复。
      */
     private validateOutOfView(components: Component[], warnings: ValidationWarning[]): void {
+        const outOfView = new Map<string, string>();
+
         for (const comp of components) {
             if (comp.type === 'hg_view') {
                 continue;
             }
-            if (!this._isInteractive(comp) || !this._isVisible(comp)) {
+            if (!this._isVisible(comp)) {
                 continue;
             }
 
@@ -941,11 +1061,30 @@ export class HmlValidationService {
                 continue;
             }
 
-            warnings.push({
-                type: 'best-practice',
-                message: `clickable component extends outside "${view.id}" (${this._describeOverflow(viewRect, rect)}) — the part outside cannot be tapped`,
-                componentId: comp.id
-            });
+            // 装饰性出界：铺满整页的背景（图或色块）和氛围圆。它们出界是设计手法，
+            // 不报。注意卡片常常是 hg_rect + 兄弟标签，没有子组件——所以这里不能
+            // 拿「有没有子组件」当判据，只看「是否整页铺满」「是不是圆」。
+            const interactive = this._isInteractive(comp);
+            const hasInner = this._hasInnerContent(comp);
+            if (!interactive && !hasInner) {
+                const fullBleed = rect.width >= viewRect.width && rect.height >= viewRect.height;
+                if (fullBleed || comp.type === 'hg_circle') {
+                    continue;
+                }
+            }
+
+            outOfView.set(comp.id, `component extends outside "${view.id}" (${this._describeOverflow(viewRect, rect)}) — the part outside is clipped and cannot be tapped`);
+        }
+
+        // 只保留最外层的那个：祖先已经报过，子孙出界是同一件事的重复
+        for (const [componentId, message] of outOfView) {
+            const comp = components.find(candidate => candidate.id === componentId)!;
+            const coveredByAncestor = this._ancestorsOf(components, comp)
+                .some(ancestor => outOfView.has(ancestor.id));
+            if (coveredByAncestor) {
+                continue;
+            }
+            warnings.push({ type: 'best-practice', message, componentId });
         }
     }
 
@@ -999,7 +1138,7 @@ export class HmlValidationService {
 
             for (let i = 0; i < painted.length; i++) {
                 const lower = painted[i].comp;
-                if (!this._isInteractive(lower) || !this._isVisible(lower)) {
+                if (!this._hasEventActions(lower) || !this._isVisible(lower)) {
                     continue;
                 }
                 const lowerRect = absoluteRectOf(components, lower);
@@ -1009,10 +1148,16 @@ export class HmlValidationService {
 
                 for (let j = i + 1; j < painted.length; j++) {
                     const upper = painted[j].comp;
-                    if (!this._isInteractive(upper) || !this._isVisible(upper)) {
+                    if (!this._hasEventActions(upper) || !this._isVisible(upper)) {
                         continue;
                     }
                     if (!rectContains(absoluteRectOf(components, upper), lowerRect, LAYOUT_TOLERANCE)) {
+                        continue;
+                    }
+                    // 圆形按钮 = 背景圆 + 图标标签，两个都绑同一个动作。这是常见写法，
+                    // 点哪个结果一样，报出来是噪音。
+                    const lowerActions = this._actionSignature(lower);
+                    if (lowerActions !== '' && lowerActions === this._actionSignature(upper)) {
                         continue;
                     }
                     warnings.push({
