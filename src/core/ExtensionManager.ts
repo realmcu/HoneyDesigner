@@ -5,6 +5,7 @@ import { HmlEditorProvider } from '../hml/HmlEditorProvider';
 import { EnvironmentViewProvider } from '../ui/EnvironmentViewProvider';
 import { StatusBarManager } from '../ui/StatusBarManager';
 import { ProjectValidationReporter } from '../services/ProjectValidationReporter';
+import { HmlDiagnosticsService, ValidationLevel } from '../services/HmlDiagnosticsService';
 import { GenerateTool } from '../designer/GenerateTool';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -68,6 +69,9 @@ export class ExtensionManager {
             // 注册HML编辑器提供者
             this.registerHmlEditorProvider();
 
+            // 保存 / 磁盘变更时自动校验，结果进「问题」面板
+            this.registerHmlDiagnostics();
+
             // 注册文件关联
             this.registerFileAssociations();
 
@@ -106,6 +110,36 @@ export class ExtensionManager {
         this.disposables.push(providerRegistration);
         this.context.subscriptions.push(providerRegistration);
         logger.info('HML编辑器提供者注册完成，viewType: honeygui.hmlEditor');
+    }
+
+    /**
+     * 自动校验：保存、磁盘变更、打开 HML 时把结果显示到「问题」面板。
+     *
+     * 这是唯一不依赖调用方自觉的校验入口——外部 AI 改磁盘、用户在设计器里拖出
+     * 非法布局，都会在这里被看到。显示级别由 `honeygui.validation.level` 控制，
+     * `honeygui.validation.cycle` 命令可以在三档之间快速切换。
+     */
+    private registerHmlDiagnostics(): void {
+        const service = new HmlDiagnosticsService();
+        service.start();
+        this.disposables.push(service);
+
+        const cycleCommand = vscode.commands.registerCommand('honeygui.validation.cycle', async () => {
+            const order: ValidationLevel[] = ['all', 'errors', 'off'];
+            const current = HmlDiagnosticsService.level();
+            const next = order[(order.indexOf(current) + 1) % order.length];
+            await vscode.workspace
+                .getConfiguration()
+                .update(HmlDiagnosticsService.CONFIG_KEY, next, vscode.ConfigurationTarget.Global);
+
+            const label = next === 'all'
+                ? vscode.l10n.t('HML validation: errors and warnings')
+                : next === 'errors'
+                    ? vscode.l10n.t('HML validation: errors only')
+                    : vscode.l10n.t('HML validation: off');
+            vscode.window.showInformationMessage(label);
+        });
+        this.disposables.push(cycleCommand);
     }
 
     /**

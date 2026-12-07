@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { logger } from '../utils/Logger';
 import { AssetManager } from './AssetManager';
 import { CodeGenerator } from '../services/CodeGenerator';
+import { HmlDiagnosticsService } from '../services/HmlDiagnosticsService';
 import { ComponentManager } from './ComponentManager';
 import { FileManager } from './FileManager';
 import { HmlController } from '../hml/HmlController';
@@ -593,7 +594,46 @@ export class MessageHandler {
             default:
                 logger.warn(`[MessageHandler] 未知消息命令: ${message.command}`);
         }
+
+        // 文档被改过就重跑校验：设计器里的改动在保存前只在内存里，磁盘没变，
+        // 挂到保存事件上的校验要等用户按 Ctrl+S 才会看到问题。
+        if (MessageHandler.REVALIDATE_AFTER.has(message.command)) {
+            this.scheduleDesignerValidation();
+        }
     }
+
+    /**
+     * 把设计器当前（可能是未保存的）内容送去校验。
+     *
+     * 传回调而不是内容：拖动会连续触发几十次 updateComponent，序列化放到防抖之后做一次就够了。
+     */
+    private scheduleDesignerValidation(): void {
+        const filePath = this._hmlController.currentFilePath;
+        if (!filePath) {
+            return;
+        }
+        HmlDiagnosticsService.shared().scheduleContent(
+            vscode.Uri.file(filePath),
+            () => this._hmlController.serializeDocument(),
+        );
+    }
+
+    /** 会改变设计内容的消息：处理完重跑一次校验 */
+    private static readonly REVALIDATE_AFTER = new Set([
+        'addComponent',
+        'updateComponent',
+        'deleteComponent',
+        'setEntryView',
+        'create3DComponent',
+        'createVideoComponent',
+        'createSvgComponent',
+        'createGlassComponent',
+        'createLottieComponent',
+        'saveSharedStyles',
+        'saveProjectI18nCatalog',
+        'applyNavEdit',
+        'navEditUndo',
+    ]);
 
     /**
      * 设计器保存：带组件的是编辑后的自动保存，合并后由 FileManager 写盘；

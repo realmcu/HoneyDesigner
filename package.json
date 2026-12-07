@@ -147,6 +147,11 @@
         "category": "HoneyGUI"
       },
       {
+        "command": "honeygui.validation.cycle",
+        "title": "%command.validationCycle%",
+        "category": "HoneyGUI"
+      },
+      {
         "command": "honeygui.addGenerateTool",
         "title": "%command.addGenerateTool%",
         "category": "HoneyGUI"
@@ -294,6 +299,26 @@
           "type": "boolean",
           "default": true,
           "description": "启用调试信息"
+        },
+        "honeygui.api.port": {
+          "type": "number",
+          "default": 38912,
+          "markdownDescription": "本机 HTTP API 的监听端口。同一台机器上开多个 VS Code 窗口时，只有一个能占用默认的 38912——给调试窗口指定另一个端口（例如 38913）即可共存。修改后需要重载窗口。实际端口可从 `GET /api/version` 的 `apiPort` 字段确认。"
+        },
+        "honeygui.validation.level": {
+          "type": "string",
+          "default": "all",
+          "enum": [
+            "all",
+            "errors",
+            "off"
+          ],
+          "enumDescriptions": [
+            "显示错误和警告：引擎不支持的组件、缺失的图片/字体、布局问题、属性名拼错",
+            "只显示错误：引擎不支持的组件、缺失的图片/字体",
+            "关闭自动校验，不在「问题」面板显示任何波浪线"
+          ],
+          "markdownDescription": "保存或外部修改 HML 文件时，自动校验并把结果显示到「问题」面板。也可以运行命令 **HoneyGUI: 切换 HML 校验级别** 快速切换。"
         }
       }
     }

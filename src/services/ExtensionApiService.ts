@@ -1,6 +1,7 @@
 import * as http from 'http';
 import * as vscode from 'vscode';
 import { HmlValidationService, ValidationResult } from './HmlValidationService';
+import { HmlDiagnosticsService } from './HmlDiagnosticsService';
 // 仅作类型使用；实例在首次栅格化请求时通过动态 import 创建，
 // 避免 @resvg/resvg-wasm 在扩展激活期被同步 require。
 import type { SvgRasterizeService } from './SvgRasterizeService';
@@ -38,8 +39,10 @@ interface EndpointConfig {
  * 4. GET /api/commands 会自动包含新命令（无需手动更新）
  */
 export class ExtensionApiService implements vscode.Disposable {
+    /** 默认端口；实际值由 `honeygui.api.port` 决定，见 resolvePort() */
+    private static readonly DEFAULT_PORT = 38912;
     private server: http.Server | undefined;
-    private port: number = 38912;
+    private port: number = ExtensionApiService.DEFAULT_PORT;
     private context: vscode.ExtensionContext | undefined;
     private hmlValidator: HmlValidationService | undefined;
     private svgRasterizer: SvgRasterizeService | undefined;
@@ -176,6 +179,16 @@ export class ExtensionApiService implements vscode.Disposable {
             args: ['hmlContent: string | filePath: string'],
             needsUI: false
         },
+        {
+            endpoint: 'GET /api/diagnostics',
+            method: 'GET',
+            command: '', // 直接读 HmlDiagnosticsService 的快照
+            title: 'Validation Diagnostics',
+            description: 'Latest auto-validation results for every HML file the editor has seen (saved or edited). ' +
+                'Cheaper than calling /api/validate-hml per file. Optional ?file=ui/main.hml filters one file.',
+            args: ['file?: string'],
+            needsUI: false
+        },
         // SVG 栅格化（图标取材管线）
         {
             endpoint: 'POST /api/svg-to-image',
@@ -191,10 +204,33 @@ export class ExtensionApiService implements vscode.Disposable {
     ];
 
     /**
+     * 解析实际监听的端口。
+     *
+     * 默认 38912，所有文档、MCP 转发层、外部 AI 都按这个端口约定。
+     * 开发调试时同一台机器上会同时跑多个窗口（F5 的调试窗口 + 已安装版本），
+     * 后启动的那个会绑不上——用 `honeygui.api.port` 给其中一个换端口即可共存。
+     * 不自动换端口：否则调用方打 38912 可能落到另一个窗口的实例上，
+     * 拿到的是别人的结果，比连不上更难查。
+     */
+    private static resolvePort(): number {
+        const configured = vscode.workspace.getConfiguration().get<number>('honeygui.api.port');
+        if (typeof configured === 'number' && Number.isInteger(configured) && configured > 1024 && configured < 65536) {
+            return configured;
+        }
+        return ExtensionApiService.DEFAULT_PORT;
+    }
+
+    /** 当前实际监听的端口（`/api/version` 也返回它） */
+    getPort(): number {
+        return this.port;
+    }
+
+    /**
      * 启动 HTTP API Server
      */
     async start(context: vscode.ExtensionContext): Promise<void> {
         this.context = context;
+        this.port = ExtensionApiService.resolvePort();
 
         // 初始化 HML 验证服务
         try {
@@ -248,7 +284,12 @@ export class ExtensionApiService implements vscode.Disposable {
 
             this.server!.on('error', (error: any) => {
                 if (error.code === 'EADDRINUSE') {
-                    const message = `Port ${this.port} is already in use. Extension API Server failed to start.`;
+                    // 最常见的成因是同一台机器上另一个 VS Code 窗口已经在跑本扩展。
+                    // 只说「端口被占用」会让人以为是自己电脑的问题，查很久。
+                    const message = vscode.l10n.t(
+                        'HoneyGUI API port {0} is already in use — most likely another VS Code window is running this extension. Close that window, or set "honeygui.api.port" to a free port for this one.',
+                        String(this.port)
+                    );
                     console.error(message);
                     vscode.window.showErrorMessage(message);
                 } else {
@@ -280,6 +321,9 @@ export class ExtensionApiService implements vscode.Disposable {
         // HML 验证
         if (method === 'POST' && url === '/api/validate-hml') {
             return this.handleValidateHml(req, res);
+        }
+        if (method === 'GET' && url.startsWith('/api/diagnostics')) {
+            return this.handleDiagnostics(req, res);
         }
 
         // SVG 栅格化（图标取材管线）
@@ -610,6 +654,26 @@ export class ExtensionApiService implements vscode.Disposable {
                 }
             }));
         }
+    }
+
+    /**
+     * GET /api/diagnostics - 最近一次自动校验的全工程结果
+     *
+     * 编辑器在保存和磁盘变更时已经算过一遍，这里直接取结果，外部 AI 不必逐个文件
+     * 调 validate-hml。可选 `?file=ui/main.hml` 只看一个文件。
+     *
+     * 注意：返回的是「最近一次」——文件没被保存或改动过就不会有它的条目。
+     * 需要针对还没落盘的内容校验，仍然用 POST /api/validate-hml。
+     */
+    private async handleDiagnostics(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        const url = req.url || '';
+        const queryIndex = url.indexOf('?');
+        const params = new URLSearchParams(queryIndex >= 0 ? url.slice(queryIndex + 1) : '');
+        const file = params.get('file') || undefined;
+
+        const snapshot = HmlDiagnosticsService.shared().snapshot(file);
+        res.statusCode = 200;
+        res.end(JSON.stringify({ success: true, data: snapshot }));
     }
 
     /**

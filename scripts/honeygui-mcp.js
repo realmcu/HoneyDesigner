@@ -38,6 +38,7 @@ const SERVER_INFO = { name: 'honeygui-designer', version: '1.0.0' };
 /** 工具名 → 扩展的 HTTP 端点。转发层不定义行为，只定义命名。 */
 const ROUTES = {
     validate_hml: '/api/validate-hml',
+    get_diagnostics: '/api/diagnostics',
     generate_code: '/api/codegen',
     build: '/api/build',
     build_status: '/api/build/status',
@@ -69,6 +70,21 @@ const TOOLS = [
                     type: 'string',
                     description: 'Raw HML to validate. Without a project root, asset and engine checks are skipped.',
                 },
+            },
+        },
+    },
+    {
+        name: 'get_diagnostics',
+        description:
+            'Get the latest auto-validation results for every HML file the editor has seen. The extension ' +
+            'validates on save and on disk changes anyway, so this is cheaper than calling validate_hml once ' +
+            'per file. Returns { files: [{ file, errors, warnings, findings }], totals }. Only files that were ' +
+            'saved or edited since VS Code started are included; use validate_hml for content that has not ' +
+            'been written to disk yet.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                file: { type: 'string', description: 'Only return this file, e.g. ui/main.hml.' },
             },
         },
     },
@@ -293,15 +309,12 @@ async function callTool(name, args) {
 
     let response;
     try {
-        response = await post(route, body);
+        // diagnostics 是 GET 端点
+        response = name === 'get_diagnostics'
+            ? await get(body.file ? `${route}?file=${encodeURIComponent(body.file)}` : route)
+            : await post(route, body);
     } catch (error) {
-        return {
-            content: [{
-                type: 'text',
-                text: `Cannot reach HoneyGUI Designer at ${HOST}:${PORT}. Is VS Code running with the extension active? (${error.message})`,
-            }],
-            isError: true,
-        };
+        return unreachable(error);
     }
 
     const ok = response.json && response.json.success !== false;
