@@ -5,6 +5,7 @@ import { spawn, exec, ChildProcess } from 'child_process';
 import { RunnerStatus, RunnerListener } from '../common/RunnerStatus';
 import { EnvironmentChecker } from './EnvironmentChecker';
 import { BuildManager } from './BuildManager';
+import { CompilerDiagnostic, parseCompilerDiagnostics } from '../services/CompilerDiagnostics';
 import { CodeGenerator } from '../services/CodeGenerator';
 import { CodeGenerationService } from '../services/CodeGenerationService';
 import { ProjectValidationReporter } from '../services/ProjectValidationReporter';
@@ -22,6 +23,13 @@ export interface SimulationFlow {
     codegen?: boolean;
     /** 编译并运行仿真器 */
     simulate?: boolean;
+    /**
+     * 是否真的启动仿真器（仅 simulate 阶段生效，缺省 true）。
+     *
+     * 置为 false 时只做到编译为止，用于「编译检查」：AI 或 CI 只想知道代码能不能编过、
+     * 错在哪一行，不需要弹出一个窗口，也不该占着进程。
+     */
+    run?: boolean;
     /**
      * 运行方式（仅在 simulate 阶段生效）
      * - task：以 VS Code 任务方式运行，输出进任务终端（默认）
@@ -56,11 +64,25 @@ export class SimulationRunner {
     private isCancelled: boolean = false; // 标记是否已取消（用于中止启动流程）
     private debugSession: vscode.DebugSession | null = null; // 当前调试会话
     private debugSessionListener: vscode.Disposable | null = null; // 调试会话结束监听器
+    /** 本次构建的原始输出（SCons / CMake / gcc），用于解析结构化诊断 */
+    private buildLog: string[] = [];
+    /** 是否把输出面板弹到前台；API 触发的构建不该抢焦点 */
+    private showOutput: boolean = true;
 
     constructor(projectRoot: string, sdkPath: string, outputChannel: vscode.OutputChannel) {
         this.projectRoot = projectRoot;
         this.sdkPath = sdkPath;
         this.outputChannel = outputChannel;
+    }
+
+    /**
+     * 本次构建的结构化诊断。
+     *
+     * 编译失败时调用方只能拿到一句 exit code，这里把它拆成
+     * 「文件:行:列 严重级别 消息」。没有输出时返回空数组。
+     */
+    getDiagnostics(): CompilerDiagnostic[] {
+        return parseCompilerDiagnostics(this.buildLog, this.projectRoot);
     }
 
     /**
@@ -79,15 +101,18 @@ export class SimulationRunner {
      * - simulate: 编译并运行仿真器
      * 未勾选的阶段不会执行。
      */
-    async start(options?: { flow?: SimulationFlow }): Promise<void> {
+    async start(options?: { flow?: SimulationFlow; showOutput?: boolean }): Promise<void> {
         this.isCancelled = false;
+        this.showOutput = options?.showOutput ?? true;
         const flow = {
             convert: options?.flow?.convert ?? true,
             codegen: options?.flow?.codegen ?? true,
             simulate: options?.flow?.simulate ?? true,
+            run: options?.flow?.run ?? true,
             runMode: options?.flow?.runMode ?? 'task' as 'task' | 'debug',
             convertTargets: options?.flow?.convertTargets,
         };
+        this.buildLog = [];
         // 需要准备 build 目录的场景：资源转换（产物输出）或仿真（编译）
         const needBuildDir = flow.convert || flow.simulate;
 
@@ -106,8 +131,10 @@ export class SimulationRunner {
                 }
                 // LVGL 的资源转换在仿真流程内部统一完成
                 if (flow.simulate) {
-                    await this.startLvglSimulation(flow.runMode === 'debug');
-                    this.isRunning = true;
+                    await this.startLvglSimulation(flow.runMode === 'debug', flow.run);
+                    if (flow.run) {
+                        this.isRunning = true;
+                    }
                     this.listener?.onSuccess?.();
                 } else if (flow.convert) {
                     this.log(vscode.l10n.t('LVGL converts resources during simulation; enable Simulate to convert.'));
@@ -169,6 +196,13 @@ export class SimulationRunner {
 
                 await this.compile();
                 this.throwIfCancelled();
+
+                if (!flow.run) {
+                    // 只要编译结果：不启动仿真器，避免为一次检查占用窗口和进程
+                    this.log(vscode.l10n.t('Compilation finished; the simulator was not started'));
+                    this.listener?.onSuccess?.();
+                    return;
+                }
 
                 // 运行方式：debug 走调试会话，其余走任务终端
                 if (flow.runMode === 'debug') {
@@ -382,7 +416,12 @@ export class SimulationRunner {
             throw new Error(vscode.l10n.t('Build manager is not initialized'));
         }
 
-        await this.buildManager.compile();
+        try {
+            await this.buildManager.compile(this.showOutput);
+        } finally {
+            // 失败时也要拿到输出，否则诊断为空、调用方还是只有 exit code
+            this.buildLog.push(...this.buildManager.getCompileLog());
+        }
     }
 
     /**
@@ -647,7 +686,7 @@ export class SimulationRunner {
     /**
      * 启动 LVGL 仿真（基于 honeygui-design/lvgl-pc）
      */
-    private async startLvglSimulation(debug: boolean = false): Promise<void> {
+    private async startLvglSimulation(debug: boolean = false, run: boolean = true): Promise<void> {
         const lvglPcRoot = this.getLvglPcRoot();
         this.log(vscode.l10n.t('Using LVGL PC project: {0}', lvglPcRoot));
 
@@ -699,6 +738,11 @@ export class SimulationRunner {
         await this.runCommand('cmake', ['--build', 'build', '-j4'], lvglPcRoot, vscode.l10n.t('LVGL PC build failed'));
 
         this.syncLvglAssetsToBuild(lvglPcRoot);
+
+        if (!run) {
+            this.log(vscode.l10n.t('Compilation finished; the simulator was not started'));
+            return;
+        }
 
         const exeName = process.platform === 'win32' ? 'lvgl_pc.exe' : 'lvgl_pc';
         const exePath = path.join(lvglPcRoot, 'build', exeName);
@@ -937,29 +981,20 @@ export class SimulationRunner {
                 windowsHide: true
             });
 
-            child.stdout?.on('data', (data) => {
-                const text = data.toString().trim();
-                if (text) {
-                    text.split('\n').forEach((line: string) => {
-                        const trimmed = line.trim();
-                        if (trimmed) {
-                            this.log(trimmed);
-                        }
-                    });
+            const collect = (data: Buffer): void => {
+                for (const line of data.toString().split('\n')) {
+                    const trimmed = line.trim();
+                    if (!trimmed) {
+                        continue;
+                    }
+                    // 编译器把诊断写到 stderr，构建器把汇总写到 stdout，两边都要留
+                    this.buildLog.push(trimmed);
+                    this.log(trimmed);
                 }
-            });
+            };
 
-            child.stderr?.on('data', (data) => {
-                const text = data.toString().trim();
-                if (text) {
-                    text.split('\n').forEach((line: string) => {
-                        const trimmed = line.trim();
-                        if (trimmed) {
-                            this.log(trimmed);
-                        }
-                    });
-                }
-            });
+            child.stdout?.on('data', collect);
+            child.stderr?.on('data', collect);
 
             child.on('error', (err) => {
                 reject(new Error(`${errorPrefix}: ${err.message}`));

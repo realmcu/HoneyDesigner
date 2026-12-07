@@ -121,6 +121,14 @@ export class BuildCore {
     private conversionCache: ConversionCache | undefined;
 
     /**
+     * 最近一次编译的原始输出（stdout + stderr 按到达顺序）。
+     *
+     * 日志是给人看的，这里留一份给调用方做结构化解析——AI 拿不到输出通道，
+     * 只能靠 exit code 判断失败，不知道错在哪个文件第几行。
+     */
+    private compileLog: string[] = [];
+
+    /**
      * 当前正在转换的资源根。convertAssets 按根顺序执行，转换期间非空。
      *
      * 转换链路上有十多个方法（scanAssets / addAlwaysConvertAssets /
@@ -1146,8 +1154,14 @@ Return('objs')
         }
     }
 
+    /** 最近一次编译的原始输出行（用于结构化诊断解析） */
+    getCompileLog(): readonly string[] {
+        return this.compileLog;
+    }
+
     async compile(): Promise<void> {
         this.logger.log(vscode.l10n.t('Starting compilation...'));
+        this.compileLog = [];
 
         return new Promise((resolve, reject) => {
             const compileProcess = spawn('scons', ['-j4'], {
@@ -1166,10 +1180,12 @@ Return('objs')
                 for (const line of lines) {
                     const trimmed = line.trim();
                     if (!trimmed) continue;
-                    
+
                     // 过滤掉不需要的日志
                     if (trimmed.includes('Warning: Command is too long')) continue;
-                    
+
+                    this.compileLog.push(trimmed);
+
                     // 显示所有编译信息
                     if (trimmed.startsWith('CC ') || trimmed.startsWith('Compiling ')) {
                         compiledCount++;
@@ -1205,7 +1221,9 @@ Return('objs')
                     const trimmed = line.trim();
                     if (!trimmed) continue;
                     if (trimmed.includes('Warning: Command is too long')) continue;
-                    
+
+                    this.compileLog.push(trimmed);
+
                     // 检测是否是警告相关的行
                     if (trimmed.includes('warning:')) {
                         isInWarningContext = true;

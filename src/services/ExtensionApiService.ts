@@ -104,6 +104,27 @@ export class ExtensionApiService implements vscode.Disposable {
         },
         // 仿真相关
         {
+            endpoint: 'POST /api/build',
+            method: 'POST',
+            command: 'honeygui.build.start',
+            title: 'Build (background)',
+            description: 'Start a compile-only build in the background and return a jobId immediately. ' +
+                'Poll GET /api/build/status?id=... for {state, result:{success, diagnostics}}. ' +
+                'Send {"wait": true} to block instead and get the result in one response.',
+            args: ['wait?: boolean'],
+            needsUI: false
+        },
+        {
+            endpoint: 'GET /api/build/status',
+            method: 'GET',
+            command: 'honeygui.build.status',
+            title: 'Build Status',
+            description: 'Get a background build job by id (or the latest one). state is running/succeeded/failed; ' +
+                'result carries success and structured diagnostics (file/line/column/severity/message).',
+            args: ['id?: string'],
+            needsUI: false
+        },
+        {
             endpoint: 'POST /api/simulation/run',
             method: 'POST',
             command: 'honeygui.simulation',
@@ -264,6 +285,14 @@ export class ExtensionApiService implements vscode.Disposable {
         // SVG 栅格化（图标取材管线）
         if (method === 'POST' && url === '/api/svg-to-image') {
             return this.handleSvgToImage(req, res);
+        }
+
+        // 只编译不运行，返回结构化诊断
+        if (method === 'POST' && url === '/api/build') {
+            return this.handleBuild(req, res);
+        }
+        if (method === 'GET' && url.startsWith('/api/build/status')) {
+            return this.handleBuildStatus(req, res);
         }
 
         // 命令列表
@@ -688,6 +717,45 @@ export class ExtensionApiService implements vscode.Disposable {
     }
 
     // ==================== 仿真相关 ====================
+
+    /**
+     * POST /api/build - 只编译不运行，返回结构化诊断
+     *
+     * 给 AI 自检用：仿真会弹窗口并占住进程，而这里只回答「能不能编过、错在哪」。
+     * 响应里有 success（编译是否通过）和 diagnostics（文件/行/列/级别/消息）。
+     */
+    private async handleBuild(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        let body: any = {};
+        try {
+            body = await this.readBody(req);
+        } catch {
+            // 没有请求体等价于 {}：默认走后台模式
+        }
+
+        // interactive: false —— 多工作区且没打开 HML 时直接失败并说明原因，
+        // 不弹 QuickPick；HTTP 调用方没法回答弹窗，只会一直挂着。
+        //
+        // 默认后台：立刻返回 jobId，编译在子进程里继续，调用方用 /api/build/status 查。
+        // 一次全量编译要几分钟，同步等结果会让客户端超时，而超时之后结果就再也拿不到了。
+        // `{"wait": true}` 保留同步语义，给简单脚本和 CI 用。
+        const command = body?.wait === true ? 'honeygui.build' : 'honeygui.build.start';
+        await this.executeCommand(command, res, [{ interactive: false }]);
+    }
+
+    /**
+     * GET /api/build/status?id=build-1 - 查后台构建状态
+     *
+     * 不带 id 时返回最近一个任务。state 为 running / succeeded / failed；
+     * 结束时 result 里是 { success, diagnostics, message }。
+     */
+    private async handleBuildStatus(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        const url = req.url || '';
+        const queryIndex = url.indexOf('?');
+        const params = new URLSearchParams(queryIndex >= 0 ? url.slice(queryIndex + 1) : '');
+        const jobId = params.get('id') || undefined;
+
+        await this.executeCommand('honeygui.build.status', res, [jobId]);
+    }
 
     /**
      * POST /api/simulation/run - 运行仿真

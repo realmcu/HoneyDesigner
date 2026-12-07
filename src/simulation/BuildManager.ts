@@ -41,8 +41,14 @@ export class BuildManager extends BuildCore {
         this.ownsOutputChannel = !outputChannel; // 只有自己创建的才负责关闭
     }
 
-    async compile(): Promise<void> {
-        this.outputChannel.show(true);
+    /**
+     * @param showOutput 是否把输出面板弹到前台。API 触发的编译传 false，
+     *                   否则每次自检都会把用户的编辑器切走。
+     */
+    async compile(showOutput: boolean = true): Promise<void> {
+        if (showOutput) {
+            this.outputChannel.show(true);
+        }
         await super.compile();
     }
 

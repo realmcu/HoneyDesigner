@@ -5,6 +5,16 @@ import * as fs from 'fs';
 import { SimulationRunner, SimulationFlow } from './SimulationRunner';
 import { ProjectUtils } from '../utils/ProjectUtils';
 import { StatusBarManager } from '../ui/StatusBarManager';
+import type { CompilerDiagnostic } from '../services/CompilerDiagnostics';
+import { BuildJobStore, BuildJob } from '../services/BuildJobStore';
+
+/** 只编译不运行的结果：成功与否 + 结构化诊断 */
+export interface BuildResult {
+    success: boolean;
+    diagnostics: CompilerDiagnostic[];
+    /** 失败时的概括信息（诊断列表之外，例如工具链缺失） */
+    message?: string;
+}
 
 /**
  * 编译仿真服务
@@ -16,6 +26,8 @@ export class SimulationService {
     private runner: SimulationRunner | null = null;
     private outputChannel: vscode.OutputChannel;
     private isRunning: boolean = false;
+    /** 后台构建任务：一次编译可能几分钟，不能让 HTTP 请求干等着 */
+    private readonly buildJobs = new BuildJobStore<BuildResult>();
 
     constructor(context: vscode.ExtensionContext) {
         this.context = context;
@@ -69,6 +81,30 @@ export class SimulationService {
             })
         );
 
+        // 只编译不运行，返回结构化诊断。
+        // 只在被显式调用时执行：它跑一次全量/增量编译，不该进任何自动流程
+        // （保存、校验、生成都不会触发它）。
+        this.context.subscriptions.push(
+            vscode.commands.registerCommand('honeygui.build', async (options?: { interactive?: boolean }) => {
+                return this.buildOnly(options);
+            })
+        );
+
+        // 后台构建：立刻返回任务号，之后用 honeygui.build.status 查
+        this.context.subscriptions.push(
+            vscode.commands.registerCommand('honeygui.build.start', async (options?: { interactive?: boolean }) => {
+                const job = this.startBuildJob(options);
+                return { jobId: job.id, state: job.state, startedAt: job.startedAt };
+            })
+        );
+
+        this.context.subscriptions.push(
+            vscode.commands.registerCommand('honeygui.build.status', async (jobId?: string) => {
+                const job = jobId ? this.getBuildJob(jobId) : this.buildJobs.latest();
+                return job ?? null;
+            })
+        );
+
         // 停止编译仿真
         this.context.subscriptions.push(
             vscode.commands.registerCommand('honeygui.simulation.stop', async () => {
@@ -110,6 +146,13 @@ export class SimulationService {
         };
         // 不含仿真阶段时，流程结束即完成，不进入"运行中"状态
         const willSimulate = flow.simulate;
+
+        // 后台编译检查与仿真写的是同一个 build/ 目录，不能并发
+        if (this.buildJobs.latest()?.state === 'running') {
+            vscode.window.showWarningMessage(vscode.l10n.t('A background build is in progress. Try again when it finishes.'));
+            this.broadcastOperationComplete();
+            return;
+        }
 
         try {
             // 获取项目根目录
@@ -158,6 +201,66 @@ export class SimulationService {
                 this.broadcastOperationComplete();
             }
         }
+    }
+
+    /**
+     * 只编译不启动仿真器，返回结构化诊断。
+     *
+     * 给 HTTP API / AI 自检用：它只想知道「能不能编过、错在哪一行」，
+     * 不需要弹出仿真窗口，也不该为此占用一个进程。不弹错误对话框——
+     * 失败信息通过返回值交给调用方，由它决定怎么呈现。
+     */
+    async buildOnly(options?: { interactive?: boolean }): Promise<BuildResult> {
+        // 默认非交互：这个入口是给 API 用的，弹窗没人能回答
+        const interactive = options?.interactive ?? false;
+
+        // 仿真正在编译或运行：它占着 build/ 目录（运行中的 exe 还会被锁住），不能同时编
+        if (this.runner) {
+            return {
+                success: false,
+                diagnostics: [],
+                message: 'A simulation is running or being built. Stop it first (POST /api/simulation/stop), then build again.',
+            };
+        }
+        const { root: projectRoot, error } = await this.resolveProjectRoot(interactive);
+        if (!projectRoot) {
+            return { success: false, diagnostics: [], message: error || 'Cannot find project root (project.json)' };
+        }
+
+        const libSimPath = path.join(this.context.extensionPath, 'lib', 'sim');
+        const runner = new SimulationRunner(projectRoot, libSimPath, this.outputChannel);
+        runner.setListener({ onLog: (message: string) => this.outputChannel.appendLine(message) });
+
+        try {
+            await runner.start({
+                flow: { convert: true, codegen: true, simulate: true, run: false },
+                // 不抢焦点：编译输出照常写进通道，但不把面板弹出来
+                showOutput: interactive,
+            });
+            return { success: true, diagnostics: runner.getDiagnostics() };
+        } catch (error) {
+            return {
+                success: false,
+                diagnostics: runner.getDiagnostics(),
+                message: error instanceof Error ? error.message : String(error),
+            };
+        } finally {
+            runner.dispose();
+        }
+    }
+
+    /**
+     * 启动后台构建，立刻返回任务。
+     *
+     * 已有构建在跑时返回的是那一个（同一时刻只允许一个构建，见 BuildJobStore）。
+     */
+    startBuildJob(options?: { interactive?: boolean }): BuildJob<BuildResult> {
+        return this.buildJobs.start(() => this.buildOnly(options));
+    }
+
+    /** 查后台构建状态；id 为空时返回最近一个任务 */
+    getBuildJob(jobId?: string): BuildJob<BuildResult> | undefined {
+        return jobId ? this.buildJobs.get(jobId) : this.buildJobs.latest();
     }
 
     /**
@@ -226,9 +329,24 @@ export class SimulationService {
     }
 
     /**
-     * 获取项目根目录
+     * 获取项目根目录（交互式：找不到时弹错误提示）
      */
     private async getProjectRoot(): Promise<string | undefined> {
+        const { root, error } = await this.resolveProjectRoot(true);
+        if (!root && error) {
+            vscode.window.showErrorMessage(error);
+        }
+        return root;
+    }
+
+    /**
+     * 解析项目根目录。
+     *
+     * `interactive` 为 false 时绝不弹窗：多工作区又没打开任何 HML 时直接失败并说明原因，
+     * 而不是弹一个 QuickPick 等人选——HTTP API 的调用方（AI、脚本）没法回答弹窗，
+     * 等到超时也拿不到结果。
+     */
+    private async resolveProjectRoot(interactive: boolean): Promise<{ root?: string; error?: string }> {
         // 1. 优先使用当前编辑器所在项目
         const activeEditor = vscode.window.activeTextEditor;
         if (activeEditor) {
@@ -237,7 +355,7 @@ export class SimulationService {
             const projectRoot = ProjectUtils.findProjectRoot(filePath);
             if (projectRoot) {
                 this.outputChannel.appendLine(`[Debug] Found project root from active editor: ${projectRoot}`);
-                return projectRoot;
+                return { root: projectRoot };
             }
         } else {
             this.outputChannel.appendLine('[Debug] No active editor');
@@ -246,8 +364,7 @@ export class SimulationService {
         // 2. 尝试从工作区查找
         const workspaceFolders = vscode.workspace.workspaceFolders;
         if (!workspaceFolders || workspaceFolders.length === 0) {
-            vscode.window.showErrorMessage(vscode.l10n.t('No workspace opened'));
-            return undefined;
+            return { error: vscode.l10n.t('No workspace opened') };
         }
 
         this.outputChannel.appendLine(`[Debug] Workspace folders count: ${workspaceFolders.length}`);
@@ -263,15 +380,15 @@ export class SimulationService {
             
             if (fs.existsSync(projectJsonPath)) {
                 this.outputChannel.appendLine(`[Debug] Found project.json in workspace root`);
-                return workspaceRoot;
+                return { root: workspaceRoot };
             }
-            
+
             // 如果不是，尝试向上查找
             this.outputChannel.appendLine(`[Debug] project.json not found in workspace root, searching upward...`);
             const foundRootUpward = ProjectUtils.findProjectRoot(workspaceRoot);
             if (foundRootUpward) {
                 this.outputChannel.appendLine(`[Debug] Found project root upward: ${foundRootUpward}`);
-                return foundRootUpward;
+                return { root: foundRootUpward };
             }
 
             // 如果向上没找到，尝试递归向下查找
@@ -279,11 +396,21 @@ export class SimulationService {
             const foundRootDownward = ProjectUtils.findProjectRootRecursive(workspaceRoot);
             if (foundRootDownward) {
                 this.outputChannel.appendLine(`[Debug] Found project root downward: ${foundRootDownward}`);
-                return foundRootDownward;
+                return { root: foundRootDownward };
             }
 
             this.outputChannel.appendLine(`[Debug] No project root found`);
-            return undefined;
+            return { error: vscode.l10n.t('Cannot find project root (project.json)') };
+        }
+
+        // 多个工作区：交互模式让用户选，非交互模式必须直接失败——弹窗没人能回答
+        if (!interactive) {
+            return {
+                error: vscode.l10n.t(
+                    'Ambiguous project root: {0} workspace folders are open and no .hml file is active. Open the target project folder as the only workspace folder, or open a file from it first.',
+                    String(workspaceFolders.length)
+                )
+            };
         }
 
         // 多个工作区，让用户选择
@@ -304,15 +431,16 @@ export class SimulationService {
         });
 
         if (!selected) {
-            return undefined;
+            return { error: vscode.l10n.t('No project selected') };
         }
 
         const workspaceRoot = selected.folder.uri.fsPath;
         const projectJsonPath = path.join(workspaceRoot, 'project.json');
         if (fs.existsSync(projectJsonPath)) {
-            return workspaceRoot;
+            return { root: workspaceRoot };
         }
-        return ProjectUtils.findProjectRoot(workspaceRoot);
+        const found = ProjectUtils.findProjectRoot(workspaceRoot);
+        return found ? { root: found } : { error: vscode.l10n.t('Cannot find project root (project.json)') };
     }
 
     /**
