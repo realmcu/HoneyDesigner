@@ -143,9 +143,27 @@ curl -X POST http://localhost:38912/api/validate-hml \
 Windows PowerShell 中 `curl` 是 `Invoke-WebRequest` 的别名，要写 `curl.exe`；body 含引号时
 写入文件再用 `--data-binary @file`，详见 `references/http-api.md`。
 
-验证器覆盖的是结构规则：XML 语法、meta/view、id 唯一与格式、嵌套、`hg_view` 不嵌套、
-资源路径格式、入口唯一，以及 `hg_view` id 与 `switchView` 目标的警告。它**不检查**组件是否适用当前引擎、
-属性名是否存在、资源文件是否真实存在，这三项需要自查。
+验证器覆盖：XML 语法、meta/view、id 唯一与格式、嵌套、`hg_view` 不嵌套、资源路径格式、
+入口唯一、`hg_view` id 与 `switchView` 目标，以及三项需要工程上下文的检查——组件是否适用当前
+`targetEngine`、`src`/`imageOn`/`imageOff`/`fontFile` 指向的文件是否真实存在、文本组件有没有
+`fontFile`。
+
+后三项只在按 `filePath` 校验（或另外给出工程根目录）时执行；只传 `hmlContent` 时没有任何工程
+上下文，校验器会给一条警告说明资源未检查。**改完文件请按 `filePath` 校验**。
+
+不需要工程上下文的三项：
+
+- **属性名拼写**：和规范里的某个属性名只差一两个字符时报出来（`fontSiz` → `fontSize`），
+  `w`/`h` 这种解析器不认的简写也会报——它们会让尺寸静默退回默认的 100×40。
+- **可点区域过小**：可点组件最短边小于 32px，且没有一个足够大的可点祖先把它包住。
+- **可点内容出屏 / 互相遮挡**：可点的组件超出所属 `hg_view`，或被同层后绘制的可点组件
+  完全盖住。装饰元素出界、滚动容器里的内容、带动画的组件都不算。
+
+布局类只给警告：单元是像素而不是 pt，需要判断「是不是故意的」的场合一律不报。
+
+**不检查**的是：拼错的 `on*` 属性（解析器在解析阶段就把所有 `on*` 属性丢弃，事件只认
+`<events>` 子节点，所以这类写法到不了校验器，写了也永远不会生效——不要用 `onClick="fn"`）、
+以及任意未知属性（规范允许未知属性原样保留，可能是有意的）。
 
 服务连不上时按上述规则人工核对，并在交付时说明本次没有执行自动校验。
 
@@ -162,6 +180,37 @@ curl -X POST http://localhost:38912/api/simulation/stop
 ```
 
 判断画面是否正确要看仿真窗口或截图，API 返回成功只代表启动了。
+
+只想知道「能不能编过、错在哪一行」时用编译检查，不要开仿真——它不弹窗口，同步等编译跑完，
+把编译器输出整理成 `{severity, file, line, column, message}`：
+
+```bash
+# 起一个后台构建任务，立刻返回 jobId
+curl -X POST http://localhost:38912/api/build
+
+# 轮询到 state 不是 running 为止
+curl "http://localhost:38912/api/build/status?id=build-1"
+```
+
+编译在子进程里跑，不阻塞 VS Code。默认后台模式，因为一次全量编译要几分钟——同步等结果会让
+HTTP 客户端超时，而超时之后结果就再也拿不到了。轮询到 `state` 变成 `succeeded`/`failed` 后，
+看 `result.success` 和 `result.diagnostics`，不要只看 exit code。
+（简单脚本可以发 `{"wait": true}` 直接同步拿结果。）
+
+**编译是按需的，不要放进每次改动的循环里。** 它跑的是真实的 SCons / CMake 构建：首次要转换
+全部资源并重编全部文件，可能几分钟；之后是增量编译，但也远慢于校验。日常循环应该是
+
+1. 改 HML
+2. `POST /api/validate-hml`（毫秒级）→ 修到干净
+3. **只在需要确认编译能不能过时**才 `POST /api/build`——比如改了生成的 C 依赖、
+   `user/` 下的回调函数签名、资源引用的格式；交付前跑一次
+4. 编译通过后再 `POST /api/simulation/run` 看效果
+
+纯布局、文案、配色、图片替换这类改动，第 2 步干净就可以交付，不必编译。
+
+如果客户端支持 MCP，扩展安装目录下的 `scripts/honeygui-mcp.js` 把上述端点包成了 5 个工具
+（`validate_hml` / `generate_code` / `build` / `run_simulation` / `stop_simulation`），
+配置方式见 `references/http-api.md`。
 
 ## 从设计器选区编辑（Copy for AI）
 

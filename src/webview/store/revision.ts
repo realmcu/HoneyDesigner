@@ -8,8 +8,6 @@
  * - docRevision：当前有效内容的版本，内容变化时递增。保存**不**递增它。
  * - persistedRevision：已完成落盘的版本。由保存回执带回的、**实际写入的**版本
  *   推进，不能读回执到达时的「当前」版本——否则保存窗口内的新编辑会被误标为已保存。
- *
- * 详见 docs/superpowers/specs/2026-11-16-ai-collaboration-closed-loop-design.md §2。
  */
 
 import type { Component } from '../types';

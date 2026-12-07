@@ -117,6 +117,14 @@ curl http://localhost:38912/api/version
 
 验证 HML XML 内容或文件的合法性。
 
+方法 2（`filePath`）能定位工程根目录，因此多执行三项需要工程上下文的检查：组件是否适用
+`project.json` 里的 `targetEngine`、`src`/`imageOn`/`imageOff`/`fontFile` 指向的文件是否真实存在、
+文本组件有没有 `fontFile`。方法 1（`hmlContent`）没有工程上下文，这三项跳过——如果内容引用了
+资源，响应里会多一条 `warnings` 说明未检查。**改完文件后请用方法 2 复核。**
+
+另外三种检查不看工程上下文，两种方法都会执行，只产出 `warnings`：属性名拼写（含 `w`/`h`
+这类解析器不认的简写）、可点区域小于 32px 且没有更大的可点祖先、可点内容出屏或被同层完全遮挡。
+
 #### 方法 1：验证 HML 内容字符串
 
 **请求**：
@@ -157,7 +165,14 @@ curl -X POST http://localhost:38912/api/validate-hml \
       "资源路径格式验证（图像 assets/ 开头、字体 / 开头）",
       "Entry View 唯一性验证（必须有且只有一个 entry=\"true\"）",
       "hg_view id 必填警告验证",
-      "switchView 跳转目标存在性警告验证"
+      "switchView 跳转目标存在性警告验证",
+      "目标引擎支持验证（honeygui 下不可用的组件）",
+      "资源文件存在性验证（src/imageOn/imageOff/fontFile）",
+      "文本组件字体检查",
+      "可点区域尺寸检查",
+      "内容出屏检查",
+      "可点区域互相遮挡检查",
+      "属性名拼写检查"
     ]
   }
 }
@@ -180,6 +195,17 @@ curl -X POST http://localhost:38912/api/validate-hml \
         "message": "Image resource path must start with 'assets/', got: '/logo.bin'",
         "componentId": "img1",
         "attribute": "src"
+      },
+      {
+        "type": "reference",
+        "message": "'src=\"assets/logo.png\"' refers to a file that does not exist in the project assets",
+        "componentId": "img_logo",
+        "attribute": "src"
+      },
+      {
+        "type": "engine",
+        "message": "'hg_video' is not supported by the lvgl engine — it is generated as a placeholder and renders nothing",
+        "componentId": "vid_intro"
       }
     ],
     "warnings": [],
@@ -195,7 +221,8 @@ curl -X POST http://localhost:38912/api/validate-hml \
 | `syntax` | XML 语法错误 |
 | `structure` | 文档结构错误（缺少 meta/view，嵌套规则等）|
 | `attribute` | 属性格式错误（路径格式、尺寸等）|
-| `reference` | 引用错误（ID 重复、ID 不存在等）|
+| `reference` | 引用错误（ID 重复、ID 不存在、资源文件不存在）|
+| `engine` | 组件在项目 `targetEngine` 下不可用 |
 
 #### 参数说明
 
@@ -235,7 +262,70 @@ curl -X POST http://localhost:38912/api/codegen
 
 ---
 
-### 5. POST /api/simulation/run
+### 5. POST /api/build
+
+只编译，不启动仿真器。返回结构化诊断。
+
+`/api/simulation/run` 是「编译 + 弹窗口运行」，响应立刻返回、失败原因分散在 VS Code 的输出通道里。
+AI 只想知道「能不能编过、错在哪一行」时用这个：它把 gcc / MinGW / CMake / SCons 的输出收敛成
+诊断列表。
+
+**默认后台**：立刻返回任务号，编译在子进程里继续，之后轮询状态。一次全量编译要几分钟，
+同步等结果会让客户端超时——而超时之后结果就再也拿不到了。
+
+```bash
+# 1. 起一个构建任务
+curl -X POST http://localhost:38912/api/build
+# → { "success": true, "data": { "jobId": "build-1", "state": "running", "startedAt": 1796376000000 } }
+
+# 2. 轮询（不带 id 时返回最近一个任务）
+curl "http://localhost:38912/api/build/status?id=build-1"
+```
+
+**状态响应（编译失败）**：
+```json
+{
+  "success": true,
+  "data": {
+    "id": "build-1",
+    "state": "failed",
+    "startedAt": 1796376000000,
+    "finishedAt": 1796376180000,
+    "result": {
+      "success": false,
+      "message": "Compilation failed, exit code: 1",
+      "diagnostics": [
+        { "severity": "error", "file": "src/main.c", "line": 42, "column": 9, "message": "'gui_init' undeclared (first use in this function)" },
+        { "severity": "error", "message": "undefined reference to 'gui_init'" },
+        { "severity": "warning", "file": "src/render.c", "line": 88, "message": "unused variable 'tmp'" }
+      ]
+    }
+  }
+}
+```
+
+- `state` 是 `running` / `succeeded` / `failed`；`failed` 表示任务本身炸了（看 `error`），
+  编译失败是 `succeeded` + `result.success: false`。
+- `file` 是相对工程根的 POSIX 路径；链接器报不出位置时只有 `message`。
+- 已有构建在跑时，再发一次 `POST /api/build` 返回的是同一个 `jobId`——两次编译会往同一个
+  build 目录里写。
+
+**同步模式**（简单脚本、CI 用）：请求体带 `{"wait": true}`，连接会挂到编译结束，
+一次拿到 `{ success, message, diagnostics }`。
+
+首次编译要转换全部资源并重编全部文件，可能需要几分钟；之后是增量编译。
+
+**按需调用，不要每改一次都跑。** 它跑的是真实构建，不是静态检查。日常循环用
+`/api/validate-hml`（毫秒级）把所有 HML 层面的问题清掉；只有改动会影响编译产物时才调
+`/api/build`（生成代码的依赖、`user/` 下的回调签名、资源格式），以及交付前跑一次。
+纯布局、文案、配色改动不需要编译。
+
+另外这个端点会「失败」而不是「弹窗」：多工作区且没有打开任何 HML 时，它直接返回
+`data.message` 说明项目根目录有歧义，不会挂一个 QuickPick 等用户选。
+
+---
+
+### 6. POST /api/simulation/run
 
 运行 GUI 仿真。
 
@@ -257,7 +347,7 @@ curl -X POST http://localhost:38912/api/simulation/run
 
 ---
 
-### 6. POST /api/simulation/stop
+### 7. POST /api/simulation/stop
 
 停止运行中的仿真。
 
@@ -279,7 +369,7 @@ curl -X POST http://localhost:38912/api/simulation/stop
 
 ---
 
-### 7. POST /api/svg-to-image
+### 8. POST /api/svg-to-image
 
 把 SVG 字符串栅格化为 PNG，写入项目 `assets/`，返回供 HML 引用的路径。
 图标取材完整流程见 `references/icon-sourcing.md`：从 Iconify 检索现成矢量图 → 清洗 → 交本端点栅格化。
@@ -334,6 +424,8 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `POST /api/open-designer` | 在设计器中打开 HML | 否（需 filePath）|
 | `POST /api/open-text-editor` | 在文本编辑器中打开 HML | 否（需 filePath）|
 | `POST /api/codegen` | 生成 C 代码 | 否 |
+| `POST /api/build` | 只编译不运行，起后台任务并返回 jobId | 否 |
+| `GET /api/build/status` | 查后台构建状态与结构化诊断 | 否 |
 | `POST /api/simulation/run` | 运行仿真 | 否 |
 | `POST /api/simulation/debug` | 调试仿真 | 否 |
 | `POST /api/simulation/stop` | 停止仿真 | 否 |
@@ -342,6 +434,43 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `POST /api/environment/refresh` | 刷新环境检查 | 否 |
 | `POST /api/validate-hml` | 验证 HML | 否 |
 | `POST /api/svg-to-image` | SVG 栅格化为 PNG 写入 assets/ | 否（需打开项目）|
+
+---
+
+## MCP 转发（可选）
+
+扩展安装目录下带一个零依赖的 MCP 转发层 `scripts/honeygui-mcp.js`。它只把上面的 HTTP 端点
+包成工具，不复制任何业务逻辑——端点能做什么，工具就能做什么。
+
+支持 MCP 的客户端（Claude Code、Cursor 等）可直接配置：
+
+```json
+{
+  "mcpServers": {
+    "honeygui": {
+      "command": "node",
+      "args": ["<扩展安装目录>/scripts/honeygui-mcp.js"]
+    }
+  }
+}
+```
+
+提供的 6 个工具：
+
+| 工具 | 对应端点 | 说明 |
+|------|----------|------|
+| `validate_hml` | `POST /api/validate-hml` | 参数 `filePath` 或 `hmlContent` |
+| `generate_code` | `POST /api/codegen` | 由 HML 生成 C |
+| `build` | `POST /api/build` | 起后台构建，内部最多等 120 秒（`waitSeconds` 可调） |
+| `build_status` | `GET /api/build/status` | 按 jobId 收结果；不带 id 取最近一个 |
+| `run_simulation` | `POST /api/simulation/run` | 编译并启动仿真器 |
+| `stop_simulation` | `POST /api/simulation/stop` | 停止仿真器 |
+
+`build` 超时未完成时会把 `jobId` 交回，再调 `build_status` 收结果——不会让工具调用等到超时、
+丢掉已经跑完的结果。
+
+前置条件：VS Code 里扩展正在运行。端口用环境变量 `HONEYGUI_API_PORT` 覆盖（默认 38912）。
+连不上时工具会返回一条明确的错误文本，不会静默失败。
 
 ---
 
@@ -390,12 +519,14 @@ curl -X POST http://localhost:38912/api/validate-hml \
 
 # 4. 修复 errors 后重新验证，直到 valid 为 true
 
-# 5. 生成 C 代码
-curl -X POST http://localhost:38912/api/codegen
+# 5. 只编译，拿到结构化诊断（不弹仿真窗口）
+curl -X POST http://localhost:38912/api/build
 
-# 6. 运行仿真
+# 6. 编译通过后运行仿真看效果
 curl -X POST http://localhost:38912/api/simulation/run
 ```
+
+第 3 步和第 5 步是自检的两道闸：HML 层面的问题不用等编译就能发现，编译层面的问题不用等人看终端。
 
 ---
 
