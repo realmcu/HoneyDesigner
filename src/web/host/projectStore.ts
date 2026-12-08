@@ -11,6 +11,7 @@
 import * as path from 'path';
 import * as fs from '../shims/fs';
 import { vfs, VfsChange } from '../shims/fs';
+import { DirectoryHandleLike, FolderWriteError, underlyingWriteError, writeFilesToDirectory } from './folderWrite';
 
 export type ProjectStorageMode = 'browser' | 'directory';
 
@@ -224,20 +225,8 @@ export async function writeDirectoryFiles(
     handle: FileSystemDirectoryHandle,
     files: Map<string, Uint8Array>
 ): Promise<void> {
-    for (const [relPath, data] of files) {
-        const dirName = path.posix.dirname(relPath);
-        const baseName = path.posix.basename(relPath);
-        const dir = await resolveDirectory(handle, dirName === '.' ? '' : dirName, true);
-        if (!dir) {
-            throw new Error(`Cannot create directory for ${relPath}`);
-        }
-        const fileHandle = await dir.getFileHandle(baseName, { create: true });
-        const writable = await (fileHandle as unknown as {
-            createWritable(): Promise<{ write(data: BufferSource): Promise<void>; close(): Promise<void> }>;
-        }).createWritable();
-        await writable.write(data as unknown as BufferSource);
-        await writable.close();
-    }
+    // 杀毒、同步盘等外部程序会打断单个文件的写入，重试逻辑见 folderWrite.ts
+    await writeFilesToDirectory(handle as unknown as DirectoryHandleLike, files);
 }
 
 /**
@@ -336,6 +325,41 @@ export async function requestDirectoryPermission(handle: FileSystemDirectoryHand
         return true;
     }
     return (await h.requestPermission({ mode: 'readwrite' })) === 'granted';
+}
+
+/**
+ * 目录句柄失效。
+ *
+ * 浏览器不会给出「句柄无效」这种直白说法，而是抛 `InvalidStateError`，原始文案是
+ * 「An operation that depends on state cached in an interface object was made but the
+ * state had changed since it was read from disk」。触发场景：文件夹被移动或重命名、
+ * 被同步盘或其他程序改写，或者句柄是在更早的会话里拿到的。把原文直接抛给用户
+ * 等于什么都没说，所以统一翻译成「请重新选择保存位置」。
+ */
+export function isStaleDirectoryHandle(error: unknown): boolean {
+    const inner = underlyingWriteError(error);
+    return typeof inner === 'object'
+        && inner !== null
+        && (inner as { name?: unknown }).name === 'InvalidStateError';
+}
+
+/**
+ * 目标不存在（`NotFoundError`）。
+ *
+ * 在写入路径上出现它，意味着所选目录在拿到句柄之后被移动或删除了，
+ * 或者它所在的盘符/网络位置已经断开。原始文案是
+ * 「A requested file or directory could not be found at the time an operation was processed.」
+ */
+export function isMissingDirectory(error: unknown): boolean {
+    const inner = underlyingWriteError(error);
+    return typeof inner === 'object'
+        && inner !== null
+        && (inner as { name?: unknown }).name === 'NotFoundError';
+}
+
+/** 写本地文件夹失败时，出错的文件在工程里的相对路径；不是写文件阶段的错误返回 undefined */
+export function failedWritePath(error: unknown): string | undefined {
+    return error instanceof FolderWriteError ? error.path : undefined;
 }
 
 export async function pickProjectDirectory(): Promise<FileSystemDirectoryHandle | undefined> {
@@ -599,11 +623,8 @@ export class ProjectSync {
             const dirName = path.posix.dirname(relPath);
             const baseName = path.posix.basename(relPath);
             if (data) {
-                const dir = await resolveDirectory(handle, dirName === '.' ? '' : dirName, true);
-                const fileHandle = await dir!.getFileHandle(baseName, { create: true });
-                const writable = await (fileHandle as unknown as { createWritable(): Promise<{ write(data: BufferSource): Promise<void>; close(): Promise<void> }> }).createWritable();
-                await writable.write(data as unknown as BufferSource);
-                await writable.close();
+                // 编辑后回写与首次落盘一样会被杀毒、同步盘打断，走同一套重试
+                await writeFilesToDirectory(handle as unknown as DirectoryHandleLike, new Map([[relPath, data]]));
             } else if (vfs.isDirectory(absolute)) {
                 await resolveDirectory(handle, relPath, true);
             } else {

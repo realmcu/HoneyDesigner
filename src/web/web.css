@@ -963,6 +963,27 @@
   color: var(--hg-text-2);
 }
 
+/* 手动下载通道：拖入区与隐藏的文件选择器 */
+.hg-import-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--hg-space-sm);
+  padding: var(--hg-space-xl);
+  border: 1px dashed var(--hg-line-strong);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.hg-import-dropzone-text {
+  font-size: 12.5px;
+  color: var(--hg-text-2);
+}
+
+.hg-import-file {
+  display: none;
+}
+
 /* 来源地址：仓库链接 + 分支/短 SHA */
 .hg-import-source {
   display: flex;

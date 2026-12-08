@@ -27,6 +27,7 @@ import {
     readProjectSummary,
     readBrowserFiles,
 } from '../host/projectStore';
+import { describeFolderError } from './folderErrors';
 import { scaffoldProject, NewProjectOptions, PROJECT_NAME_PATTERN } from '../host/projectScaffold';
 import { importProjectZip } from '../host/projectZip';
 import { GitHubImportDialog, GitHubImportResult } from './GitHubImportDialog';
@@ -526,9 +527,13 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
             await writeProjectToFolder(parent, options.name, scaffoldProject(options));
             setCreating(false);
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(folderErrorMessage(err));
         }
     };
+
+    /** 写本地文件夹被打断时换成可执行的建议（见 folderErrors.ts）；其余错误照旧显示 */
+    const folderErrorMessage = (err: unknown): string =>
+        describeFolderError(err) ?? (err instanceof Error ? err.message : String(err));
 
     /**
      * 在所选保存位置下建工程子目录；同名文件夹已存在且非空时报错，
@@ -579,7 +584,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
             await deleteProject(project.id).catch(() => undefined);
             await refresh();
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(folderErrorMessage(err));
         }
     };
 
@@ -598,7 +603,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
             await saveProjectRecord(project);
             onOpen(project);
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(folderErrorMessage(err));
         }
     };
 
@@ -650,7 +655,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
             </button>
             {/* 次级入口：与 ZIP 导入同级的文字链接，不与「新建工程」争主按钮 */}
             <button className="hg-link-import" type="button" onClick={() => { setGithubInitialUrl(undefined); setImportingFromGitHub(true); }}>
-                {t('Or open a GitHub repository')}
+                {t('Or open a repository or ZIP link')}
             </button>
             <input
                 ref={zipInputRef}

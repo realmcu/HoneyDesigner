@@ -32,8 +32,25 @@ import {
     rawFileUrl,
     resolveSource,
 } from '../host/githubImport';
-import { StoredProject, pickProjectDirectory, projectFolderAvailable, projectFolderName } from '../host/projectStore';
+import {
+    StoredProject,
+    pickProjectDirectory,
+    projectFolderAvailable,
+    projectFolderName,
+} from '../host/projectStore';
+import { describeFolderError } from './folderErrors';
 import { GITHUB_TEMPLATES } from '../host/exampleProjects';
+import {
+    ImportLink,
+    ManualArchiveLink,
+    ZipUrlLink,
+    classifyImportLink,
+    downloadZip,
+    giteeArchiveUrl,
+    isZipBytes,
+    resolveGiteeDefaultBranch,
+} from '../host/linkImport';
+import { ImportedZip, importProjectZip } from '../host/projectZip';
 
 /**
  * 原生 fetch 必须以 window 为 this 调用；它会被放进 options 对象、以 options.fetchImpl(...)
@@ -59,10 +76,30 @@ function makeReadText(
     };
 }
 
+/**
+ * 触发一次导航式下载。
+ *
+ * 这里不能用 fetch：Gitee 的归档地址在第二跳（`blazearchive`）不回 `ACAO`，
+ * 浏览器在跳转处就会被 CORS 挡住。而导航式下载不把字节交给页面脚本，
+ * 完全不受这条规则约束，还顺带带上用户自己的登录态。
+ */
+function openArchiveDownload(url: string): void {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    // 只加 noopener，**不加 noreferrer**：带上来源站点，Gitee 的反爬才不那么容易
+    // 把这次归档下载判成爬虫（实测裸开归档地址会掉进「机器验证」页）
+    anchor.rel = 'noopener';
+    anchor.target = '_blank';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+}
+
 /** GitHubImportDialog 只负责取数据；落库由调用方通过 onImport 完成 */
 export interface GitHubImportResult {
-    candidate: ProjectCandidate;
-    source: ResolvedSource;
+    /** GitHub 通道才有：候选工程与解析结果。ZIP 通道不解仓库，为空 */
+    candidate?: ProjectCandidate;
+    source?: ResolvedSource;
     files: Map<string, Uint8Array>;
     name: string;
     sourceUrl: string;
@@ -94,6 +131,11 @@ interface GitHubImportDialogProps {
 type Step =
     | { kind: 'url'; error?: string }
     | { kind: 'loading'; label: string }
+    /**
+     * 浏览器读不到字节，改由用户手动下载 ZIP 再交回来。
+     * 这一步没有网络请求，只有「下载」和「拖入/选择文件」两个动作。
+     */
+    | { kind: 'manual'; link: ManualArchiveLink; downloadUrl?: string; error?: string }
     | { kind: 'choose'; source: ResolvedSource; candidates: ProjectCandidate[]; error?: string }
     | { kind: 'existing'; source: ResolvedSource; candidate: ProjectCandidate; existing: StoredProject }
     | { kind: 'confirm'; source: ResolvedSource; candidate: ProjectCandidate; replace?: StoredProject; error?: string }
@@ -111,14 +153,28 @@ function formatBytes(bytes: number): string {
 
 /** 把错误翻译成可读文案；限流给出具体恢复时间 */
 function describeError(error: unknown): string {
+    // 写本地文件夹被打断：浏览器原文对用户没有意义，换成可执行的建议
+    const folderMessage = describeFolderError(error);
+    if (folderMessage) {
+        return folderMessage;
+    }
     if (!(error instanceof GitHubImportError)) {
         return error instanceof Error ? error.message : String(error);
     }
     switch (error.code) {
         case 'invalid-url':
             return t('Enter a GitHub repository URL, for example https://github.com/owner/repo');
-        case 'unsupported-host':
-            return t('Gitee cannot be opened directly in the browser. Use the GitHub mirror (github.com/realmcu/…) or export the project as a ZIP.');
+        case 'unsupported-host': {
+            // detail 是主机名，能指出「这个站点我们不认识」，而不是笼统说地址格式不对
+            const host = error.options.detail;
+            return host
+                ? t('{0} cannot be opened in the browser. Use a GitHub or Gitee repository, or a direct ZIP link.', host)
+                : t('This address cannot be opened in the browser. Use a GitHub or Gitee repository, or a direct ZIP link.');
+        }
+        case 'zip-blocked':
+            return t('This address does not allow the page to read it (no cross-origin permission). Download the ZIP there and add it here instead.');
+        case 'not-zip':
+            return t('The address did not return a ZIP file. It may be an error page, or it may require signing in.');
         case 'repo-not-found':
             return t('Repository not found, or it is not publicly accessible.');
         case 'ref-not-found':
@@ -199,6 +255,8 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
     const [saving, setSaving] = useState(false);
     const cancelTokenRef = useRef<CancelToken | undefined>(undefined);
     const rateLimitRef = useRef(new RateLimitState());
+    /** 手动下载通道的文件选择器，拖放不可用时用它兜底 */
+    const zipFileRef = useRef<HTMLInputElement>(null);
 
     // 关掉弹框时中止所有在途请求
     useEffect(() => () => cancelTokenRef.current?.cancel(), []);
@@ -253,6 +311,9 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
                 });
                 return;
             }
+            // 下载前就把子目录建出来：句柄失效、没有写权限这类问题在这里暴露，
+            // 只要重选一次位置即可，不会白下一整份工程。空目录会被下次创建沿用。
+            await parent.getDirectoryHandle(folderName, { create: true });
             await startDownload(source, candidate, undefined, parent);
         } catch (error) {
             setStep({ kind: 'confirm', source, candidate, error: describeError(error) });
@@ -344,8 +405,134 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
         void resolveAndImport(url);
     };
 
+    /**
+     * ZIP 通道：解压后直接打开，不再停下来问保存位置。
+     *
+     * zip 已经在用户磁盘上了，再让用户挑一次文件夹、逐个写 198 个文件是绕远路——
+     * 写真实目录要经过 Chrome 的临时文件改名和安全软件逐个扫描，明显比写浏览器存储慢。
+     * 需要让 AI 工具读写时，可以在启动页用「移到本地文件夹」再落盘。
+     */
+    const openZip = async (
+        fileName: string,
+        data: Uint8Array,
+        source: { sourceUrl: string; sourceKey: string }
+    ) => {
+        let imported: ImportedZip;
+        try {
+            imported = importProjectZip(fileName, data);
+        } catch (error) {
+            // 压缩包损坏与「里面没有工程」要给不同的提示
+            const message = error instanceof Error ? error.message : '';
+            throw message.includes('project.json')
+                ? new GitHubImportError('invalid-project', 'ZIP has no project.json', { cause: error })
+                : new GitHubImportError('not-zip', 'ZIP could not be opened', { cause: error });
+        }
+        setStep({ kind: 'loading', label: t('Opening project…') });
+        setSaving(true);
+        try {
+            await onImport({
+                files: imported.files,
+                name: imported.name,
+                sourceUrl: source.sourceUrl,
+                sourceKey: source.sourceKey,
+                sourceRevision: '',
+            });
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    /** ZIP 直链：对方开放了跨域才能读，读不到时错误会落到 zip-blocked，不会误报网络故障 */
+    const importZipLink = async (link: ZipUrlLink) => {
+        const token = new CancelToken();
+        cancelTokenRef.current = token;
+        setStep({ kind: 'loading', label: t('Downloading ZIP…') });
+        try {
+            const data = await downloadZip(link.url, {
+                fetchImpl: boundFetch,
+                signal: token.signal,
+                maxBytes: ABSOLUTE_MAX_BYTES,
+            });
+            await openZip(link.fileName, data, { sourceUrl: link.url, sourceKey: link.sourceKey });
+        } catch (error) {
+            setStep({ kind: 'url', error: describeError(error) });
+        } finally {
+            cancelTokenRef.current = undefined;
+        }
+    };
+
+    /**
+     * 浏览器读不到该仓库的字节，改为引导用户自己下载 ZIP。
+     *
+     * 下载是浏览器的导航行为，不受 CORS 约束，还带着用户自己的登录态，
+     * 因此私有仓库同样可用——这也是这里不引入访问令牌方案的原因。
+     */
+    const planManualDownload = async (link: ManualArchiveLink) => {
+        if (link.downloadUrl) {
+            // 仍在提交按钮的手势里，此时打开不会被弹窗拦截
+            openArchiveDownload(link.downloadUrl);
+            setStep({ kind: 'manual', link, downloadUrl: link.downloadUrl });
+            return;
+        }
+        // Gitee 的归档地址必须带 ref，缺省会 404，所以先问一次默认分支。
+        // 这次请求在 await 之后，手势已失效，只显示按钮而不自动下载
+        setStep({ kind: 'loading', label: t('Reading repository…') });
+        const branch = await resolveGiteeDefaultBranch(link.owner, link.repo, { fetchImpl: boundFetch });
+        const downloadUrl = branch ? giteeArchiveUrl(link.owner, link.repo, branch) : undefined;
+        setStep({ kind: 'manual', link, downloadUrl });
+    };
+
+    /** 用户拖入或选中的 ZIP：与直链走同一个解压入口，成功后直接打开 */
+    const importZipFile = async (manual: Extract<Step, { kind: 'manual' }>, file: File) => {
+        const { link } = manual;
+        try {
+            const data = new Uint8Array(await file.arrayBuffer());
+            if (!isZipBytes(data)) {
+                throw new GitHubImportError('not-zip', 'Not a ZIP file');
+            }
+            if (data.byteLength > ABSOLUTE_MAX_BYTES) {
+                throw new GitHubImportError('too-large', 'ZIP exceeds the import size limit', {
+                    detail: String(data.byteLength),
+                });
+            }
+            await openZip(file.name, data, { sourceUrl: link.input, sourceKey: link.sourceKey });
+        } catch (error) {
+            // openZip 已经切到「正在打开」，失败时回到拖入页，让用户换个文件再试
+            setStep({ ...manual, error: describeError(error) });
+        }
+    };
+
+    /** 地址分类决定走哪条通道：GitHub / 镜像 → 解析仓库；Gitee → 手动下载；ZIP 直链 → 取字节 */
     const resolveAndImport = async (targetUrl: string) => {
         rateLimitRef.current = new RateLimitState();
+        let link: ImportLink;
+        try {
+            link = classifyImportLink(targetUrl);
+        } catch (error) {
+            setStep({ kind: 'url', error: describeError(error) });
+            return;
+        }
+
+        if (link.kind === 'unsupported') {
+            setStep({
+                kind: 'url',
+                error: describeError(new GitHubImportError('unsupported-host', 'Unsupported host', { detail: link.host })),
+            });
+            return;
+        }
+        if (link.kind === 'zip') {
+            await importZipLink(link);
+            return;
+        }
+        if (link.kind === 'archive') {
+            await planManualDownload(link);
+            return;
+        }
+        // github 与镜像改写走同一条快速通道
+        await resolveGitHub(link.url);
+    };
+
+    const resolveGitHub = async (targetUrl: string) => {
         let location: GitHubLocation;
         try {
             location = parseGitHubUrl(targetUrl);
@@ -406,7 +593,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
 
     const header = (
         <div className="hg-modal-head">
-            <h2>{t('Open from GitHub')}</h2>
+            <h2>{t('Open from a Link')}</h2>
             <button className="hg-icon-btn" type="button" onClick={onCancel} aria-label={t('Cancel')} title={t('Cancel')}>
                 <X size={14} strokeWidth={1.6} aria-hidden="true" />
             </button>
@@ -415,7 +602,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
 
     if (step.kind === 'loading') {
         return (
-            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from GitHub')}>
+            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from a Link')}>
                 {header}
                 <div className="hg-import-status">
                     <Loader2 size={15} className="hg-spin" aria-hidden="true" />
@@ -425,9 +612,77 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
         );
     }
 
+    // 浏览器读不到字节：引导用户自己下载 ZIP 再交回来
+    if (step.kind === 'manual') {
+        const { link, downloadUrl } = step;
+        return (
+            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from a Link')}>
+                {header}
+                <p className="hg-import-hint">
+                    {t('The browser cannot read files from {0}. Download the ZIP there, then add it here. Private repositories work too, because the download uses your own sign-in.', `gitee.com/${link.owner}/${link.repo}`)}
+                </p>
+                <div className="web-modal-actions">
+                    {downloadUrl
+                        ? (
+                            <button className="web-button primary" type="button" onClick={() => openArchiveDownload(downloadUrl)}>
+                                {t('Download ZIP')}
+                            </button>
+                        )
+                        : null}
+                    {/* 常驻兜底：直接下载被 Gitee 拦下（机器验证）时，从仓库页点下载一定能过 */}
+                    <a
+                        className={downloadUrl ? 'web-button' : 'web-button primary'}
+                        href={link.repoUrl}
+                        target="_blank"
+                        rel="noopener"
+                    >
+                        {t('Open the Repository Page')}
+                    </a>
+                </div>
+                <p className="hg-import-hint">
+                    {t('If Gitee shows a verification page, finish it and the ZIP downloads. You can also open the repository page and use its own download button. When the download finishes, add the ZIP here and the project opens right away.')}
+                </p>
+                <div
+                    className="hg-import-dropzone"
+                    onDragOver={event => event.preventDefault()}
+                    onDrop={event => {
+                        event.preventDefault();
+                        const file = event.dataTransfer.files[0];
+                        if (file) {
+                            void importZipFile(step, file);
+                        }
+                    }}
+                >
+                    <span className="hg-import-dropzone-text">{t('Drop the downloaded ZIP here')}</span>
+                    <button className="web-button" type="button" onClick={() => zipFileRef.current?.click()}>
+                        {t('Choose a File')}
+                    </button>
+                </div>
+                <input
+                    ref={zipFileRef}
+                    className="hg-import-file"
+                    type="file"
+                    accept=".zip"
+                    onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        // 清空 value，连续选同一个文件也能再次触发 change
+                        event.currentTarget.value = '';
+                        if (file) {
+                            void importZipFile(step, file);
+                        }
+                    }}
+                />
+                {step.error && <p className="web-field-error">{step.error}</p>}
+                <div className="web-modal-actions">
+                    <button className="web-button" type="button" onClick={() => setStep({ kind: 'url' })}>{t('Back')}</button>
+                </div>
+            </div>
+        );
+    }
+
     if (step.kind === 'choose') {
         return (
-            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from GitHub')}>
+            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from a Link')}>
                 {header}
                 <p className="hg-import-hint">{t('This repository contains more than one project. Choose one to import.')}</p>
                 <ul className="hg-import-list">
@@ -464,7 +719,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
         // 解析不出 commit 时只能按分支名比较，此时「相同」只说明分支名没变
         const upToDate = Boolean(source.sha) && existing.sourceRevision === source.sha;
         return (
-            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from GitHub')}>
+            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from a Link')}>
                 {header}
                 <SourceLink source={source} candidate={candidate} />
                 <p className="hg-import-hint">
@@ -509,7 +764,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
         // 覆盖已有副本只能写回浏览器，不给选位置
         const canChooseFolder = Boolean(onImportToFolder) && !step.replace;
         return (
-            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from GitHub')}>
+            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from a Link')}>
                 {header}
                 <SourceLink source={step.source} candidate={step.candidate} />
                 <p className="hg-import-hint">
@@ -554,7 +809,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
             ? Math.round((progress.filesDone / progress.filesTotal) * 100)
             : 0;
         return (
-            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from GitHub')}>
+            <div className="web-card web-form web-modal" role="dialog" aria-label={t('Open from a Link')}>
                 {header}
                 <SourceLink source={step.source} candidate={step.candidate} />
                 <div className="hg-import-progress">
@@ -582,7 +837,7 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
 
     // 输入地址
     return (
-        <form className="web-card web-form web-modal" onSubmit={beginImport} role="dialog" aria-label={t('Open from GitHub')}>
+        <form className="web-card web-form web-modal" onSubmit={beginImport} role="dialog" aria-label={t('Open from a Link')}>
             {header}
             <label className="web-field">
                 <span className="web-field-label">{t('Template')}</span>
@@ -607,20 +862,20 @@ export function GitHubImportDialog({ onCancel, onImport, onImportToFolder, findE
                 </select>
             </label>
             <label className="web-field">
-                <span className="web-field-label">{t('GitHub repository URL')}</span>
+                <span className="web-field-label">{t('Repository or ZIP URL')}</span>
                 <input
                     className="web-input"
                     value={url}
                     onChange={e => setUrl(e.target.value)}
-                    placeholder="https://github.com/owner/repo"
+                    placeholder="https://github.com/owner/repo · https://gitee.com/owner/repo · https://…/project.zip"
                     autoFocus
                     spellCheck={false}
                 />
             </label>
             <p className="hg-import-hint">
                 {onImportToFolder
-                    ? t('The repository must be public. You can download the project to a local folder or into this browser.')
-                    : t('The repository must be public. The project is downloaded into this browser and can be exported as a ZIP.')}
+                    ? t('GitHub and mirrored Gitee repositories are read directly; for other Gitee repositories, download the ZIP and add it here. A direct .zip link also works. GitHub projects can go to a local folder or into this browser.')
+                    : t('GitHub and mirrored Gitee repositories are read directly; for other Gitee repositories, download the ZIP and add it here. A direct .zip link also works. Projects are downloaded into this browser and can be exported as a ZIP.')}
             </p>
             {step.kind === 'url' && step.error && <p className="web-field-error">{step.error}</p>}
             <div className="web-modal-actions">

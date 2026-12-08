@@ -38,8 +38,15 @@ const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
 export type GitHubImportErrorCode =
     /** URL 不是本模块能识别的仓库地址 */
     | 'invalid-url'
-    /** Gitee 地址：浏览器里没有可用的下载通道，引导用户改用 GitHub 或 ZIP */
+    /** 浏览器里没有可用的下载通道（Gitee 裸地址、未知站点） */
     | 'unsupported-host'
+    /**
+     * ZIP 直链的服务器没有开放跨域：`fetch` 直接抛 TypeError。
+     * 必须与「网络故障」分开报，否则用户会反复重试一个永远不可能成功的地址。
+     */
+    | 'zip-blocked'
+    /** 地址返回了网页而不是 ZIP（错误页、登录页），用文件头魔数识别 */
+    | 'not-zip'
     /** 快速通道（jsDelivr）不可用，需要降级到 API */
     | 'channel-unavailable'
     /** 仓库不存在或无法公开访问（GitHub 对两者都返回 404，无法区分） */
@@ -147,7 +154,10 @@ const GITHUB_HOSTS = new Set(['github.com', 'www.github.com']);
  * - `repository/archive/{ref}.zip` 的 blazearchive 同样不回 ACAO
  * - `api/v5` 的 trees/contents/blobs 可用，但文件正文按次扣 60 次/小时的限额，
  *   一个模板动辄一两百个文件，走不通
- * 因此识别出来后直接给出可执行建议，而不是让用户等到限额耗尽才失败。
+ *
+ * 分流在 `linkImport.classifyImportLink` 里做：有 GitHub 镜像的组织改写成镜像地址后
+ * 根本不会走到这里，其余的由界面向导用户自己下载 ZIP。本函数保留这道判定，
+ * 是为了让直接调用 `parseGitHubUrl` 的地方拿到明确原因，而不是「不是 GitHub 地址」。
  */
 const GITEE_HOSTS = new Set(['gitee.com', 'www.gitee.com']);
 
