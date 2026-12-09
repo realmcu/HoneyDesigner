@@ -98,6 +98,20 @@ function handleServiceWorkerMessage(event: MessageEvent): void {
 }
 
 /**
+ * Service Worker 激活等待上限。register() 成功后 ready 在个别环境（headless 里、
+ * 或 sw 安装后迟迟不激活）可能永远不 resolve，没有兜底会让 main() 停在 await 上，
+ * 表现为整个首页空白。超时后退回 blob: URL，功能不受影响，只是资源地址不带目录结构。
+ */
+const SW_READY_TIMEOUT_MS = 2500;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+    return Promise.race([
+        promise,
+        new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), ms)),
+    ]);
+}
+
+/**
  * 注册 Service Worker 并等待它接管本页面。
  * 返回 false 表示不可用（调用方退回 blob: URL）。
  */
@@ -107,8 +121,18 @@ export async function setupServiceWorker(scriptUrl: string): Promise<boolean> {
     }
     navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
     try {
-        await navigator.serviceWorker.register(scriptUrl);
-        await navigator.serviceWorker.ready;
+        const registration = await withTimeout(
+            navigator.serviceWorker.register(scriptUrl)
+                .then(() => navigator.serviceWorker.ready)
+                // 超时后原 promise 仍可能 reject，这里吞掉避免 unhandled rejection
+                .catch(() => undefined),
+            SW_READY_TIMEOUT_MS,
+        );
+        if (!registration) {
+            console.warn('[HoneyGUI Web] Service worker did not activate in time, falling back to blob URLs');
+            setServiceWorkerActive(false);
+            return false;
+        }
         if (!navigator.serviceWorker.controller) {
             // 首次安装：等待 sw 的 clients.claim() 接管当前页面
             await new Promise<void>(resolve => {

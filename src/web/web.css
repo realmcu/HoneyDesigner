@@ -123,9 +123,18 @@
   --hg-amber-soft: #E9A81B;
   --hg-amber-ink: #2A1D02;
   --hg-amber-gradient: linear-gradient(135deg, #FFD159 0%, #EDA617 100%);
+  /* 琥珀的半透明用法按语义拆开，改品牌色时只动上面 --hg-amber 与这四行 */
+  --hg-amber-veil: rgba(245, 179, 36, 0.14);
+  --hg-amber-veil-soft: rgba(245, 179, 36, 0.10);
+  --hg-amber-edge: rgba(245, 179, 36, 0.90);
+  --hg-amber-glow: rgba(245, 179, 36, 0.35);
+  --hg-amber-shadow: rgba(245, 179, 36, 0.28);
   --hg-hover: rgba(255, 255, 255, 0.045);
   --hg-control: rgba(255, 255, 255, 0.03);
   --hg-control-hover: rgba(255, 255, 255, 0.06);
+  /* 比 --hg-line 更弱一档的容器底与描边：只用于空状态、最近工程列表这类下沉区块 */
+  --hg-sunken: rgba(255, 255, 255, 0.015);
+  --hg-hairline: rgba(255, 255, 255, 0.06);
   --hg-focus-ring: rgba(245, 179, 36, 0.6);
   --hg-focus-glow: rgba(245, 179, 36, 0.20);
   --hg-radius-card: 14px;
@@ -714,7 +723,7 @@
 
 /* 最近工程行同时处在悬停与焦点下时，焦点样式优先且不移动布局 */
 .hg-recent-open:focus-visible { background: none; }
-.hg-recent-open:focus-visible .hg-recent-icon { background: rgba(245, 179, 36, 0.10); }
+.hg-recent-open:focus-visible .hg-recent-icon { background: var(--hg-amber-veil-soft); }
 
 /* 内容与顶栏共用同一条左右边线；窄屏按可用宽度收边距，不固定页宽 */
 .hg-rail {
@@ -843,10 +852,29 @@
 /* ---------- Hero ---------- */
 
 .hg-hero {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--hg-space-3xl);
 }
+
+/* 首屏纵深：极淡网格（设计画布的隐喻）+ 标题后方的琥珀光，都在边缘淡出。
+   两者都是同色系叠加，不引入作品彩色，不违反"唯一强调色是琥珀"那条约定。 */
+.hg-hero::before {
+  content: "";
+  position: absolute;
+  inset: -48px -8px -36px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(760px 480px at 18% 2%, rgba(245, 179, 36, 0.11), transparent 74%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.032) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.032) 0 1px, transparent 1px 8px);
+  -webkit-mask-image: radial-gradient(132% 108% at 26% 0%, #000 0%, transparent 82%);
+  mask-image: radial-gradient(132% 108% at 26% 0%, #000 0%, transparent 82%);
+}
+
+.hg-hero > * { position: relative; z-index: 1; }
 
 .hg-hero-copy {
   display: flex;
@@ -884,10 +912,15 @@
   color: var(--hg-text);
 }
 
-.hg-headline--full { font-size: 42px; line-height: 54px; }
+.hg-headline--full { font-size: 44px; line-height: 56px; }
 .hg-headline-line { display: block; }
 .hg-headline-line--accent { color: var(--hg-amber); }
 .hg-headline--compact { font-size: 26px; line-height: 34px; letter-spacing: -0.3px; }
+
+/* 负字距是按拉丁文调的；中文方块字在同样字距下会显挤，这里按语言回正 */
+:lang(zh) .hg-headline--full,
+:lang(zh) .hg-headline--compact { letter-spacing: 0; }
+:lang(zh) .hg-lede { line-height: 26px; }
 
 .hg-lede {
   margin: 0;
@@ -914,6 +947,8 @@
   border: 1px solid transparent;
   white-space: nowrap;
   cursor: pointer;
+  /* 非 Chromium 分支里这个类是 <a>，不能带下划线 */
+  text-decoration: none;
   transition: transform 0.16s var(--hg-ease), filter 0.16s var(--hg-ease), background 0.16s var(--hg-ease), border-color 0.16s var(--hg-ease);
 }
 
@@ -923,7 +958,7 @@
   font-weight: 600;
   color: var(--hg-amber-ink);
   background: var(--hg-amber-gradient);
-  box-shadow: 0 8px 22px -4px rgba(245, 179, 36, 0.28);
+  box-shadow: 0 8px 22px -4px var(--hg-amber-shadow);
 }
 
 .hg-btn--primary:hover { filter: brightness(1.06); }
@@ -941,18 +976,59 @@
 .hg-btn--ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.075); border-color: rgba(255, 255, 255, 0.16); }
 .hg-btn--ghost:disabled { color: var(--hg-text-4); cursor: default; }
 
-.hg-link-import {
-  padding: 6px;
-  border-radius: var(--hg-radius-chip);
-  border: 1px solid transparent;
-  background: none;
-  font-size: 13.5px;
-  color: #C9CED6;
-  cursor: pointer;
-  transition: color 0.16s var(--hg-ease);
+/* 非 Chromium 的能力说明：与入口按钮同一行区，换行独占整行 */
+.hg-actions-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--hg-text-3);
 }
 
-.hg-link-import:hover { color: var(--hg-text); }
+/* ---------- 「导入」菜单 ---------- */
+
+.hg-import-menu { position: relative; }
+
+.hg-import-caret { transition: transform 0.16s var(--hg-ease); }
+.hg-import-caret[data-open="true"] { transform: rotate(180deg); }
+
+.hg-import-items {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  min-width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--hg-radius-card);
+  background: var(--hg-surface-2);
+  border: 1px solid var(--hg-line-strong);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* 图标 + 名称 + 一行来源说明：这是新用户第一次接触"外部工程"的地方 */
+.hg-import-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--hg-radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s var(--hg-ease);
+}
+
+.hg-import-item:hover { background: var(--hg-hover); }
+.hg-import-item > svg { flex: none; margin-top: 1px; color: var(--hg-text-3); }
+.hg-import-item:hover > svg { color: var(--hg-amber); }
+
+.hg-import-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hg-import-name { font-size: 13px; font-weight: 600; color: var(--hg-text); }
+.hg-import-desc { font-size: 11.5px; line-height: 16px; color: var(--hg-text-3); }
 
 /* ---------- GitHub 导入弹框 ---------- */
 
@@ -1050,14 +1126,14 @@
   padding: 10px 12px;
   border-radius: var(--hg-radius-control);
   border: 1px solid var(--hg-line);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--hg-control);
   text-align: left;
   cursor: pointer;
   transition: background 0.16s var(--hg-ease), border-color 0.16s var(--hg-ease);
 }
 
 .hg-import-option:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--hg-control-hover);
   border-color: var(--hg-line-strong);
 }
 
@@ -1102,8 +1178,8 @@
 /* ---------- 设计与代码预览 ---------- */
 
 .hg-preview {
-  width: 480px;
-  height: 300px;
+  width: 540px;
+  height: 320px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -1111,7 +1187,9 @@
   border-radius: 18px;
   background: var(--hg-surface);
   border: 1px solid var(--hg-line-strong);
-  box-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    0 24px 50px -12px rgba(0, 0, 0, 0.55),
+    0 0 88px -34px rgba(245, 179, 36, 0.55);
 }
 
 .hg-preview-head {
@@ -1149,7 +1227,32 @@
   white-space: nowrap;
 }
 
+/* 老用户的紧凑变体：保留"设计 ↔ 代码"的对照，但不和最近工程列表抢版面 */
+.hg-preview--compact { width: 400px; height: 240px; }
+.hg-preview--compact .hg-preview-body {
+  grid-template-columns: minmax(0, 1fr) 196px;
+  gap: 10px;
+  padding: 10px;
+}
+.hg-preview--compact .hg-preview-rail { display: none; }
+.hg-preview--compact .hg-preview-file { font-size: 9.5px; }
+.hg-preview--compact .hg-code-caption { font-size: 9px; margin-bottom: 4px; }
+.hg-preview--compact .hg-code-line { font-size: 9px; line-height: 13.5px; }
+.hg-preview--compact .hg-device { width: 104px; height: 140px; border-radius: 13px; }
+.hg-preview--compact .hg-device-clock { top: 10px; font-size: 9.5px; }
+.hg-preview--compact .hg-device-ring { left: 22px; top: 30px; width: 60px; height: 60px; }
+.hg-preview--compact .hg-device-pct { top: 52px; font-size: 14px; }
+.hg-preview--compact .hg-device-btn {
+  left: 18px;
+  top: 104px;
+  width: 68px;
+  height: 22px;
+  border-radius: 11px;
+  font-size: 10px;
+}
+
 .hg-preview-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
@@ -1158,13 +1261,44 @@
   padding: 14px;
 }
 
-.hg-preview-canvas {
-  border-radius: 12px;
-  background: var(--hg-bg);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+/* 组件栏：画布内的 flex 项，和设备一起居中，任何宽度下都贴着设备左缘 */
+.hg-preview-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--hg-line);
+}
+
+.hg-rail-item {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--hg-text-3);
+  opacity: 0.45;
+  transition: opacity 0.3s var(--hg-ease), color 0.3s var(--hg-ease), background 0.3s var(--hg-ease);
+}
+
+.hg-rail-item[data-lit="true"] {
+  opacity: 1;
+  color: var(--hg-amber);
+  background: var(--hg-amber-veil-soft);
+}
+
+.hg-preview-canvas {
+  border-radius: 12px;
+  background: var(--hg-bg);
+  border: 1px solid var(--hg-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   overflow: hidden;
   min-width: 0;
 }
@@ -1190,7 +1324,17 @@
   color: var(--hg-text-3);
 }
 
-.hg-device-ring { position: absolute; left: 28px; top: 40px; width: 76px; height: 76px; }
+/* 三个控件按 data-lit 依次落位；终态就是静态样式，reduced-motion 下直接停在这里 */
+.hg-device-ring,
+.hg-device-pct,
+.hg-device-btn {
+  opacity: 0;
+  transition: opacity 0.34s var(--hg-ease), transform 0.34s var(--hg-ease),
+              box-shadow 0.34s var(--hg-ease), border-color 0.34s var(--hg-ease);
+}
+
+.hg-device-ring { position: absolute; left: 28px; top: 40px; width: 76px; height: 76px; transform: scale(0.92); }
+.hg-device-ring[data-lit="true"] { opacity: 1; transform: none; }
 
 .hg-device-pct {
   position: absolute;
@@ -1201,7 +1345,10 @@
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.2px;
+  transform: translateY(3px);
 }
+
+.hg-device-pct[data-lit="true"] { opacity: 1; transform: none; }
 
 .hg-device-btn {
   position: absolute;
@@ -1216,18 +1363,15 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--hg-amber);
-  background: rgba(245, 179, 36, 0.14);
-  border: 1.5px solid rgba(245, 179, 36, 0.9);
-  box-shadow: 0 0 14px rgba(245, 179, 36, 0.35);
-  animation: hg-btn-pulse 600ms ease-out both;
+  background: var(--hg-amber-veil);
+  border: 1.5px solid var(--hg-amber-edge);
+  transform: translateY(5px);
 }
 
-/* 首屏因果动效：左侧按钮辉光先起，右侧高亮行依次跟上，最后都停在静态最终态 */
-@keyframes hg-btn-pulse {
-  0% { box-shadow: 0 0 0 rgba(245, 179, 36, 0); border-color: rgba(245, 179, 36, 0.45); }
-  55% { box-shadow: 0 0 22px rgba(245, 179, 36, 0.75); border-color: rgba(245, 179, 36, 1); }
-  100% { box-shadow: 0 0 14px rgba(245, 179, 36, 0.35); border-color: rgba(245, 179, 36, 0.9); }
-}
+.hg-device-btn[data-lit="true"] { opacity: 1; transform: none; }
+
+/* 最后一步才点辉光：与右侧最后一组代码行、行尾光标同时到终态 */
+.hg-device-btn[data-glow="true"] { box-shadow: 0 0 20px var(--hg-amber-glow); }
 
 .hg-preview-code {
   display: flex;
@@ -1257,14 +1401,11 @@
   align-items: center;
   gap: 6px;
   color: var(--hg-text);
-  animation: hg-code-reveal 340ms ease-out var(--hl-delay, 0s) both;
+  transition: color 0.3s var(--hg-ease);
 }
 
-/* 从暗到亮；结束态与上面的静态样式一致，动画播完不会有跳变 */
-@keyframes hg-code-reveal {
-  from { color: var(--hg-text-3); opacity: 0.4; }
-  to { color: var(--hg-text); opacity: 1; }
-}
+/* 未到对应步骤时压暗，与画布里的控件落位同步亮起 */
+.hg-code-line--hl[data-lit="false"] { color: var(--hg-text-4); }
 
 .hg-code-mark {
   display: block;
@@ -1273,13 +1414,10 @@
   border-radius: 1px;
   background: var(--hg-amber);
   flex: none;
-  animation: hg-code-mark-in 340ms ease-out var(--hl-delay, 0s) both;
+  transition: opacity 0.3s var(--hg-ease), transform 0.3s var(--hg-ease);
 }
 
-@keyframes hg-code-mark-in {
-  from { transform: scaleY(0.2); opacity: 0; }
-  to { transform: scaleY(1); opacity: 1; }
-}
+.hg-code-line--hl[data-lit="false"] .hg-code-mark { opacity: 0; transform: scaleY(0.2); }
 
 /* 行尾光标：整轮动画结束后才开始闪，充当“代码刚写完”的收尾 */
 .hg-code-caret {
@@ -1290,7 +1428,7 @@
   vertical-align: text-bottom;
   background: var(--hg-amber);
   opacity: 0;
-  animation: hg-caret-blink 1.1s step-end 1.2s infinite;
+  animation: hg-caret-blink 1.1s step-end 0.4s infinite;
 }
 
 @keyframes hg-caret-blink {
@@ -1299,10 +1437,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hg-device-ring,
+  .hg-device-pct,
   .hg-device-btn,
   .hg-code-line--hl,
   .hg-code-mark,
-  .hg-code-caret { animation: none; }
+  .hg-rail-item { transition: none; }
   /* 静态图里没有光标，这里也不显示 */
   .hg-code-caret { display: none; }
 }
@@ -1482,8 +1622,8 @@
   justify-content: center;
   gap: 7px;
   border-radius: var(--hg-radius-card);
-  background: rgba(255, 255, 255, 0.015);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--hg-sunken);
+  border: 1px solid var(--hg-hairline);
 }
 
 .hg-empty > svg { color: #4E545E; }
@@ -1495,8 +1635,8 @@
   margin: 0;
   padding: 6px;
   border-radius: var(--hg-radius-card);
-  background: rgba(255, 255, 255, 0.015);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--hg-sunken);
+  border: 1px solid var(--hg-hairline);
 }
 
 .hg-recent-item {
@@ -1642,8 +1782,8 @@
 .hg-shell .web-input {
   padding: 8px 10px;
   border-radius: var(--hg-radius-control);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--hg-line-strong);
+  background: var(--hg-control);
   color: var(--hg-text);
   font-size: 12.5px;
 }
@@ -1673,7 +1813,7 @@
   .hg-content { padding: var(--hg-space-2xl) 0 64px; gap: var(--hg-space-2xl); }
   .hg-hero { flex-direction: column; align-items: stretch; gap: var(--hg-space-xl); }
   .hg-headline--full { font-size: 34px; line-height: 44px; }
-  .hg-preview { width: 100%; height: 262px; }
+  .hg-preview { width: 100%; height: 300px; }
   .hg-preview-head { height: 34px; }
   .hg-preview-body { grid-template-columns: minmax(0, 1fr) 380px; gap: var(--hg-space-lg); padding: var(--hg-space-md); }
   .hg-block-head-left { gap: var(--hg-space-sm); }

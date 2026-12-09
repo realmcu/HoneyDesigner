@@ -7,7 +7,11 @@
  * 两种状态共用同一套入口按钮，顺序固定：新建工程 / 打开本地文件夹 / 导入 ZIP。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Folder, FolderInput, Clock, ChevronRight, ChevronDown, ArrowUpRight, ArrowRight, Plus, Github, X, Image as ImageIcon } from 'lucide-react';
+import {
+    Folder, FolderInput, Clock, ChevronRight, ChevronDown, ArrowUpRight, ArrowRight,
+    Plus, Github, X, Image as ImageIcon,
+    Download, FileArchive, Circle, Square, RectangleHorizontal, ExternalLink,
+} from 'lucide-react';
 import {
     StoredProject,
     ProjectSummary,
@@ -41,6 +45,9 @@ const MIN_SDKS = ['API 2: HoneyGUI V1.1.0', 'API 3: HoneyGUI V1.2.0', 'API 4: Ho
 const PIXEL_MODES = ['ARGB8888', 'RGB565', 'ARGB4444', 'L8'];
 
 const GITHUB_URL = 'https://github.com/realmcu/HoneyDesigner';
+/** 扩展发布页：非 Chromium 浏览器读不到本地文件夹，这是可用的替代路径 */
+const VSCODE_MARKETPLACE_URL =
+    'https://marketplace.visualstudio.com/items?itemName=honeygui-visual-designer.honeygui-visual-designer';
 
 interface ProjectLauncherProps {
     onOpen(project: StoredProject): void;
@@ -248,20 +255,45 @@ const PREVIEW_CODE: ReadonlyArray<{ text: string; hl?: number; caret?: boolean }
     { text: '  gui_rgba(245,179,36,90), 12);' },
 ];
 
-/** 首行高亮接在按钮辉光之后亮起，其余每行间隔一段时间依次跟上 */
-const HL_BASE_DELAY = 0.3;
-const HL_STEP_DELAY = 0.3;
+/**
+ * 预览里的组件栏，三个图标只表示"从组件库把控件拖到画布上"的节奏，
+ * 不与右侧代码行一一对应：代码区内容取自真实生成结果，不为了凑动效而虚构。
+ */
+const PREVIEW_RAIL = [Square, Circle, RectangleHorizontal];
+
+/** 编排共 4 步：三个控件各落位一步，第四步点亮按钮辉光与代码光标 */
+const PREVIEW_FINAL_STEP = 4;
 
 /**
  * 设计与代码对应预览。
- * 动画时序全部在 web.css 里，这里只做重播：鼠标进入时重建预览体让 CSS 动画从头播放。
- * 静态样式就是最终态，所以 prefers-reduced-motion 下无需额外兜底，直接退化成静态对照图。
+ * 步骤由 JS 推进、视觉过渡交给 CSS transition，鼠标进入时从第一步重播。
+ * 初始与结束都停在终态，所以静态渲染（含 prefers-reduced-motion）就是最终对照图。
  */
-function DesignCodePreview() {
+function DesignCodePreview({ compact = false }: { compact?: boolean }) {
+    const [step, setStep] = useState(PREVIEW_FINAL_STEP);
     const [run, setRun] = useState(0);
+
+    useEffect(() => {
+        const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        if (reduced) {
+            setStep(PREVIEW_FINAL_STEP);
+            return;
+        }
+        let current = PREVIEW_FINAL_STEP;
+        let timer = 0;
+        const tick = () => {
+            current = current >= PREVIEW_FINAL_STEP ? 0 : current + 1;
+            setStep(current);
+            // 一轮走完在终态多停一会儿，其余步骤节奏一致
+            timer = globalThis.setTimeout(tick, current === PREVIEW_FINAL_STEP ? 2800 : 780);
+        };
+        timer = globalThis.setTimeout(tick, 1200);
+        return () => globalThis.clearTimeout(timer);
+    }, [run]);
+
     return (
         <div
-            className="hg-preview"
+            className={`hg-preview${compact ? ' hg-preview--compact' : ''}`}
             aria-label={t('Design and code side by side')}
             onMouseEnter={() => setRun(value => value + 1)}
         >
@@ -270,11 +302,22 @@ function DesignCodePreview() {
                 <span className="hg-preview-file">src/ui/dashboardMain.c</span>
                 <span className="hg-preview-engine">HONEYGUI</span>
             </div>
-            <div className="hg-preview-body" key={run}>
+            <div className="hg-preview-body">
                 <div className="hg-preview-canvas">
+                    <div className="hg-preview-rail" aria-hidden="true">
+                        {PREVIEW_RAIL.map((Icon, index) => (
+                            <span key={index} className="hg-rail-item" data-lit={step >= index + 1}>
+                                <Icon size={13} strokeWidth={1.6} />
+                            </span>
+                        ))}
+                    </div>
                     <div className="hg-device">
                         <div className="hg-device-clock">14:51</div>
-                        <svg className="hg-device-ring" viewBox="0 0 76 76" fill="none" aria-hidden="true">
+                        <svg
+                            className="hg-device-ring"
+                            data-lit={step >= 1}
+                            viewBox="0 0 76 76" fill="none" aria-hidden="true"
+                        >
                             <circle cx="38" cy="38" r="31" stroke="var(--hg-ring-track)" strokeWidth="6" />
                             <circle
                                 cx="38" cy="38" r="31"
@@ -282,8 +325,8 @@ function DesignCodePreview() {
                                 strokeDasharray="140 195" transform="rotate(-90 38 38)"
                             />
                         </svg>
-                        <div className="hg-device-pct">72%</div>
-                        <div className="hg-device-btn">Start</div>
+                        <div className="hg-device-pct" data-lit={step >= 2}>72%</div>
+                        <div className="hg-device-btn" data-lit={step >= 3} data-glow={step >= PREVIEW_FINAL_STEP}>Start</div>
                     </div>
                 </div>
                 <div className="hg-preview-code">
@@ -294,13 +337,13 @@ function DesignCodePreview() {
                             <div
                                 key={line.text}
                                 className={`hg-code-line${highlighted ? ' hg-code-line--hl' : ''}`}
-                                style={highlighted
-                                    ? { '--hl-delay': `${HL_BASE_DELAY + line.hl! * HL_STEP_DELAY}s` } as React.CSSProperties
-                                    : undefined}
+                                data-lit={highlighted ? step >= line.hl! + 2 : undefined}
                             >
                                 {highlighted && <span className="hg-code-mark" />}
                                 {line.text}
-                                {line.caret && <span className="hg-code-caret" aria-hidden="true" />}
+                                {line.caret && step >= PREVIEW_FINAL_STEP && (
+                                    <span className="hg-code-caret" aria-hidden="true" />
+                                )}
                             </div>
                         );
                     })}
@@ -358,6 +401,32 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
     /** 从示例卡片进入 GitHub 弹框时预填的模板地址 */
     const [githubInitialUrl, setGithubInitialUrl] = useState<string | undefined>();
     const zipInputRef = useRef<HTMLInputElement>(null);
+    /** 「导入」菜单：外部来源（Git 仓库 / ZIP 链接 / 本地文件）统一收在这里 */
+    const [importMenuOpen, setImportMenuOpen] = useState(false);
+    const importMenuRef = useRef<HTMLDivElement>(null);
+
+    // 菜单点外部或按 Esc 关闭；只有展开时才挂监听
+    useEffect(() => {
+        if (!importMenuOpen) {
+            return;
+        }
+        const onPointerDown = (event: MouseEvent) => {
+            if (!importMenuRef.current?.contains(event.target as Node)) {
+                setImportMenuOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setImportMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [importMenuOpen]);
 
     const loadSummaries = (list: StoredProject[]) => {
         void Promise.all(list.map(async project => [project.id, await readProjectSummary(project)] as const))
@@ -634,29 +703,90 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
     const hasDirectoryAccess = isDirectoryAccessSupported();
     const hasRecent = (projects?.length ?? 0) > 0;
 
+    // 三个入口按「工程在哪儿」划分，而不是主次：
+    //   新建工程   —— 本地什么都没有，从零开始
+    //   打开本地   —— 磁盘上已经有工程；与新建并列可见，因为"工程留在本地"本身就是卖点
+    //   导入 ▾     —— 工程在别人那里（Git 仓库 / ZIP 链接 / ZIP 文件），来源多样且低频，收进菜单
     const entryActions = (
         <div className="hg-actions">
             <button className="hg-btn hg-btn--primary" type="button" onClick={() => setCreating(true)}>
                 <Plus size={15} strokeWidth={2} aria-hidden="true" />
                 {t('New Project')}
             </button>
-            <button
-                className="hg-btn hg-btn--ghost"
-                type="button"
-                onClick={openDirectory}
-                disabled={!hasDirectoryAccess}
-                title={hasDirectoryAccess ? undefined : t('Requires a Chromium-based browser (Chrome, Edge)')}
-            >
-                <Folder size={16} strokeWidth={1.5} aria-hidden="true" />
-                {t('Open Local Folder')}
-            </button>
-            <button className="hg-link-import" type="button" onClick={() => zipInputRef.current?.click()}>
-                {t('Or import a ZIP project')}
-            </button>
-            {/* 次级入口：与 ZIP 导入同级的文字链接，不与「新建工程」争主按钮 */}
-            <button className="hg-link-import" type="button" onClick={() => { setGithubInitialUrl(undefined); setImportingFromGitHub(true); }}>
-                {t('Or open a repository or ZIP link')}
-            </button>
+            {hasDirectoryAccess ? (
+                <button className="hg-btn hg-btn--ghost" type="button" onClick={openDirectory}>
+                    <Folder size={16} strokeWidth={1.5} aria-hidden="true" />
+                    {t('Open Local Folder')}
+                </button>
+            ) : (
+                // 非 Chromium 没有 File System Access，置灰按钮等于告诉用户"这工具不能用"，
+                // 换成一条可点、可读的替代路径
+                <a
+                    className="hg-btn hg-btn--ghost"
+                    href={VSCODE_MARKETPLACE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    <ExternalLink size={15} strokeWidth={1.5} aria-hidden="true" />
+                    {t('Open in VS Code')}
+                </a>
+            )}
+
+            <div className="hg-import-menu" ref={importMenuRef}>
+                <button
+                    className="hg-btn hg-btn--ghost"
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={importMenuOpen}
+                    onClick={() => setImportMenuOpen(open => !open)}
+                >
+                    <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                    {t('Import')}
+                    <ChevronDown
+                        className="hg-import-caret"
+                        data-open={importMenuOpen}
+                        size={13}
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                    />
+                </button>
+                {importMenuOpen && (
+                    <div className="hg-import-items" role="menu">
+                        <button
+                            className="hg-import-item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setImportMenuOpen(false);
+                                setGithubInitialUrl(undefined);
+                                setImportingFromGitHub(true);
+                            }}
+                        >
+                            <Github size={15} strokeWidth={1.5} aria-hidden="true" />
+                            <span className="hg-import-text">
+                                <span className="hg-import-name">{t('From GitHub or Gitee')}</span>
+                                <span className="hg-import-desc">{t('Clone an official example, or paste a repository URL')}</span>
+                            </span>
+                        </button>
+                        <button
+                            className="hg-import-item"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setImportMenuOpen(false);
+                                zipInputRef.current?.click();
+                            }}
+                        >
+                            <FileArchive size={15} strokeWidth={1.5} aria-hidden="true" />
+                            <span className="hg-import-text">
+                                <span className="hg-import-name">{t('From a local file')}</span>
+                                <span className="hg-import-desc">{t('Pick a .zip on this computer')}</span>
+                            </span>
+                        </button>
+                    </div>
+                )}
+            </div>
+
             <input
                 ref={zipInputRef}
                 type="file"
@@ -670,6 +800,11 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                     }
                 }}
             />
+            {!hasDirectoryAccess && (
+                <p className="hg-actions-hint">
+                    {t('This browser cannot open a local folder directly. Use Chrome or Edge, or the VS Code extension.')}
+                </p>
+            )}
         </div>
     );
 
@@ -852,7 +987,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
 
                                 {entryActions}
                             </div>
-                            {!hasRecent && <DesignCodePreview />}
+                            <DesignCodePreview compact={hasRecent} />
                         </section>
 
                         {hasRecent ? (

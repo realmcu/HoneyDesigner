@@ -1322,6 +1322,13 @@ const zhCN = {
   'Or import a ZIP project': '或导入 ZIP 工程',
   'Or open a GitHub repository': '或从 GitHub 仓库打开',
   'Or open a repository or ZIP link': '或从仓库地址 / ZIP 链接打开',
+  'From GitHub or Gitee': '从 GitHub 或 Gitee 导入',
+  'Clone an official example, or paste a repository URL': '克隆官方示例工程，或粘贴仓库地址',
+  'From a local file': '从本地文件导入',
+  'Pick a .zip on this computer': '选择这台电脑上的 .zip',
+  'Open in VS Code': '在 VS Code 中打开',
+  'This browser cannot open a local folder directly. Use Chrome or Edge, or the VS Code extension.':
+    '当前浏览器不支持直接打开本地文件夹。请改用 Chrome / Edge，或通过 VS Code 扩展打开磁盘上的工程。',
 
   // GitHub 导入（浏览器版启动页）
   'Open from GitHub': '从 GitHub 打开',

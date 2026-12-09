@@ -1322,6 +1322,13 @@ const en = {
   'Or import a ZIP project': 'Or import a ZIP project',
   'Or open a GitHub repository': 'Or open a GitHub repository',
   'Or open a repository or ZIP link': 'Or open a repository or ZIP link',
+  'From GitHub or Gitee': 'From GitHub or Gitee',
+  'Clone an official example, or paste a repository URL': 'Clone an official example, or paste a repository URL',
+  'From a local file': 'From a local file',
+  'Pick a .zip on this computer': 'Pick a .zip on this computer',
+  'Open in VS Code': 'Open in VS Code',
+  'This browser cannot open a local folder directly. Use Chrome or Edge, or the VS Code extension.':
+    'This browser cannot open a local folder directly. Use Chrome or Edge, or the VS Code extension.',
 
   // GitHub import (browser launcher)
   'Open from GitHub': 'Open from GitHub',
