@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Folder, FolderInput, Clock, ChevronRight, ChevronDown, ArrowUpRight, ArrowRight,
+    Folder, FolderInput, ChevronRight, ChevronDown, ArrowUpRight, ArrowRight,
     Plus, Github, X, Image as ImageIcon,
     Download, FileArchive, Circle, Square, RectangleHorizontal, ExternalLink,
 } from 'lucide-react';
@@ -809,75 +809,63 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
         </div>
     );
 
+    // 只在有历史时渲染（见下方布局），所以不再需要加载中与空状态。
+    // JSX 在这里就会求值，projects 还没取回时必须给空列表，否则首帧会抛错
+    const recentProjects = projects ?? [];
     const recentSection = (
         <section className="hg-block hg-recent">
             <div className="hg-block-head">
                 <h2 className="hg-block-title">{t('Recent Projects')}</h2>
-                {hasRecent && (
-                    <button className="hg-clear" type="button" onClick={() => void clearHistory(projects!)}>
-                        {t('Clear History')}
-                    </button>
-                )}
+                <button className="hg-clear" type="button" onClick={() => void clearHistory(recentProjects)}>
+                    {t('Clear History')}
+                </button>
             </div>
-            {projects === undefined ? (
-                <div className="hg-empty">
-                    <Clock size={18} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="hg-empty-title">{t('Loading...')}</span>
-                </div>
-            ) : hasRecent ? (
-                <ul className="hg-recent-list">
-                    {projects!.map(project => {
-                        const summary = summaries[project.id];
-                        // 与设计稿一致：只显示入口文件名与画布尺寸，不把 ui/ 目录前缀铺进列表
-                        const meta = [
-                            summary?.mainHmlFile?.split('/').pop() ?? 'project.json',
-                            summary?.resolution?.replace(/X/i, '×'),
-                        ].filter(Boolean).join(' · ');
-                        return (
-                            <li key={project.id} className="hg-recent-item">
-                                <button className="hg-recent-open" type="button" onClick={() => onOpen(project)}>
-                                    <span className="hg-recent-icon">
-                                        <Folder size={15} strokeWidth={1.5} aria-hidden="true" />
-                                    </span>
-                                    <span className="hg-recent-col">
-                                        <span className="hg-recent-name" title={project.name}>{project.name}</span>
-                                        <span className="hg-recent-meta" title={meta}>{meta}</span>
-                                    </span>
-                                    <span className="hg-recent-time">{formatRelativeTime(project.updatedAt, locale)}</span>
-                                    <ChevronRight className="hg-recent-chev" size={14} strokeWidth={1.6} aria-hidden="true" />
-                                </button>
-                                {project.mode === 'browser' && hasDirectoryAccess && (
-                                    <button
-                                        className="hg-recent-move"
-                                        type="button"
-                                        title={t('Move to a local folder')}
-                                        aria-label={t('Move to a local folder')}
-                                        onClick={() => void moveToLocalFolder(project)}
-                                    >
-                                        <FolderInput size={13} strokeWidth={1.6} aria-hidden="true" />
-                                    </button>
-                                )}
-                                {/* 图标按钮不占行内布局宽度：绝对定位在行尾，悬停或聚焦时才显示，避免层级变大 */}
+            <ul className="hg-recent-list">
+                {recentProjects.map(project => {
+                    const summary = summaries[project.id];
+                    // 与设计稿一致：只显示入口文件名与画布尺寸，不把 ui/ 目录前缀铺进列表
+                    const meta = [
+                        summary?.mainHmlFile?.split('/').pop() ?? 'project.json',
+                        summary?.resolution?.replace(/X/i, '×'),
+                    ].filter(Boolean).join(' · ');
+                    return (
+                        <li key={project.id} className="hg-recent-item">
+                            <button className="hg-recent-open" type="button" onClick={() => onOpen(project)}>
+                                <span className="hg-recent-icon">
+                                    <Folder size={15} strokeWidth={1.5} aria-hidden="true" />
+                                </span>
+                                <span className="hg-recent-col">
+                                    <span className="hg-recent-name" title={project.name}>{project.name}</span>
+                                    <span className="hg-recent-meta" title={meta}>{meta}</span>
+                                </span>
+                                <span className="hg-recent-time">{formatRelativeTime(project.updatedAt, locale)}</span>
+                                <ChevronRight className="hg-recent-chev" size={14} strokeWidth={1.6} aria-hidden="true" />
+                            </button>
+                            {project.mode === 'browser' && hasDirectoryAccess && (
                                 <button
-                                    className="hg-recent-remove"
+                                    className="hg-recent-move"
                                     type="button"
-                                    title={project.mode === 'directory' ? t('Remove') : t('Delete')}
-                                    aria-label={project.mode === 'directory' ? t('Remove') : t('Delete')}
-                                    onClick={() => void removeProject(project)}
+                                    title={t('Move to a local folder')}
+                                    aria-label={t('Move to a local folder')}
+                                    onClick={() => void moveToLocalFolder(project)}
                                 >
-                                    <X size={13} strokeWidth={1.6} aria-hidden="true" />
+                                    <FolderInput size={13} strokeWidth={1.6} aria-hidden="true" />
                                 </button>
-                            </li>
-                        );
-                    })}
-                </ul>
-            ) : (
-                <div className="hg-empty">
-                    <Clock size={18} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="hg-empty-title">{t('No projects yet')}</span>
-                    <span className="hg-empty-desc">{t('Create a project, or start from a sample below')}</span>
-                </div>
-            )}
+                            )}
+                            {/* 图标按钮不占行内布局宽度：绝对定位在行尾，悬停或聚焦时才显示，避免层级变大 */}
+                            <button
+                                className="hg-recent-remove"
+                                type="button"
+                                title={project.mode === 'directory' ? t('Remove') : t('Delete')}
+                                aria-label={project.mode === 'directory' ? t('Remove') : t('Delete')}
+                                onClick={() => void removeProject(project)}
+                            >
+                                <X size={13} strokeWidth={1.6} aria-hidden="true" />
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
         </section>
     );
 
@@ -902,6 +890,25 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                         onOpen={() => void openExample(example)}
                     />
                 ))}
+                {/*
+                  * 5 张示例排成 3+2 时第二行空一格，会被读成「少了一张」。这一格放行动入口：
+                  * 能打开本地文件夹就打开，否则（非 Chromium）退回导入 ZIP，同一个位置始终可用。
+                  */}
+                <button
+                    className="hg-sample hg-sample--start"
+                    type="button"
+                    onClick={() => (hasDirectoryAccess ? void openDirectory() : zipInputRef.current?.click())}
+                >
+                    <span className="hg-sample-start-icon" aria-hidden="true">
+                        <Plus size={20} strokeWidth={1.6} />
+                    </span>
+                    <span className="hg-sample-name">{t('Start from your own project')}</span>
+                    <span className="hg-sample-desc">
+                        {hasDirectoryAccess
+                            ? t('Open a folder that contains project.json')
+                            : t('Import a project ZIP from this computer')}
+                    </span>
+                </button>
             </div>
         </section>
     );
@@ -978,10 +985,17 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                                             <span className="hg-headline-line">{t('Drag a HoneyGUI interface together,')}</span>
                                             <span className="hg-headline-line hg-headline-line--accent">{t('get the matching C code.')}</span>
                                         </h1>
+                                        {/*
+                                          * 标题讲动作（拖 → 得到 C 代码），副标题讲省掉了什么，两句不重复「生成代码」。
+                                          * 第一句只说「看效果不用烧录」——不能写成「不用烧录」，否则和第二句的边界说明矛盾。
+                                          * 第二句是边界说明，单列一行，弱于第一句
+                                          */}
                                         <p className="hg-lede">
-                                            {t('Turn the controls on the canvas into C code, keeping layout and logic apart.')}
+                                            {t('See it run in the browser as you edit, with no toolchain to install and no board to flash.')}
                                             <br />
-                                            {t('HoneyGUI simulation runs in the browser. Flashing to a board needs the VS Code extension.')}
+                                            <span className="hg-lede-note">
+                                                {t('Flashing to a board needs the VS Code extension.')}
+                                            </span>
                                         </p>
                                     </>
                                 )}
@@ -991,17 +1005,17 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                             <DesignCodePreview compact={hasRecent} />
                         </section>
 
+                        {/*
+                          * 没有历史时不显示「最近工程」：它只剩一个空状态虚线框，
+                          * 和示例网格末尾的「从你的工程开始」隔得太近，是重复的行动入口。
+                          * 加载中（projects 尚未取回）也不显示，免得框一闪而过
+                          */}
                         {hasRecent ? (
                             <>
                                 {recentSection}
                                 {samplesSection}
                             </>
-                        ) : (
-                            <>
-                                {samplesSection}
-                                {recentSection}
-                            </>
-                        )}
+                        ) : samplesSection}
                     </>
                 )}
             </main>

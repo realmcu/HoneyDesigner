@@ -110,7 +110,6 @@
   --hg-surface: #101216;
   --hg-surface-2: #15181D;
   --hg-surface-3: #16191F;
-  --hg-thumb-bg: #0C0E12;
   --hg-line: rgba(255, 255, 255, 0.07);
   --hg-line-strong: rgba(255, 255, 255, 0.10);
   --hg-line-topbar: #1B1E24;
@@ -930,6 +929,9 @@
   color: var(--hg-text-2);
 }
 
+/* 副标题第二句是边界说明，弱于第一句 */
+.hg-lede-note { font-size: 12.5px; opacity: 0.78; }
+
 .hg-actions {
   display: flex;
   align-items: center;
@@ -1532,6 +1534,18 @@
   transition: border-color 0.18s var(--hg-ease), transform 0.18s var(--hg-ease), box-shadow 0.18s var(--hg-ease);
 }
 
+/*
+ * 必须显式写底色：webview 的 global.css 有一条 button:hover 换成 VS Code 按钮蓝
+ * （--vscode-button-hoverBackground），不覆盖的话悬停/选中时卡片下半截会变蓝。
+ * 悬停、聚焦、按下三个状态都写一遍，避免焦点残留在卡片上时又出现蓝底
+ */
+.hg-sample:hover:not(:disabled),
+.hg-sample:focus,
+.hg-sample:focus-visible,
+.hg-sample:active {
+  background: var(--hg-surface);
+}
+
 .hg-sample:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.16);
   transform: translateY(-2px);
@@ -1542,12 +1556,15 @@
 
 /* 缩略图区固定高度与背景，图片按原比例完整显示，不拉伸也不留单侧空带 */
 .hg-sample-thumb {
+  position: relative;
   height: 232px;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--hg-thumb-bg);
+  overflow: hidden;
+  /* 不铺底色：示例截图本身是深色，垫一层灰底会让每张卡看起来嵌了一块板 */
+  background: transparent;
   border-bottom: 1px solid var(--hg-line);
 }
 
@@ -1559,6 +1576,54 @@
   height: auto;
   object-fit: contain;
 }
+
+/* 网格末尾的行动入口：虚线、无缩略图，与示例卡同高，补齐 3+2 的空格 */
+.hg-sample--start {
+  align-items: center;
+  justify-content: center;
+  gap: var(--hg-space-sm);
+  padding: var(--hg-space-xl);
+  text-align: center;
+  background: transparent;
+  border: 1px dashed var(--hg-line-strong);
+}
+
+.hg-sample--start:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--hg-amber-veil);
+  box-shadow: none;
+}
+
+.hg-sample-start-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--hg-space-xs);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--hg-text-2);
+  transition: color 0.18s var(--hg-ease), background 0.18s var(--hg-ease);
+}
+
+.hg-sample--start:hover .hg-sample-start-icon {
+  color: var(--hg-amber);
+  background: var(--hg-amber-veil);
+}
+
+.hg-sample--start .hg-sample-desc { max-width: 220px; }
+
+
+/*
+ * 缩略图的色彩差异没有用 CSS 统一处理。
+ *
+ * 试过一层 brightness(0.86) saturate(0.82)，实测只会整体压暗约 15%，
+ * 亮度区间从 18~194 变成 15~167——差距没有缩小，最亮的还是最亮。
+ * 真正的差异在构图：smartwatch 是一台小手机落在深色底上，
+ * rotary / ebadge 是满幅纯色圆盘铺满画面，属于截图本身的问题，
+ * 需要重拍成「设备外壳 + 统一留白」，CSS 层面无解。
+ */
 
 .hg-sample-thumb-empty { color: var(--hg-text-2); opacity: 0.5; }
 
@@ -1613,22 +1678,6 @@
 .hg-sample:hover:not(:disabled) .hg-sample-open svg { transform: translateX(3px); }
 
 /* ---------- 最近工程 ---------- */
-
-.hg-empty {
-  height: 104px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-radius: var(--hg-radius-card);
-  background: var(--hg-sunken);
-  border: 1px solid var(--hg-hairline);
-}
-
-.hg-empty > svg { color: #4E545E; }
-.hg-empty-title { font-size: 13px; font-weight: 500; color: var(--hg-text-2); }
-.hg-empty-desc { font-size: 12px; color: var(--hg-text-2); opacity: 0.78; }
 
 .hg-recent-list {
   list-style: none;
