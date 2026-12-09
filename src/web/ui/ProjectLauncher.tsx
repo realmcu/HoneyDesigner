@@ -280,7 +280,8 @@ function DesignCodePreview({ compact = false }: { compact?: boolean }) {
             return;
         }
         let current = PREVIEW_FINAL_STEP;
-        let timer = 0;
+        // tsconfig.web 里 setTimeout 返回的是 Node 的 Timeout 而不是 number，别写死成 0
+        let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
         const tick = () => {
             current = current >= PREVIEW_FINAL_STEP ? 0 : current + 1;
             setStep(current);
