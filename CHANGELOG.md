@@ -4,6 +4,33 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.18] - 2026-12-10
+
+### Added
+
+- 双击、三击事件 `onDoubleClick` / `onTripleClick`：HoneyGUI 映射到 `GUI_EVENT_TOUCH_DOUBLE_CLICKED` / `GUI_EVENT_TOUCH_TRIPLE_CLICKED`，LVGL 映射到 `LV_EVENT_DOUBLE_CLICKED` / `LV_EVENT_TRIPLE_CLICKED`，可在 `hg_view`、`hg_image`、`hg_gif`、`hg_streaming`、`hg_video` 上配置视图切换或自定义回调
+- 校验器内置规则扩展：引擎组件支持、资源文件、字体、布局和属性拼写检查，保存时自动校验并在 Problems 面板展示结果，AI 修复循环会带回可修复的告警
+- 代码生成增加 CMake 构建脚本，便于接入 SDK 工程
+- 内置 3D 示例模型，画布预览与仿真效果对齐
+- 本地 API 支持 MCP 工具调用，后台编译返回结构化诊断
+- 浏览器版启动页改版，支持从链接对话框打开 Gitee 仓库和 ZIP 链接
+
+### Changed
+
+- 属性面板统一布局，删除按钮改用统一的垃圾桶图标
+- 按下反馈运行时在各页面间共享；页面入场动画改由 `gui_view_entrance` 驱动
+
+### Fixed
+
+- 拖拽组件后恢复原有的 z-index
+- 修正校验器在真实工程上的误报
+- 修正浏览器版预览定时器的类型定义
+
+### Internal
+
+- 更新仿真引擎资源（Linux / Win32 / Web）
+- 更新校验、API、MCP 与 honeygui-designer skill 文档
+
 ## [2.2.16] - 2026-12-03
 
 ### Added
