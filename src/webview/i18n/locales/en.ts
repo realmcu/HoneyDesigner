@@ -608,6 +608,8 @@ const en = {
   // Event type labels
   'event.onClick': 'Click',
   'event.onLongPress': 'Long Press',
+  'event.onDoubleClick': 'Double Click',
+  'event.onTripleClick': 'Triple Click',
   'event.onTouchDown': 'Touch Down',
   'event.onTouchUp': 'Touch Up',
   'event.onKeyShortPress': 'Key Short Press',

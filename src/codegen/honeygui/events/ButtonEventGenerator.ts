@@ -83,6 +83,8 @@ export class ButtonEventGenerator extends DefaultEventGenerator {
   private getCallbackName(componentId: string, eventType: string): string {
     const suffixMap: Record<string, string> = {
       'onLongPress': 'long_pressed',
+      'onDoubleClick': 'double_clicked',
+      'onTripleClick': 'triple_clicked',
       'onTouchDown': 'pressed',
       'onTouchUp': 'released',
       'onKeyShortPress': 'key',

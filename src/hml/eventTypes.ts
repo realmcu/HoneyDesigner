@@ -8,6 +8,8 @@ export type EventType =
   // 通用事件
   | 'onClick'
   | 'onLongPress'
+  | 'onDoubleClick'
+  | 'onTripleClick'
   | 'onTouchDown'
   | 'onTouchUp'
   | 'onKeyShortPress'
@@ -75,10 +77,10 @@ export interface EventConfig {
 // ============ 组件支持的事件映射 ============
 
 export const COMPONENT_SUPPORTED_EVENTS: Record<string, EventType[]> = {
-  hg_view: ['onClick', 'onLongPress', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onSwipeLeft', 'onSwipeRight', 'onSwipeUp', 'onSwipeDown', 'onSwipeLeftQuick', 'onSwipeRightQuick', 'onSwipeUpQuick', 'onSwipeDownQuick', 'onShow', 'onHide', 'onMessage'],
+  hg_view: ['onClick', 'onLongPress', 'onDoubleClick', 'onTripleClick', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onSwipeLeft', 'onSwipeRight', 'onSwipeUp', 'onSwipeDown', 'onSwipeLeftQuick', 'onSwipeRightQuick', 'onSwipeUpQuick', 'onSwipeDownQuick', 'onShow', 'onHide', 'onMessage'],
   hg_window: ['onClick', 'onLongPress', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_button: ['onClick', 'onLongPress', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
-  hg_image: ['onClick', 'onLongPress', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
+  hg_image: ['onClick', 'onLongPress', 'onDoubleClick', 'onTripleClick', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_label: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_switch: ['onClick', 'onCheckedChange', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_checkbox: ['onClick', 'onCheckedChange', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
@@ -92,7 +94,9 @@ export const COMPONENT_SUPPORTED_EVENTS: Record<string, EventType[]> = {
   hg_rect: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_svg: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_lottie: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
-  hg_video: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
+  hg_video: ['onClick', 'onLongPress', 'onDoubleClick', 'onTripleClick', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
+  hg_gif: ['onClick', 'onLongPress', 'onDoubleClick', 'onTripleClick', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
+  hg_streaming: ['onClick', 'onLongPress', 'onDoubleClick', 'onTripleClick', 'onTouchDown', 'onTouchUp', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_3d: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_menu_cellular: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
   hg_qbcode: ['onClick', 'onLongPress', 'onKeyShortPress', 'onKeyLongPress', 'onMessage'],
@@ -106,6 +110,8 @@ export const DEFAULT_SUPPORTED_EVENTS: EventType[] = ['onClick', 'onLongPress', 
 export const EVENT_LABEL_KEYS: Record<EventType, string> = {
   onClick: 'event.onClick',
   onLongPress: 'event.onLongPress',
+  onDoubleClick: 'event.onDoubleClick',
+  onTripleClick: 'event.onTripleClick',
   onTouchDown: 'event.onTouchDown',
   onTouchUp: 'event.onTouchUp',
   onKeyShortPress: 'event.onKeyShortPress',

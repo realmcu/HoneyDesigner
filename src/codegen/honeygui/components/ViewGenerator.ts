@@ -15,6 +15,8 @@ const VIEW_SWITCH_EVENT_MAP: Record<string, string> = {
   // Touch events
   'onClick': 'GUI_EVENT_TOUCH_CLICKED',
   'onLongPress': 'GUI_EVENT_TOUCH_LONG',
+  'onDoubleClick': 'GUI_EVENT_TOUCH_DOUBLE_CLICKED',
+  'onTripleClick': 'GUI_EVENT_TOUCH_TRIPLE_CLICKED',
   // Swipe events
   'onSwipeLeft': 'GUI_EVENT_TOUCH_MOVE_LEFT',
   'onSwipeRight': 'GUI_EVENT_TOUCH_MOVE_RIGHT',

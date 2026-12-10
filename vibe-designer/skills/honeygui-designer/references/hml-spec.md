@@ -1318,6 +1318,8 @@ Multiple actions per event and multiple events per component are supported:
 |-------|-------------|------------------|
 | `onClick` | Touch click | — |
 | `onLongPress` | Touch long press | — |
+| `onDoubleClick` | Double click (two taps within 300 ms) | — |
+| `onTripleClick` | Triple click | — |
 | `onTouchDown` | Touch down | — |
 | `onTouchUp` | Touch release | `checkReleaseArea` (optional) |
 | `onKeyShortPress` | Key short press | `keyName`: `Home`/`Back`/`Menu`/`Power` |
@@ -1356,10 +1358,11 @@ Derived from `COMPONENT_SUPPORTED_EVENTS` in `src/hml/eventTypes.ts`. "Common" =
 
 | Component | Supported Events |
 |-----------|-----------------|
-| `hg_view` | Common + `onTouchDown`, `onTouchUp`, all swipe events (incl. `*Quick`), `onShow`, `onHide` |
+| `hg_view` | Common + `onDoubleClick`, `onTripleClick`, `onTouchDown`, `onTouchUp`, all swipe events (incl. `*Quick`), `onShow`, `onHide` |
 | `hg_list` | Common + all swipe events (incl. `*Quick`) |
-| `hg_window`, `hg_button`, `hg_image` | Common + `onTouchDown`, `onTouchUp` |
-| `hg_label`, `hg_time_label`, `hg_timer_label`, `hg_rect`, `hg_circle`, `hg_arc`, `hg_svg`, `hg_lottie`, `hg_video`, `hg_3d`, `hg_menu_cellular`, `hg_qbcode`, and every component not listed | Common |
+| `hg_window`, `hg_button` | Common + `onTouchDown`, `onTouchUp` |
+| `hg_image`, `hg_gif`, `hg_streaming`, `hg_video` | Common + `onTouchDown`, `onTouchUp`, `onDoubleClick`, `onTripleClick` |
+| `hg_label`, `hg_time_label`, `hg_timer_label`, `hg_rect`, `hg_circle`, `hg_arc`, `hg_svg`, `hg_lottie`, `hg_3d`, `hg_menu_cellular`, `hg_qbcode`, and every component not listed | Common |
 | `hg_switch`, `hg_checkbox`, `hg_radio` (LVGL) | `onClick`, `onCheckedChange`, key events, `onMessage` |
 | `hg_slider`, `hg_progressbar`, `hg_input` (LVGL) | `onClick`, `onValueChange`, key events, `onMessage` |
 

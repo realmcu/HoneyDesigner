@@ -608,6 +608,8 @@ const zhCN = {
   // Event type labels
   'event.onClick': '单击',
   'event.onLongPress': '长按',
+  'event.onDoubleClick': '双击',
+  'event.onTripleClick': '三击',
   'event.onTouchDown': '按下',
   'event.onTouchUp': '抬起',
   'event.onKeyShortPress': '按键短按',

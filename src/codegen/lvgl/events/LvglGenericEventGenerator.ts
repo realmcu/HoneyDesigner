@@ -31,6 +31,8 @@ import { generateSwitchViewCode } from '../LvglSwitchViewMapper';
 const HML_TO_LVGL_EVENT: Record<string, string> = {
   'onClick': 'LV_EVENT_CLICKED',
   'onLongPress': 'LV_EVENT_LONG_PRESSED',
+  'onDoubleClick': 'LV_EVENT_DOUBLE_CLICKED',
+  'onTripleClick': 'LV_EVENT_TRIPLE_CLICKED',
   'onTouchDown': 'LV_EVENT_PRESSED',
   'onTouchUp': 'LV_EVENT_RELEASED',
   'onValueChange': 'LV_EVENT_VALUE_CHANGED',
@@ -77,7 +79,7 @@ export class LvglGenericEventGenerator implements LvglEventCodeGenerator {
 
     // lv_obj defaults to non-clickable; add CLICKABLE flag when click-type events are used
     let code = '';
-    const clickEvents = new Set(['LV_EVENT_CLICKED', 'LV_EVENT_PRESSED', 'LV_EVENT_RELEASED', 'LV_EVENT_LONG_PRESSED']);
+    const clickEvents = new Set(['LV_EVENT_CLICKED', 'LV_EVENT_DOUBLE_CLICKED', 'LV_EVENT_TRIPLE_CLICKED', 'LV_EVENT_PRESSED', 'LV_EVENT_RELEASED', 'LV_EVENT_LONG_PRESSED']);
     const needsClickable = [...neededEvents].some(e => clickEvents.has(e));
     if (needsClickable && this.isNonClickableWidget(component.type)) {
       code += `    lv_obj_add_flag(${component.id}, LV_OBJ_FLAG_CLICKABLE);\n`;

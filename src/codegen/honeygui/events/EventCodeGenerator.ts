@@ -41,6 +41,8 @@ export const EVENT_TYPE_TO_GUI_EVENT: Record<string, string> = {
   // Touch events
   'onClick': 'GUI_EVENT_TOUCH_CLICKED',
   'onLongPress': 'GUI_EVENT_TOUCH_LONG',
+  'onDoubleClick': 'GUI_EVENT_TOUCH_DOUBLE_CLICKED',
+  'onTripleClick': 'GUI_EVENT_TOUCH_TRIPLE_CLICKED',
   'onTouchDown': 'GUI_EVENT_TOUCH_PRESSED',
   'onTouchUp': 'GUI_EVENT_TOUCH_RELEASED',
   // Key events
@@ -64,6 +66,8 @@ export const EVENT_TYPE_TO_GUI_EVENT: Record<string, string> = {
 export const EVENT_TYPE_TO_CALLBACK_SUFFIX: Record<string, string> = {
   'onClick': 'clicked',
   'onLongPress': 'long_pressed',
+  'onDoubleClick': 'double_clicked',
+  'onTripleClick': 'triple_clicked',
   'onTouchDown': 'pressed',
   'onTouchUp': 'released',
   'onKeyShortPress': 'key',
