@@ -929,14 +929,7 @@ class QuickViewDataProvider implements vscode.TreeDataProvider<vscode.TreeItem> 
         cleanItem.iconPath = new vscode.ThemeIcon('trash');
         cleanItem.tooltip = vscode.l10n.t('Clean build artifacts');
         quickItems.push(cleanItem);
-        
-        // UART 下载
-        const uartItem = new vscode.TreeItem(vscode.l10n.t('Download'), vscode.TreeItemCollapsibleState.None);
-        uartItem.command = { command: 'honeygui.uartDownload', title: vscode.l10n.t('Download') };
-        uartItem.iconPath = new vscode.ThemeIcon('cloud-download');
-        uartItem.tooltip = vscode.l10n.t('Download to board via UART');
-        quickItems.push(uartItem);
-        
+
         return quickItems;
     }
 }

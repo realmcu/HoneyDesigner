@@ -7,7 +7,6 @@ import {
   Check,
   ChevronDown,
   Code,
-  Download,
   FolderPlus,
   GitBranch,
   Grid,
@@ -39,14 +38,12 @@ type ToolbarItemId =
   | 'locale'
   | 'convert'
   | 'codegen'
-  | 'download'
   | 'clean';
 
 // 从前到后依次收入“更多”。高频构建操作最后折叠。
 // 工程级功能统一收在 ProjectMenu 中，它属于固定区域，不参与折叠。
 const COLLAPSE_ORDER: ToolbarItemId[] = [
   'clean',
-  'download',
   'background',
   'relations',
   'guides',
@@ -300,15 +297,6 @@ const Toolbar: React.FC = () => {
     });
   };
 
-  const handleUartDownload = () => {
-    if (isBusy) return;
-    setOperationInProgress('download');
-    window.vscodeAPI?.postMessage({
-      command: 'executeCommand',
-      commandId: 'honeygui.uartDownload',
-    });
-  };
-
   const handleClean = () => {
     if (isBusy) return;
     setOperationInProgress('clean');
@@ -404,10 +392,9 @@ const Toolbar: React.FC = () => {
     .some((id) => isOverflowed(id as ToolbarItemId));
   const hasBuildOverflow = isOverflowed('convert') || isOverflowed('codegen');
   // 部署组整组折叠后隐藏其分隔线，避免留下悬空竖线。
-  const deployGroupVisible = !isOverflowed('download') || !isOverflowed('clean');
+  const deployGroupVisible = !isOverflowed('clean');
   const hasOverflowedOperation = (operationInProgress === 'convert' && isOverflowed('convert'))
     || (operationInProgress === 'codegen' && isOverflowed('codegen'))
-    || (operationInProgress === 'download' && isOverflowed('download'))
     || (operationInProgress === 'clean' && isOverflowed('clean'));
 
   return (
@@ -745,18 +732,6 @@ const Toolbar: React.FC = () => {
 
       <div className={`toolbar-divider ${deployGroupVisible ? '' : 'toolbar-divider-hidden'}`} />
 
-      <div ref={(node) => setItemRef('download', node)} className={itemClassName('download')}>
-        <button
-          className={`toolbar-icon-button secondary ${operationInProgress === 'download' ? 'running' : ''}`}
-          onClick={handleUartDownload}
-          title={t('UART Download')}
-          aria-label={t('UART Download')}
-          disabled={isBusy}
-        >
-          {operationInProgress === 'download' ? <BusySpinner /> : <Download {...ICON} />}
-        </button>
-      </div>
-
       <div ref={(node) => setItemRef('clean', node)} className={itemClassName('clean')}>
         <button
           className={`toolbar-icon-button secondary ${operationInProgress === 'clean' ? 'running' : ''}`}
@@ -898,17 +873,6 @@ const Toolbar: React.FC = () => {
                       <span>{operationInProgress === 'codegen' ? t('Generating...') : t('Generate Code')}</span>
                     </button>
                   )}
-                  <div className="toolbar-menu-divider" />
-                </>
-              )}
-
-              {isOverflowed('download') && (
-                <>
-                  <div className="toolbar-menu-title">{t('Deployment')}</div>
-                  <button className="toolbar-menu-item" onClick={() => closeMoreAndRun(handleUartDownload)} disabled={isBusy}>
-                    <Download {...ICON_MENU} />
-                    <span>{t('UART Download')}</span>
-                  </button>
                   <div className="toolbar-menu-divider" />
                 </>
               )}
