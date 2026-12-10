@@ -14,6 +14,7 @@ import { writeFileIfChanged } from '../../utils/fileWrite';
 import { HoneyGuiApiMapper } from './HoneyGuiApiMapper';
 import { Component } from '../../hml/types';
 import { SConscriptGenerator } from '../../simulation/SConscriptGenerator';
+import { CMakeListsGenerator } from '../../simulation/CMakeListsGenerator';
 import { ICodeGenerator, CodeGenOptions, CodeGenResult } from '../ICodeGenerator';
 import { EventGeneratorFactory } from './events';
 import { ComponentGeneratorFactory, GeneratorContext } from './components';
@@ -134,9 +135,11 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
       writeFileIfChanged(userImplFile, userImplContent);
       files.push(userImplFile);
 
-      // Generate SConscript
+      // Generate SConscript / CMakeLists，供把工程放进 SDK 后直接构建
       SConscriptGenerator.generate(srcDir);
       files.push(path.join(srcDir, 'SConscript'));
+      CMakeListsGenerator.generate(srcDir);
+      files.push(path.join(srcDir, 'CMakeLists.txt'));
 
       return { success: true, files };
     } catch (error) {
