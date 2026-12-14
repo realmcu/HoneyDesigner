@@ -8,6 +8,7 @@ import { handleCreateComponentMessage } from '../services/messageHandler';
 import { clearUriCache } from './useWebviewUri';
 import { beginImageLoadTracking, waitForTrackedImages } from '../utils/imageLoadTracker';
 import { setLocale, t } from '../i18n';
+import { buildRawSelectionSnapshot } from '../utils/selectionSnapshot';
 import type { PanelState } from './usePanelResize';
 
 export type LeftPanelTab = 'components' | 'assets' | 'tree';
@@ -475,6 +476,18 @@ function dispatchHostMessage(message: any, ui: HostMessageUi): void {
         viewControlsError: message.error ? String(message.error) : null,
       });
       break;
+
+    case 'requestSelection': {
+      // 外部 AI 读实时选区：只读 store，不写盘、不改状态。
+      // 宿主按 requestId 匹配回执（同一面板可能并发多个请求）。
+      const store = useDesignerStore.getState();
+      store.vscodeAPI?.postMessage({
+        command: 'selectionSnapshot',
+        requestId: message.requestId,
+        data: buildRawSelectionSnapshot(store),
+      });
+      break;
+    }
 
     case 'navEditResult': {
       // 导航写事务回执（T11）：requestId 由 ViewRelationModal 生成并校验匹配；

@@ -28,6 +28,7 @@ import { Sparkles } from 'lucide-react';
 import { makeViewKey, type ViewKey } from '../../shared/navContract';
 import type { ViewInfo } from '../../webview/types';
 import { AiPanel } from '../ai/AiPanel';
+import { externalBridge, DEFAULT_BRIDGE_PORT, type BridgeState } from '../ai/externalBridge';
 
 /** AI 面板开关记在浏览器里，下次打开工程沿用 */
 const AI_PANEL_STORAGE_KEY = 'honeygui.web.ai.panelOpen';
@@ -70,6 +71,7 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
     const [aiOpen, setAiOpen] = useState(() => AI_PANEL_ENABLED && globalThis.localStorage?.getItem(AI_PANEL_STORAGE_KEY) === '1');
     const currentFilePath = useDesignerStore(state => state.currentFilePath);
     const openedRef = useRef<{ opened?: OpenedDesigner; sync?: ProjectSync; watcher?: DirectoryWatcher; root?: string }>({});
+    const [bridgeState, setBridgeState] = useState<BridgeState>(externalBridge.getState());
 
     useEffect(() => {
         let cancelled = false;
@@ -148,6 +150,17 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
             useDesignerStore.setState(useDesignerStore.getInitialState(), true);
         };
     }, [project, attempt]);
+
+    // 连接外部 AI：离开工程 / 关页面时断开，避免会话悬着
+    useEffect(() => externalBridge.onStateChange(setBridgeState), []);
+    useEffect(() => {
+        const onUnload = () => externalBridge.disconnectOnUnload();
+        globalThis.addEventListener('beforeunload', onUnload);
+        return () => {
+            globalThis.removeEventListener('beforeunload', onUnload);
+            void externalBridge.disconnect();
+        };
+    }, []);
 
     const grantPermission = async () => {
         if (project.handle && await requestDirectoryPermission(project.handle)) {
@@ -338,6 +351,42 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
         onClose();
     };
 
+    /**
+     * 连接到外部 AI（MCP）：只有用户手输配对码才建立会话。
+     * 已连接时点同一个按钮就是断开。
+     */
+    const toggleExternalAi = async () => {
+        if (bridgeState === 'connected') {
+            await externalBridge.disconnect();
+            void hostUi.showMessage('info', t('Disconnected from the external AI.'), [], false);
+            return;
+        }
+        const input = await hostUi.showInput({
+            prompt: t('Pairing code'),
+            placeHolder: t('Enter the pairing code printed by the bridge (for example 123456, or 123456:38914 to use another port).'),
+        });
+        if (!input) {
+            return;
+        }
+        // 允许「配对码:端口」，桥换端口时页面不用另开设置
+        const [code, portText] = input.trim().split(':');
+        const port = Number(portText) > 0 ? Number(portText) : DEFAULT_BRIDGE_PORT;
+        try {
+            await externalBridge.connect(code.trim(), port, project.name);
+            void hostUi.showMessage('info', t('Connected. Your AI tool can now read what you select.'), [], false);
+        } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            const message = reason === 'BRIDGE_UNREACHABLE'
+                ? t('Cannot reach the bridge at {0}. Start it with "node scripts/honeygui-external-bridge.js" and leave the window open.', `127.0.0.1:${port}`)
+                : reason === 'INVALID_CODE'
+                    ? t('Wrong pairing code. It is printed in the terminal running the bridge.')
+                    : reason === 'TOO_MANY_ATTEMPTS'
+                        ? t('Too many wrong pairing codes. Wait a minute and try again.')
+                        : reason;
+            void hostUi.showMessage('error', message, [], true);
+        }
+    };
+
     const toggleAi = (open: boolean) => {
         setAiOpen(open);
         globalThis.localStorage?.setItem(AI_PANEL_STORAGE_KEY, open ? '1' : '0');
@@ -369,6 +418,16 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
                     {t('Delete HML File')}
                 </button>
                 <button className="web-button" onClick={showCode} disabled={phase.kind !== 'ready'}>{t('Generated Code')}</button>
+                <button
+                    className={`web-button${bridgeState === 'connected' ? ' web-button-active' : ''}`}
+                    onClick={() => void toggleExternalAi()}
+                    disabled={phase.kind !== 'ready' || bridgeState === 'connecting'}
+                    title={t('The external AI can read your current selection while connected.')}
+                >
+                    {bridgeState === 'connected'
+                        ? t('Disconnect from External AI')
+                        : bridgeState === 'connecting' ? t('Connecting...') : t('Connect to External AI')}
+                </button>
                 {AI_PANEL_ENABLED && (
                     <button
                         className={`web-button${aiOpen ? ' web-button-active' : ''}`}

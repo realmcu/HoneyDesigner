@@ -32,13 +32,40 @@ const readline = require('readline');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.HONEYGUI_API_PORT || 38912);
+/** 浏览器版会话桥的端口（scripts/honeygui-external-bridge.js） */
+const BRIDGE_PORT = Number(process.env.HONEYGUI_BRIDGE_PORT || 38913);
 const PROTOCOL_VERSION = '2024-11-05';
 const SERVER_INFO = { name: 'honeygui-designer', version: '1.0.0' };
+
+/**
+ * 随 initialize 下发给客户端的使用说明，客户端（如 Claude Code）会放进模型的系统提示。
+ *
+ * 实测：没有这段时，用户问「现在选中了什么」，模型会把「选中」理解成编辑器里的文本选区，
+ * 发现上下文里没有 ide_selection 就直接回答「你没传选区」，根本不会想到调工具。
+ * 画布选区只能通过 get_current_selection 拿到，这一点必须明说。
+ */
+const SERVER_INSTRUCTIONS = [
+    'HoneyGUI Designer is a visual editor: the user selects controls on a design canvas, not text in an editor.',
+    'The canvas selection is NOT part of the IDE context. ide_selection / ide_opened_file never contain it,',
+    'and an .hml file shown as "opened" says nothing about which control is selected.',
+    '',
+    'Call get_current_selection FIRST whenever the user refers to the current selection or to a control',
+    'without naming it, in any language. Examples: "what is selected", "this", "this button", "move it up 4px",',
+    '"make this bigger", "现在选中了什么", "我选中的", "这个", "这个控件", "把它往上移", "改成圆角".',
+    'Do not ask the user to paste code or select text before calling it.',
+    '',
+    'The result gives the HML file (file.relativePath), page view id, and each selected control with id, type,',
+    'parent and position. Edit that control in the HML file by its id. dirty=true means the canvas has unsaved',
+    'changes, so the file on disk may still hold the old coordinates; tell the user to save rather than saving for them.',
+    'An empty selection (ids: []) or NO_ACTIVE_DESIGNER / NOT_CONNECTED means nothing is selected right now:',
+    'ask the user which control they mean instead of guessing.',
+].join('\n');
 
 /** 工具名 → 扩展的 HTTP 端点。转发层不定义行为，只定义命名。 */
 const ROUTES = {
     validate_hml: '/api/validate-hml',
     get_diagnostics: '/api/diagnostics',
+    get_current_selection: '/api/selection',
     generate_code: '/api/codegen',
     build: '/api/build',
     build_status: '/api/build/status',
@@ -87,6 +114,23 @@ const TOOLS = [
                 file: { type: 'string', description: 'Only return this file, e.g. ui/main.hml.' },
             },
         },
+    },
+    {
+        name: 'get_current_selection',
+        description:
+            'Call this whenever the user asks what is selected or says "this" / "这个" / "选中的" about a control. ' +
+            'The designer canvas selection is never in the IDE context (ide_selection is editor text, not canvas ' +
+            'controls), so this tool is the only way to see it. ' +
+            'Read what the user has selected in the HoneyGUI designer right now: project, page, and each ' +
+            'selected component with its id, name, type, parent and position/size, plus `dirty` telling you ' +
+            'whether the project has unsaved changes. Read this before editing when the user says "move this", ' +
+            '"make this bigger" and similar — it tells you which control they mean without asking. Data comes ' +
+            'from the live canvas, so a control the user just dragged but did not save already has its new ' +
+            'coordinates. Read-only: no file is read or written, and nothing is saved. Works for both the ' +
+            'VS Code designer and the browser designer (the user connects that session to the external AI ' +
+            'from the page). If neither has an active page it returns NO_ACTIVE_DESIGNER / NOT_CONNECTED — ' +
+            'that means "nothing is open now", not "the last selection".',
+        inputSchema: { type: 'object', properties: {} },
     },
     {
         name: 'generate_code',
@@ -148,14 +192,14 @@ function replyError(id, code, message) {
     send({ jsonrpc: '2.0', id, error: { code, message } });
 }
 
-/** 发一个请求到扩展的 HTTP API；GET 不带 body */
-function request(method, route, body) {
+/** 发一个请求到本机 HTTP 服务（扩展 API 或浏览器版会话桥）；GET 不带 body */
+function request(method, route, body, port = PORT) {
     return new Promise((resolve, reject) => {
         const payload = method === 'POST' ? Buffer.from(JSON.stringify(body || {}), 'utf8') : null;
         const clientRequest = http.request(
             {
                 host: HOST,
-                port: PORT,
+                port,
                 path: route,
                 method,
                 headers: payload
@@ -198,6 +242,65 @@ function get(route) {
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * 选区有两个来源：
+ * 1. VS Code 扩展（/api/selection）——打开着设计器时用
+ * 2. 浏览器版会话桥（/selection）——用户把网页里的设计会话显式连给外部 AI 时用
+ *
+ * 先问扩展；扩展没跑或没打开设计器，再去问桥。两边都没有就明确说「没有活动的设计器」，
+ * 绝不回退到上一次读到的选区。
+ */
+async function callGetCurrentSelection() {
+    let extensionJson;
+    let extensionError;
+    try {
+        extensionJson = (await get('/api/selection')).json;
+    } catch (error) {
+        extensionError = error;
+    }
+
+    if (extensionJson && extensionJson.success !== false) {
+        return toolResult(extensionJson);
+    }
+
+    let bridgeJson;
+    let bridgeError;
+    try {
+        bridgeJson = (await request('GET', '/selection', undefined, BRIDGE_PORT)).json;
+    } catch (error) {
+        bridgeError = error;
+    }
+
+    if (bridgeJson && bridgeJson.success !== false) {
+        return toolResult(bridgeJson);
+    }
+
+    const notes = [];
+    if (extensionError) {
+        notes.push(`VS Code extension not reachable at ${HOST}:${PORT} (${extensionError.message})`);
+    } else {
+        const code = extensionJson && extensionJson.error && extensionJson.error.code;
+        notes.push(`VS Code extension: ${code || 'no selection'}${extensionJson && extensionJson.error ? ` — ${extensionJson.error.message}` : ''}`);
+    }
+    if (bridgeError) {
+        notes.push(`browser bridge not reachable at ${HOST}:${BRIDGE_PORT} (${bridgeError.message})`);
+    } else {
+        const code = bridgeJson && bridgeJson.error && bridgeJson.error.code;
+        notes.push(`browser bridge: ${code || 'no selection'}${bridgeJson && bridgeJson.error ? ` — ${bridgeJson.error.message}` : ''}`);
+    }
+
+    return {
+        content: [{
+            type: 'text',
+            text: 'No active designer page: nothing is currently selected that I can read.\n' +
+                notes.join('\n') +
+                '\nAsk the user to open an HML file in the designer (VS Code), or to connect the browser ' +
+                'designer to the external AI (page button "Connect to External AI").',
+        }],
+        isError: true,
+    };
 }
 
 /** 把扩展返回的 JSON 包成 MCP 工具结果 */
@@ -290,6 +393,9 @@ async function callTool(name, args) {
     if (name === 'build_status') {
         return callBuildStatus(args);
     }
+    if (name === 'get_current_selection') {
+        return callGetCurrentSelection();
+    }
 
     const route = ROUTES[name];
     if (!route) {
@@ -309,10 +415,12 @@ async function callTool(name, args) {
 
     let response;
     try {
-        // diagnostics 是 GET 端点
-        response = name === 'get_diagnostics'
-            ? await get(body.file ? `${route}?file=${encodeURIComponent(body.file)}` : route)
-            : await post(route, body);
+        // diagnostics / selection 是 GET 端点
+        if (name === 'get_diagnostics') {
+            response = await get(body.file ? `${route}?file=${encodeURIComponent(body.file)}` : route);
+        } else {
+            response = await post(route, body);
+        }
     } catch (error) {
         return unreachable(error);
     }
@@ -336,6 +444,7 @@ async function handle(message) {
                 protocolVersion: params?.protocolVersion || PROTOCOL_VERSION,
                 capabilities: { tools: {} },
                 serverInfo: SERVER_INFO,
+                instructions: SERVER_INSTRUCTIONS,
             });
             return;
 

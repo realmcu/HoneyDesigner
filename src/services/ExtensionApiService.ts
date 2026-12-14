@@ -8,6 +8,8 @@ import type { SvgRasterizeService } from './SvgRasterizeService';
 import { loadProjectI18nCatalog } from '../project-i18n/files';
 import { ProjectUtils } from '../utils/ProjectUtils';
 import type { I18nCatalog } from '../project-i18n/types';
+import { DesignerPanel } from '../designer/DesignerPanel';
+import type { SelectionSnapshot } from '../shared/selectionContract';
 
 /**
  * 端点配置接口
@@ -189,6 +191,18 @@ export class ExtensionApiService implements vscode.Disposable {
             args: ['file?: string'],
             needsUI: false
         },
+        // 实时选区（只读）
+        {
+            endpoint: 'GET /api/selection',
+            method: 'GET',
+            command: '', // 直接问 DesignerPanel 要 webview 的内存态，没有对应命令
+            title: 'Current Selection',
+            description: 'Current designer selection: project, page, selected component ids with ' +
+                'name/type/parent/position, and whether the project has unsaved changes. Reads the live ' +
+                'canvas state (unsaved drags included); never reads or writes files. Returns ' +
+                'NO_ACTIVE_DESIGNER when no designer editor is open — it does not fall back to a previous selection.',
+            needsUI: false
+        },
         // SVG 栅格化（图标取材管线）
         {
             endpoint: 'POST /api/svg-to-image',
@@ -324,6 +338,11 @@ export class ExtensionApiService implements vscode.Disposable {
         }
         if (method === 'GET' && url.startsWith('/api/diagnostics')) {
             return this.handleDiagnostics(req, res);
+        }
+
+        // 实时选区（只读）
+        if (method === 'GET' && url === '/api/selection') {
+            return this.handleSelection(req, res);
         }
 
         // SVG 栅格化（图标取材管线）
@@ -674,6 +693,43 @@ export class ExtensionApiService implements vscode.Disposable {
         const snapshot = HmlDiagnosticsService.shared().snapshot(file);
         res.statusCode = 200;
         res.end(JSON.stringify({ success: true, data: snapshot }));
+    }
+
+    /**
+     * GET /api/selection - 当前设计器的实时选区
+     *
+     * 只读 webview 的内存态：不读磁盘、不触发保存，刚拖动还没落盘的坐标也能读到。
+     * 没有打开设计器时明确失败（NO_ACTIVE_DESIGNER），不回退到上一次的选区。
+     */
+    private async handleSelection(_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        const panel = DesignerPanel.getActivePanel();
+        if (!panel) {
+            res.statusCode = 503;
+            res.end(JSON.stringify({
+                success: false,
+                error: {
+                    code: 'NO_ACTIVE_DESIGNER',
+                    message: 'No HoneyDesigner editor is open. Open an HML file in the designer and try again.',
+                }
+            }));
+            return;
+        }
+
+        try {
+            const snapshot: SelectionSnapshot = await panel.requestSelection();
+            res.statusCode = 200;
+            res.end(JSON.stringify({ success: true, data: snapshot }));
+        } catch (error: any) {
+            const code = typeof error?.code === 'string' ? error.code : 'SELECTION_FAILED';
+            res.statusCode = code === 'SELECTION_TIMEOUT' ? 504 : 503;
+            res.end(JSON.stringify({
+                success: false,
+                error: {
+                    code,
+                    message: error?.message || 'Failed to read the current selection',
+                }
+            }));
+        }
     }
 
     /**

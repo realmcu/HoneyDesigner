@@ -13,6 +13,9 @@ import { setWorkspaceFolder } from './webEnvironment';
 import { SimulationController, SimulationFlow } from '../sim/simulationController';
 import type { SimulationMode } from '../sim/simulationService';
 
+// 选区快照要标明来源（浏览器版 / 扩展版），同一份 DesignerPanel 代码两种环境都用
+DesignerPanel.setEnvironment('web');
+
 /** 需要本机工具链（SCons / Python / 串口）的命令，浏览器版给出说明而不是静默失败 */
 const DESKTOP_ONLY_COMMANDS = [
     'honeygui.simulation.clean',

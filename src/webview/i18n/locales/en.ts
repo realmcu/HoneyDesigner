@@ -1650,6 +1650,18 @@ const en = {
   'Revert': 'Revert',
   'Reverted': 'Reverted',
   'The design changed after this AI edit. Revert anyway? Changes made since then will be lost.': 'The design changed after this AI edit. Revert anyway? Changes made since then will be lost.',
+
+  // Connect the browser session to an external AI (MCP) tool
+  'Connect to External AI': 'Connect to External AI',
+  'Disconnect from External AI': 'Disconnect from External AI',
+  'Pairing code': 'Pairing code',
+  'Enter the pairing code printed by the bridge (for example 123456, or 123456:38914 to use another port).': 'Enter the pairing code printed by the bridge (for example 123456, or 123456:38914 to use another port).',
+  'Cannot reach the bridge at {0}. Start it with "node scripts/honeygui-external-bridge.js" and leave the window open.': 'Cannot reach the bridge at {0}. Start it with "node scripts/honeygui-external-bridge.js" and leave the window open.',
+  'Wrong pairing code. It is printed in the terminal running the bridge.': 'Wrong pairing code. It is printed in the terminal running the bridge.',
+  'Too many wrong pairing codes. Wait a minute and try again.': 'Too many wrong pairing codes. Wait a minute and try again.',
+  'Connected. Your AI tool can now read what you select.': 'Connected. Your AI tool can now read what you select.',
+  'Disconnected from the external AI.': 'Disconnected from the external AI.',
+  'The external AI can read your current selection while connected.': 'The external AI can read your current selection while connected.',
 };
 
 export default en;

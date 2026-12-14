@@ -22,6 +22,15 @@ import { SharedStylesHandler } from './messageHandlers/SharedStylesHandler';
 import { NavigationHandler } from './messageHandlers/NavigationHandler';
 import { AssetBrowseHandler } from './messageHandlers/AssetBrowseHandler';
 
+/** 面板级钩子：让 DesignerPanel 接管宿主→webview 请求的应答（如选区快照） */
+export interface MessageHandlerHooks {
+    /**
+     * 每次收到 webview 消息时先调用。返回 true 表示这条消息已被面板消费，
+     * 不再进入下面的命令分发。
+     */
+    onWebviewMessage?: (message: any) => boolean;
+}
+
 /**
  * 消息处理器 - 负责分发来自Webview的消息。
  * 本类只保留分发、保存、ready 握手等面板级逻辑；按功能分组的处理逻辑在
@@ -57,7 +66,8 @@ export class MessageHandler {
         codeGenerator: CodeGenerator,
         componentManager: ComponentManager,
         fileManager: FileManager,
-        hmlController: HmlController
+        hmlController: HmlController,
+        private readonly _hooks?: MessageHandlerHooks
     ) {
         this._panel = panel;
         this._assetManager = assetManager;
@@ -101,6 +111,10 @@ export class MessageHandler {
     ]);
 
     public async handleMessage(message: any): Promise<void> {
+        // 面板级请求的应答（如选区快照）由 DesignerPanel 接管，不进命令分发
+        if (this._hooks?.onWebviewMessage?.(message) === true) {
+            return;
+        }
         if (MessageHandler.FLUSH_BEFORE.has(message?.command)) {
             await this._fileManager.flushPendingSave();
         }

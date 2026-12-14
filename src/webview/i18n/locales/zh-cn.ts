@@ -1650,6 +1650,18 @@ const zhCN = {
   'Revert': '撤销',
   'Reverted': '已撤销',
   'The design changed after this AI edit. Revert anyway? Changes made since then will be lost.': '这次 AI 修改之后设计又有改动。仍要撤销吗？之后的改动会丢失。',
+
+  // 把浏览器里的设计会话连接给外部 AI 工具（MCP）
+  'Connect to External AI': '连接到外部 AI',
+  'Disconnect from External AI': '断开外部 AI',
+  'Pairing code': '配对码',
+  'Enter the pairing code printed by the bridge (for example 123456, or 123456:38914 to use another port).': '输入桥在终端里打印的配对码（例如 123456；换端口时写成 123456:38914）。',
+  'Cannot reach the bridge at {0}. Start it with "node scripts/honeygui-external-bridge.js" and leave the window open.': '连不上 {0} 的会话桥。用「node scripts/honeygui-external-bridge.js」启动它，并保持窗口开着。',
+  'Wrong pairing code. It is printed in the terminal running the bridge.': '配对码不对。它打印在运行桥的那个终端里。',
+  'Too many wrong pairing codes. Wait a minute and try again.': '配对码错太多次了。等一分钟再试。',
+  'Connected. Your AI tool can now read what you select.': '已连接。你的 AI 工具现在能读到你选中的控件。',
+  'Disconnected from the external AI.': '已断开外部 AI。',
+  'The external AI can read your current selection while connected.': '连接期间，外部 AI 可以读到你现在选中的控件。',
 };
 
 export default zhCN;

@@ -219,13 +219,23 @@ HTTP 客户端超时，而超时之后结果就再也拿不到了。轮询到 `s
 
 纯布局、文案、配色、图片替换这类改动，第 2 步干净就可以交付，不必编译。
 
-如果客户端支持 MCP，扩展安装目录下的 `scripts/honeygui-mcp.js` 把上述端点包成了 5 个工具
-（`validate_hml` / `generate_code` / `build` / `run_simulation` / `stop_simulation`），
-配置方式见 `references/http-api.md`。
+如果客户端支持 MCP，扩展安装目录下的 `scripts/honeygui-mcp.js` 把上述端点包成了 8 个工具
+（`get_current_selection` / `validate_hml` / `get_diagnostics` / `generate_code` /
+`build` / `build_status` / `run_simulation` / `stop_simulation`），配置方式见
+`references/http-api.md`。
 
-## 从设计器选区编辑（Copy for AI）
+## 从设计器选区编辑
 
-用户在设计器里右键「复制给 AI」后，粘贴的文本包含：
+**首选：直接读实时选区（MCP）**。用户说「把这个往上移 4 像素」「这个按钮改成圆角」这类
+指着画布说话的请求时，先调 `get_current_selection`，拿到控件 id、类型、父级和当前位置，
+再改对应的 `ui/*.hml`。数据来自画布内存态，用户刚拖动还没保存的新坐标也在里面；
+`dirty: true` 说明磁盘上的 HML 和画布不一致，改完让用户自己保存（别替他存）。
+
+空选区（`ids: []`）或 `NO_ACTIVE_DESIGNER` / `NOT_CONNECTED` 都表示「现在没选中东西」，
+这时再问用户，不要猜控件、也不要退回上一次读到的选区。
+
+**备选：Copy for AI**。客户端不支持 MCP 时，用户在设计器里右键「复制给 AI」，
+粘贴的文本包含：
 
 - 首行 `# HoneyGUI Designer selection — file: ui/Xxx.hml`：要修改的文件。
 - `Screenshot:` 下的 PNG 绝对路径：读取它；红框是选中控件，框上标签是组件 id。

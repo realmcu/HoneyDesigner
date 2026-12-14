@@ -415,7 +415,54 @@ curl -X POST http://localhost:38912/api/simulation/stop
 
 ---
 
-### 9. POST /api/svg-to-image
+### 9. GET /api/selection
+
+读用户**此刻**在设计器里选中的东西。这是「把这个往上移 4 像素」这类请求的入口：不用截图、
+不用报控件 id，直接读选区。
+
+```bash
+curl http://localhost:38912/api/selection
+```
+
+**响应（单选）**：
+```json
+{
+  "success": true,
+  "data": {
+    "source": "vscode",
+    "project": { "root": "D:/proj", "name": "watch" },
+    "file": { "path": "D:/proj/ui/main.hml", "relativePath": "ui/main.hml" },
+    "page": { "viewId": "view_main", "entry": true },
+    "selection": {
+      "ids": ["ring_hr"],
+      "components": [
+        {
+          "id": "ring_hr",
+          "name": "心率圆环",
+          "type": "hg_arc",
+          "parent": "card_ring",
+          "position": { "x": 12, "y": 40, "width": 92, "height": 92 }
+        }
+      ]
+    },
+    "dirty": true,
+    "revision": 42,
+    "capturedAt": 1796614000000
+  }
+}
+```
+
+- **数据取自画布内存态**：不读磁盘、不触发保存。用户刚拖动还没落盘的新坐标就在里面，
+  这时 `dirty` 为 `true`（说明磁盘上的 HML 与画布不一致）。
+- 空选区返回 `"ids": [], "components": []`，页面退回当前文件的入口 view。
+- 多选时 `ids` 按选中顺序排列，`page` 取第一个控件所在的页面。
+- 没有打开设计器时返回 `503` + `NO_ACTIVE_DESIGNER`；webview 还没加载完是 `503` +
+  `DESIGNER_NOT_READY`；超时是 `504` + `SELECTION_TIMEOUT`。**任何一种都不会回退到
+  上一次读到的选区。**
+
+---
+
+### 10. POST /api/svg-to-image
 
 把 SVG 字符串栅格化为 PNG，写入项目 `assets/`，返回供 HML 引用的路径。
 图标取材完整流程见 `references/icon-sourcing.md`：从 Iconify 检索现成矢量图 → 清洗 → 交本端点栅格化。
@@ -480,6 +527,7 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `POST /api/map-tools` | 打开地图工具 | 是（弹出面板）|
 | `POST /api/environment/refresh` | 刷新环境检查 | 否 |
 | `POST /api/validate-hml` | 验证 HML | 否 |
+| `GET /api/selection` | 读当前设计器的实时选区 | 否（需打开设计器）|
 | `POST /api/svg-to-image` | SVG 栅格化为 PNG 写入 assets/ | 否（需打开项目）|
 
 ---
@@ -502,10 +550,11 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 }
 ```
 
-提供的 7 个工具：
+提供的 8 个工具：
 
 | 工具 | 对应端点 | 说明 |
 |------|----------|------|
+| `get_current_selection` | `GET /api/selection`（没有则退到浏览器版会话桥） | 读用户此刻选中的控件；只读，不落盘 |
 | `validate_hml` | `POST /api/validate-hml` | 参数 `filePath` 或 `hmlContent` |
 | `get_diagnostics` | `GET /api/diagnostics` | 一次取全工程的最近校验结果，可选 `file` |
 | `generate_code` | `POST /api/codegen` | 由 HML 生成 C |
@@ -519,6 +568,28 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 
 前置条件：VS Code 里扩展正在运行。端口用环境变量 `HONEYGUI_API_PORT` 覆盖（默认 38912）。
 连不上时工具会返回一条明确的错误文本，不会静默失败。
+
+### 浏览器版：会话桥
+
+网页版是纯静态站点，没有服务端可以监听端口。要让本机的外部 AI 读到**网页里**的设计会话，
+连接方向反过来——用户先在本机启动会话桥，页面再主动连上去：
+
+```bash
+node <扩展安装目录>/scripts/honeygui-external-bridge.js
+# 打印：Pairing code: 123456
+```
+
+然后在网页版顶栏点「连接到外部 AI」，把配对码填进去。之后 `get_current_selection` 就能读到
+那个标签页的选区。
+
+- **连接必须是用户显式发起的**：配对码只打印在终端里，任意网页无法自己连进来，也读不到选区
+  （`/selection` 一律拒绝带 `Origin` 的请求）。
+- 同一时刻只读**已连接**的会话；两个标签页都连着时返回 `AMBIGUOUS_SESSION`，要求先断开一个。
+- 断开、关闭标签页或关掉桥之后返回 `NOT_CONNECTED`，不会回退到旧数据。
+- 端口用 `HONEYGUI_BRIDGE_PORT` 覆盖（默认 38913），桥、MCP 转发层和页面上的「配对码:端口」
+  写法要一致。
+- 页面由 https 托管时，浏览器可能按 Private Network Access 规则拦截到 `127.0.0.1` 的请求；
+  换成用 `file://` 或本机静态服务打开离线站点即可。
 
 ---
 
@@ -547,6 +618,11 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `VALIDATION_ERROR` | 500 | 验证服务内部错误 |
 | `COMMAND_EXECUTION_ERROR` | 500 | VSCode 命令执行失败 |
 | `INTERNAL_ERROR` | 500 | 服务器内部错误 |
+| `NO_ACTIVE_DESIGNER` | 503 | 没打开任何 HoneyDesigner 编辑器（选区接口）|
+| `DESIGNER_NOT_READY` | 503 | 编辑器开着但 webview 还在加载（选区接口）|
+| `SELECTION_TIMEOUT` | 504 | webview 没在超时内回快照（选区接口）|
+| `NOT_CONNECTED` | 503 | 浏览器版：页面没有把会话连给外部 AI |
+| `AMBIGUOUS_SESSION` | 409 | 浏览器版：多个标签页连着，无法确定读哪个 |
 
 ---
 
