@@ -284,6 +284,7 @@ const en = {
   'UART Download': 'UART Download',
   'Download': 'Download',
   'Clean Build': 'Clean Build',
+  'Capture Log': 'Capture Log',
   'Clean': 'Clean',
   'Zoom In': 'Zoom In',
   'Zoom Out': 'Zoom Out',

@@ -19,6 +19,9 @@ const DESKTOP_ONLY_COMMANDS = [
     'honeygui.simulation.debug',
     'honeygui.uartDownload',
     'honeygui.uartDownload.quick',
+    'honeygui.log.capture',
+    'honeygui.log.menu',
+    'honeygui.log.parseFile',
     'honeygui.convertResource',
 ];
 

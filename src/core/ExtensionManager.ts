@@ -66,6 +66,13 @@ export class ExtensionManager {
             uartService.registerCommands();
             this.disposables.push(uartService);
 
+            // 注册日志解析服务（转发外部 DebugAnalyzer）
+            const logServiceModule = await import('../services/LogAnalyzerService');
+            const LogAnalyzerService = logServiceModule.LogAnalyzerService;
+            const logService = new LogAnalyzerService(this.context);
+            logService.registerCommands();
+            this.disposables.push(logService);
+
             // 注册HML编辑器提供者
             this.registerHmlEditorProvider();
 

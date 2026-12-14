@@ -32,6 +32,8 @@ export class MessageHandler {
     private static readonly WEBVIEW_COMMANDS = new Set([
         'honeygui.convertResource',
         'honeygui.uartDownload',
+        'honeygui.log.capture',
+        'honeygui.log.menu',
         'honeygui.simulation.clean',
         'honeygui.simulation.stop',
         'honeygui.simulation',

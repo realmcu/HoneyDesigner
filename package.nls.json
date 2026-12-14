@@ -91,5 +91,15 @@
   "install.sdl2.windows": "Download SDL2: https://www.libsdl.org/",
   "install.sdl2.linux": "sudo apt-get install libsdl2-dev",
   "install.ffmpeg.windows": "Download: https://ffmpeg.org/download.html",
-  "install.ffmpeg.linux": "sudo apt-get install ffmpeg"
+  "install.ffmpeg.linux": "sudo apt-get install ffmpeg",
+
+  "config.log.debugAnalyzerDir": "Folder that contains `DebugAnalyzer.exe`, its DLLs and `default.ini` (for example `D:\\WorkSpace\\8773\\DebugAnalyzer_v4.2.2.6`). Trace paths, port and output directory are read from that ini, so nothing has to be configured twice.",
+  "config.log.configFile": "Optional. Use a different ini than `<debugAnalyzerDir>/default.ini`.",
+  "config.log.outputDir": "Optional. Overrides `OutputDir` from the ini for the decoded `.log` and raw `.bin`.",
+  "config.log.hideModules": "Tags to hide in the output panel, comma separated. Defaults to the 1 Hz battery heartbeat (`BATTERY_STATE,STATE_OF_CHARGE`). Use a module name such as `PATCH` to hide a whole module. Display only: the decoded `.log` and raw `.bin` stay complete.",
+  "config.log.baud": "Optional. Overrides `BaudRate` from the ini. Leave 0 to use the ini value.",
+
+  "command.logCapture": "Capture and decode log",
+  "command.logStop": "Stop log capture",
+  "command.logParseFile": "Decode an existing .bin log"
 }

@@ -284,6 +284,7 @@ const zhCN = {
   'UART Download': 'UART 下载',
   'Download': '下载',
   'Clean Build': '清理编译',
+  'Capture Log': '抓取日志',
   'Clean': '清理',
   'Zoom In': '放大',
   'Zoom Out': '缩小',

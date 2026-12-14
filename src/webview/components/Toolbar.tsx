@@ -20,6 +20,7 @@ import {
   RotateCcw,
   RotateCw,
   Save,
+  ScrollText,
   Square,
 } from 'lucide-react';
 import { AlignType, DistributeType, ResizeType, getAlignmentConfigsByCategory } from '../utils/alignmentUtils';
@@ -38,7 +39,8 @@ type ToolbarItemId =
   | 'locale'
   | 'convert'
   | 'codegen'
-  | 'clean';
+  | 'clean'
+  | 'log';
 
 // 从前到后依次收入“更多”。高频构建操作最后折叠。
 // 工程级功能统一收在 ProjectMenu 中，它属于固定区域，不参与折叠。
@@ -52,6 +54,7 @@ const COLLAPSE_ORDER: ToolbarItemId[] = [
   'locale',
   'convert',
   'codegen',
+  'log',
 ];
 
 // 分隔线总数：文档操作后 1 条 + 部署组前 1 条。折叠计算按全部可见预留宽度。
@@ -294,6 +297,14 @@ const Toolbar: React.FC = () => {
       command: 'executeCommand',
       commandId: 'honeygui.convertResource',
       args: targets ? { targets } : undefined,
+    });
+  };
+
+  // 日志入口：先让用户选任务（实时抓取 / 停止 / 解析已有 .bin），再按需补齐配置
+  const handleLogCapture = () => {
+    window.vscodeAPI?.postMessage({
+      command: 'executeCommand',
+      commandId: 'honeygui.log.menu',
     });
   };
 
@@ -732,6 +743,17 @@ const Toolbar: React.FC = () => {
 
       <div className={`toolbar-divider ${deployGroupVisible ? '' : 'toolbar-divider-hidden'}`} />
 
+      <div ref={(node) => setItemRef('log', node)} className={itemClassName('log')}>
+        <button
+          className="toolbar-icon-button secondary"
+          onClick={handleLogCapture}
+          title={t('Capture Log')}
+          aria-label={t('Capture Log')}
+        >
+          <ScrollText {...ICON} />
+        </button>
+      </div>
+
       <div ref={(node) => setItemRef('clean', node)} className={itemClassName('clean')}>
         <button
           className={`toolbar-icon-button secondary ${operationInProgress === 'clean' ? 'running' : ''}`}
@@ -873,6 +895,17 @@ const Toolbar: React.FC = () => {
                       <span>{operationInProgress === 'codegen' ? t('Generating...') : t('Generate Code')}</span>
                     </button>
                   )}
+                  <div className="toolbar-menu-divider" />
+                </>
+              )}
+
+              {isOverflowed('log') && (
+                <>
+                  <div className="toolbar-menu-title">{t('Deployment')}</div>
+                  <button className="toolbar-menu-item" onClick={() => closeMoreAndRun(handleLogCapture)}>
+                    <ScrollText {...ICON_MENU} />
+                    <span>{t('Capture Log')}</span>
+                  </button>
                   <div className="toolbar-menu-divider" />
                 </>
               )}

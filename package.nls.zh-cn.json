@@ -91,5 +91,15 @@
   "install.sdl2.windows": "下载 SDL2: https://www.libsdl.org/",
   "install.sdl2.linux": "sudo apt-get install libsdl2-dev",
   "install.ffmpeg.windows": "下载: https://ffmpeg.org/download.html",
-  "install.ffmpeg.linux": "sudo apt-get install ffmpeg"
+  "install.ffmpeg.linux": "sudo apt-get install ffmpeg",
+
+  "config.log.debugAnalyzerDir": "包含 `DebugAnalyzer.exe`、其 DLL 和 `default.ini` 的目录（例如 `D:\\WorkSpace\\8773\\DebugAnalyzer_v4.2.2.6`）。trace 路径、串口和输出目录都从该 ini 读取，不需要在插件里重复配置。",
+  "config.log.configFile": "可选。使用 `<debugAnalyzerDir>/default.ini` 之外的另一份 ini。",
+  "config.log.outputDir": "可选。覆盖 ini 里的 `OutputDir`，解码后的 `.log` 和原始 `.bin` 写到这里。",
+  "config.log.hideModules": "在输出面板里隐藏的标签，逗号分隔。默认隐藏每秒一次的电池心跳（`BATTERY_STATE,STATE_OF_CHARGE`）；填模块名（如 `PATCH`）可隐藏整个模块。仅影响显示：解码后的 `.log` 与原始 `.bin` 仍然完整保存。",
+  "config.log.baud": "可选。覆盖 ini 里的 `BaudRate`。填 0 表示沿用 ini 的值。",
+
+  "command.logCapture": "抓取并解析日志",
+  "command.logStop": "停止日志抓取",
+  "command.logParseFile": "解析已有的 .bin 日志"
 }
