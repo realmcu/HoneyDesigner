@@ -18,6 +18,7 @@ import { getAbsolutePosition, findComponentAtPosition, isContainerType } from '.
 import { getComponentStackAt } from '../utils/componentHitStack';
 import { resolveClickTarget } from '../utils/canvasSelection';
 import { fromCanvasEvent, getCanvasCoordinates } from '../utils/canvasCoordinates';
+import { isBlankClick, type BlankPress } from '../utils/blankClick';
 import { SelectionOverlay } from './SelectionOverlay';
 import { t } from '../i18n';
 import './DesignerCanvas.css';
@@ -54,6 +55,8 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
   const lastClickRef = useRef<{ x: number; y: number; stack: string[]; nextIndex: number } | null>(null);
   // 重复单击要穿透到的下层控件：松开且没拖动时才切换选中，按住拖动则仍拖原控件
   const pendingPenetrateRef = useRef<string | null>(null);
+  /** 空白处按下的位置；松手时据此判断是不是「点空白处取消选中」（见 utils/blankClick） */
+  const blankPressRef = useRef<BlankPress | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 }); // 组件拖拽起始位置
   const [alignmentLines, setAlignmentLines] = useState<AlignmentLine[]>([]); // 对齐辅助线
@@ -89,6 +92,7 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
     canvasBackgroundColor,
     addToSelection,
     setSelectedComponents,
+    selectComponent,
     showViewConnections,
     showAlignmentGuides,
     projectConfig,
@@ -898,6 +902,8 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
 
             // 如果点击在容器组件上（或空白区域），设置长按定时器
             if (!clickedComponent || isContainerType(clickedComponent.type)) {
+              // 记下按下位置：原地松开就取消选中，长按则进入框选
+              blankPressRef.current = { clientX: e.clientX, clientY: e.clientY };
               const timer = setTimeout(() => {
                 setIsBoxSelecting(true);
                 setBoxSelectStart({ x: mouseX, y: mouseY });
@@ -910,10 +916,22 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
           }
         }}
         onMouseMove={handleComponentMouseMove}
-        onMouseUp={handleComponentMouseUp}
+        onMouseUp={(e) => {
+          // 先判定点空白：handleComponentMouseUp 会复位框选状态，之后就分不清这次是不是长按框选了
+          const press = blankPressRef.current;
+          blankPressRef.current = null;
+          if (isBlankClick(press, { clientX: e.clientX, clientY: e.clientY, boxSelected: isBoxSelecting })) {
+            selectComponent(null);
+          }
+          handleComponentMouseUp();
+        }}
         onDrop={onDrop}
         onDragOver={onDragOver}
-        onMouseLeave={handleCanvasMouseUp}
+        onMouseLeave={() => {
+          // 拖出画布就不算点击了，免得回来松手时误清选区
+          blankPressRef.current = null;
+          handleCanvasMouseUp();
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
 
