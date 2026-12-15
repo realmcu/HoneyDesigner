@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "HoneyDesigner",
+    "description": "在右侧面板打开 HoneyGUI 浏览器设计器，直接编辑本地工程目录。",
+    "detail": "docs/DETAIL.md"
+  }
+}

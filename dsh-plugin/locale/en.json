@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "HoneyDesigner",
+    "description": "Opens the HoneyGUI browser designer in the right panel and edits the local project folder live.",
+    "detail": "docs/DETAIL.md"
+  }
+}

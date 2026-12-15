@@ -1,0 +1,32 @@
+{
+  "name": "@local/dsh-honeygui-designer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HoneyDesigner：在 DSH 右侧面板里预览本地 HoneyGUI 工程，左侧栏一行打开",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "README.md",
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "server",
+    "engine",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right"]
+    }
+  }
+}
