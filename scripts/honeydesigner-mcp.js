@@ -116,6 +116,7 @@ const ROUTES = {
     validate_hml: '/api/validate-hml',
     get_diagnostics: '/api/diagnostics',
     get_current_selection: '/api/selection',
+    get_component_info: '/api/component',
     generate_code: '/api/codegen',
     build: '/api/build',
     build_status: '/api/build/status',
@@ -181,6 +182,30 @@ const TOOLS = [
             'from the page). If neither has an active page it returns NO_ACTIVE_DESIGNER / NOT_CONNECTED — ' +
             'that means "nothing is open now", not "the last selection".',
         inputSchema: { type: 'object', properties: {} },
+    },
+    {
+        name: 'get_component_info',
+        description:
+            'Locate one control by id: the HML node (file, line, snippet), the images and fonts it references, ' +
+            'the events bound in the HML, and where each callback is implemented in the project sources. ' +
+            'Use this after get_current_selection to find what to edit, especially for callbacks. ' +
+            'callback.definition is only present when exactly one real implementation exists; generated weak ' +
+            'stubs are listed separately so they are not mistaken for user code. ' +
+            'eventsUnbound=true means the HML binds no event — that does NOT mean the C code ignores the ' +
+            'control, it may drive it directly by id. Returns COMPONENT_NOT_FOUND rather than guessing ' +
+            '(a control added just now has to be saved first).',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                componentId: { type: 'string', description: 'Component id, e.g. btn_play.' },
+                file: {
+                    type: 'string',
+                    description: 'HML file to look in, relative to the workspace or absolute. ' +
+                        'Omit to use the file open in the active designer.',
+                },
+            },
+            required: ['componentId'],
+        },
     },
     {
         name: 'generate_code',
@@ -487,6 +512,34 @@ async function callBuild(args) {
     };
 }
 
+/**
+ * 控件定位：查 VS Code 扩展。浏览器版没有这条端点（定位要扫工程源码，
+ * 页面里只有虚拟文件系统），此时给出明确说明而不是空结果。
+ */
+async function callGetComponentInfo(args) {
+    const componentId = args && args.componentId ? String(args.componentId) : '';
+    if (!componentId) {
+        throw new Error('get_component_info needs componentId (call get_current_selection to get it)');
+    }
+    const params = new URLSearchParams({ id: componentId });
+    if (args && args.file) {
+        params.set('file', String(args.file));
+    }
+    try {
+        return toolResult((await get(`/api/component?${params.toString()}`)).json);
+    } catch (error) {
+        return {
+            content: [{
+                type: 'text',
+                text: `Cannot reach the HoneyGUI Designer VS Code extension at ${HOST}:${PORT} (${error.message}). `
+                    + 'get_component_info scans the project sources, so it needs the VS Code extension; '
+                    + 'the browser designer only reports the selection.',
+            }],
+            isError: true,
+        };
+    }
+}
+
 async function callBuildStatus(args) {
     const jobId = args && args.jobId ? String(args.jobId) : '';
     const route = jobId ? `/api/build/status?id=${encodeURIComponent(jobId)}` : '/api/build/status';
@@ -507,6 +560,9 @@ async function callTool(name, args) {
     }
     if (name === 'get_current_selection') {
         return callGetCurrentSelection();
+    }
+    if (name === 'get_component_info') {
+        return callGetComponentInfo(args);
     }
 
     const route = ROUTES[name];

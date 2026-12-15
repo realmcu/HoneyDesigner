@@ -462,7 +462,61 @@ curl http://localhost:38912/api/selection
 
 ---
 
-### 10. POST /api/svg-to-image
+### 10. GET /api/component
+
+给一个控件 id，回答「该改哪儿」：HML 节点（文件、行号、原文）、引用的图片和字体、
+HML 里绑定的事件，以及每个回调在工程源码里的位置。
+
+```bash
+curl "http://localhost:38912/api/component?id=btn_play"
+curl "http://localhost:38912/api/component?id=btn_play&file=ui/main.hml"
+```
+
+`file` 省略时用当前活动设计器打开的文件。
+
+**响应（节选）**：
+```json
+{
+  "success": true,
+  "data": {
+    "component": { "id": "btn_play", "type": "hg_circle", "parent": "win_ui", "position": { "x": 175, "y": 434, "width": 60, "height": 60 } },
+    "hml": { "file": "ui/main.hml", "line": 48, "snippet": "<hg_circle id=\"btn_play\" ...>", "unsavedChanges": false },
+    "assets": [],
+    "events": [ { "type": "onClick", "actions": [ { "type": "callFunction", "functionName": "on_btn_play_click" } ], "callbacks": ["on_btn_play_click"] } ],
+    "callbacks": [
+      {
+        "name": "on_btn_play_click",
+        "confirmed": true,
+        "definition": { "file": "src/user/main_user.c", "line": 202 },
+        "occurrences": [
+          { "file": "src/callbacks/main_callbacks.c", "line": 23, "kind": "reference" },
+          { "file": "src/generated/auto_generated_bindings.c", "line": 8, "kind": "weak-stub" },
+          { "file": "src/user/main_user.c", "line": 202, "kind": "definition" },
+          { "file": "src/user/main_user.h", "line": 47, "kind": "declaration" }
+        ]
+      }
+    ],
+    "eventsUnbound": false,
+    "notes": []
+  }
+}
+```
+
+读法（这几条别走偏）：
+
+- **`confirmed` 为 true 才带 `definition`**，意思是全工程只有唯一一处真正的实现。
+  `false` 时只有 `occurrences` 候选，得让用户确认，**不要自己挑一个**。
+- **`weak-stub` 不是用户代码**：`src/generated/` 下带 `// TODO: Implement` 的弱符号只是
+  用户没实现时的兜底，改它等于改生成产物。
+- **`eventsUnbound: true` 不等于「用户代码没控制这个控件」**。C 代码完全可以按 id 直接操作
+  控件，静态扫描看不出这种关系；只能报告「HML 里没有绑定」，让用户判断。
+- `hml.unsavedChanges` 为 true 表示设计器里还有没保存的改动，磁盘内容可能与画布不一致。
+- 找不到控件返回 404 + `COMPONENT_NOT_FOUND`（刚加的控件要先保存）；没给 `file` 且没有活动
+  设计器返回 400 + `NO_ACTIVE_DESIGNER`。
+
+---
+
+### 11. POST /api/svg-to-image
 
 把 SVG 字符串栅格化为 PNG，写入项目 `assets/`，返回供 HML 引用的路径。
 图标取材完整流程见 `references/icon-sourcing.md`：从 Iconify 检索现成矢量图 → 清洗 → 交本端点栅格化。
@@ -528,6 +582,7 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `POST /api/environment/refresh` | 刷新环境检查 | 否 |
 | `POST /api/validate-hml` | 验证 HML | 否 |
 | `GET /api/selection` | 读当前设计器的实时选区 | 否（需打开设计器）|
+| `GET /api/component` | 定位控件：HML 节点、资源、事件、回调位置 | 否 |
 | `POST /api/svg-to-image` | SVG 栅格化为 PNG 写入 assets/ | 否（需打开项目）|
 
 ---
@@ -575,11 +630,12 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 `@latest` 让 AI 工具每次启动 MCP 时取最新版本；断网时这种写法起不来，装了插件的用户用上面
 指向本地脚本的写法，完全离线。
 
-提供的 8 个工具：
+提供的 9 个工具：
 
 | 工具 | 对应端点 | 说明 |
 |------|----------|------|
 | `get_current_selection` | `GET /api/selection`（没有则退到浏览器版会话桥） | 读用户此刻选中的控件；只读，不落盘 |
+| `get_component_info` | `GET /api/component` | 控件 id → HML 节点 / 资源 / 事件 / 回调实现位置；只有 VS Code 版支持 |
 | `validate_hml` | `POST /api/validate-hml` | 参数 `filePath` 或 `hmlContent` |
 | `get_diagnostics` | `GET /api/diagnostics` | 一次取全工程的最近校验结果，可选 `file` |
 | `generate_code` | `POST /api/codegen` | 由 HML 生成 C |
@@ -646,7 +702,9 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 | `VALIDATION_ERROR` | 500 | 验证服务内部错误 |
 | `COMMAND_EXECUTION_ERROR` | 500 | VSCode 命令执行失败 |
 | `INTERNAL_ERROR` | 500 | 服务器内部错误 |
-| `NO_ACTIVE_DESIGNER` | 503 | 没打开任何 HoneyDesigner 编辑器（选区接口）|
+| `NO_ACTIVE_DESIGNER` | 500/503 | 没打开任何 HoneyDesigner 编辑器（选区 / 定位接口）|
+| `COMPONENT_NOT_FOUND` | 404 | 该 HML 里没有这个控件 id；刚加的要先保存 |
+| `NO_PROJECT` | 400 | 文件上找不到 project.json，无法定位工程根 |
 | `DESIGNER_NOT_READY` | 503 | 编辑器开着但 webview 还在加载（选区接口）|
 | `SELECTION_TIMEOUT` | 504 | webview 没在超时内回快照（选区接口）|
 | `NOT_CONNECTED` | 503 | 浏览器版：页面没有把会话连给外部 AI |

@@ -96,6 +96,10 @@ azure.png
 *.vsix
 fail.log
 
+# DeepSeek Harness 面板：独立子工程（npm 包 dsh-honeygui-designer，走 DSH 插件市场分发）。
+# 打进 VSIX 会带进它自己的 client.js（require react），check:deps 会判成缺少运行时依赖。
+dsh-plugin/**
+
 # ========================================
 # Agent 工作树 / 状态（对所有 Claude Code 协同者通用，绝不进包）
 # 个人本地的测试工程 / SDK 克隆请放进 .git/info/exclude（个人配置，不污染此共享文件）

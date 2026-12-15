@@ -1,5 +1,7 @@
 import * as http from 'http';
+import * as path from 'path';
 import * as vscode from 'vscode';
+import { locateComponent } from './ComponentLocator';
 import { HmlValidationService, ValidationResult } from './HmlValidationService';
 import { HmlDiagnosticsService } from './HmlDiagnosticsService';
 // 仅作类型使用；实例在首次栅格化请求时通过动态 import 创建，
@@ -191,6 +193,20 @@ export class ExtensionApiService implements vscode.Disposable {
             args: ['file?: string'],
             needsUI: false
         },
+        // 控件定位（只读）
+        {
+            endpoint: 'GET /api/component',
+            method: 'GET',
+            command: '', // 直接调用 ComponentLocator，没有对应命令
+            title: 'Locate Component',
+            description: 'Given a component id: its HML node (file, line, snippet), the images and fonts it ' +
+                'references, the events bound in the HML, and where each callback is implemented. ' +
+                'Reported callback locations are confirmed only when exactly one real implementation exists; ' +
+                'generated weak stubs are listed separately. Optional ?file= picks the HML file, otherwise ' +
+                'the file open in the active designer is used. Returns COMPONENT_NOT_FOUND instead of guessing.',
+            args: ['id: string', 'file?: string'],
+            needsUI: false
+        },
         // 实时选区（只读）
         {
             endpoint: 'GET /api/selection',
@@ -222,11 +238,20 @@ export class ExtensionApiService implements vscode.Disposable {
      *
      * 默认 38912，所有文档、MCP 转发层、外部 AI 都按这个端口约定。
      * 开发调试时同一台机器上会同时跑多个窗口（F5 的调试窗口 + 已安装版本），
-     * 后启动的那个会绑不上——用 `honeygui.api.port` 给其中一个换端口即可共存。
+     * 后启动的那个会绑不上——换端口即可共存。
      * 不自动换端口：否则调用方打 38912 可能落到另一个窗口的实例上，
      * 拿到的是别人的结果，比连不上更难查。
+     *
+     * 优先级：环境变量 > 设置项 > 默认。
+     * 环境变量排在最前，是因为调试时 F5 的宿主和已安装版本常常打开**同一个工程目录**，
+     * 读的是同一份 `.vscode/settings.json`——靠设置项分不开两者，谁先启动谁占住端口。
+     * launch.json 里给调试宿主单独设 HONEYGUI_API_PORT 才能确定地分开。
      */
     private static resolvePort(): number {
+        const fromEnv = Number(process.env.HONEYGUI_API_PORT);
+        if (Number.isInteger(fromEnv) && fromEnv > 1024 && fromEnv < 65536) {
+            return fromEnv;
+        }
         const configured = vscode.workspace.getConfiguration().get<number>('honeygui.api.port');
         if (typeof configured === 'number' && Number.isInteger(configured) && configured > 1024 && configured < 65536) {
             return configured;
@@ -343,6 +368,11 @@ export class ExtensionApiService implements vscode.Disposable {
         // 实时选区（只读）
         if (method === 'GET' && url === '/api/selection') {
             return this.handleSelection(req, res);
+        }
+
+        // 控件定位（只读）
+        if (method === 'GET' && url.startsWith('/api/component')) {
+            return this.handleLocateComponent(req, res);
         }
 
         // SVG 栅格化（图标取材管线）
@@ -730,6 +760,86 @@ export class ExtensionApiService implements vscode.Disposable {
                 }
             }));
         }
+    }
+
+    /**
+     * GET /api/component?id=btn_play[&file=ui/main.hml]
+     *
+     * 只读：磁盘上的 HML + 工程源码静态扫描，不写盘、不触发保存。
+     * 定位不到就明确返回 COMPONENT_NOT_FOUND，不猜文件、不退到别的控件。
+     */
+    private async handleLocateComponent(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        const url = req.url || '';
+        const queryIndex = url.indexOf('?');
+        const params = new URLSearchParams(queryIndex >= 0 ? url.slice(queryIndex + 1) : '');
+        const componentId = params.get('id') || '';
+        if (!componentId) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({
+                success: false,
+                error: { code: 'INVALID_PARAMETER', message: 'Missing required parameter: id' }
+            }));
+            return;
+        }
+
+        // 文件：显式给就用它，否则用当前活动的设计器面板
+        const panel = DesignerPanel.getActivePanel();
+        let filePath = params.get('file') || panel?.currentFilePath || '';
+        if (filePath && !path.isAbsolute(filePath)) {
+            const workspaceFolders = vscode.workspace.workspaceFolders;
+            if (!workspaceFolders || workspaceFolders.length === 0) {
+                res.statusCode = 400;
+                res.end(JSON.stringify({
+                    success: false,
+                    error: { code: 'NO_WORKSPACE', message: 'No workspace folder is open for the relative file path.' }
+                }));
+                return;
+            }
+            filePath = path.join(workspaceFolders[0].uri.fsPath, filePath);
+        }
+        if (!filePath) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({
+                success: false,
+                error: {
+                    code: 'NO_ACTIVE_DESIGNER',
+                    message: 'No HML file given and no designer editor is open. Pass ?file=ui/main.hml.',
+                }
+            }));
+            return;
+        }
+
+        const projectRoot = ProjectUtils.findProjectRoot(filePath);
+        if (!projectRoot) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({
+                success: false,
+                error: { code: 'NO_PROJECT', message: `No project root (project.json) found above ${filePath}` }
+            }));
+            return;
+        }
+
+        const location = locateComponent({
+            projectRoot,
+            filePath,
+            componentId,
+            unsavedChanges: DesignerPanel.isFileOpenWithUnsavedChanges(filePath),
+        });
+        if (!location) {
+            res.statusCode = 404;
+            res.end(JSON.stringify({
+                success: false,
+                error: {
+                    code: 'COMPONENT_NOT_FOUND',
+                    message: `Component "${componentId}" is not in ${path.relative(projectRoot, filePath)}. `
+                        + 'If it was just added, save the file first.',
+                }
+            }));
+            return;
+        }
+
+        res.statusCode = 200;
+        res.end(JSON.stringify({ success: true, data: location }));
     }
 
     /**

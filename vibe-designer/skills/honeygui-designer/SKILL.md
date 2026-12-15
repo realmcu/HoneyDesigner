@@ -219,9 +219,9 @@ HTTP 客户端超时，而超时之后结果就再也拿不到了。轮询到 `s
 
 纯布局、文案、配色、图片替换这类改动，第 2 步干净就可以交付，不必编译。
 
-如果客户端支持 MCP，`honeydesigner-mcp`（扩展安装目录下的 `scripts/honeydesigner-mcp.js`）把上述端点包成了 8 个工具
-（`get_current_selection` / `validate_hml` / `get_diagnostics` / `generate_code` /
-`build` / `build_status` / `run_simulation` / `stop_simulation`），配置方式见
+如果客户端支持 MCP，`honeydesigner-mcp`（扩展安装目录下的 `scripts/honeydesigner-mcp.js`）把上述端点包成了 9 个工具
+（`get_current_selection` / `get_component_info` / `validate_hml` / `get_diagnostics` /
+`generate_code` / `build` / `build_status` / `run_simulation` / `stop_simulation`），配置方式见
 `references/http-api.md`。
 
 ## 从设计器选区编辑
@@ -236,6 +236,16 @@ HTTP 客户端超时，而超时之后结果就再也拿不到了。轮询到 `s
 
 `NOT_CONNECTED` 的结果里带 `pairingCode` 时，说明用户可能在用浏览器版、页面还没连上：
 把配对码**原样**转告用户，请他在网页顶栏点「连接到外部 AI」输入，然后再读一次。
+
+**拿到控件 id 之后，改代码前先 `get_component_info`**（只有 VS Code 版支持）：它给出
+HML 行号、引用的图片/字体、绑定了哪些事件，以及回调函数写在哪个文件的哪一行。
+
+- `callbacks[].confirmed: true` 时才照着 `definition` 去改；`false` 说明有多处或没找到实现，
+  把候选列给用户让他指认，**不要自己挑一个**。
+- `kind: "weak-stub"` 的行在 `src/generated/` 里，是用户没实现时的兜底，改它等于改生成产物。
+- `eventsUnbound: true` 只说明 HML 没绑事件，**不代表用户代码没控制这个控件**——C 代码可以
+  按 id 直接操作它。
+- 回调签名改了要同步 `.h` 里的声明；`src/user/` 是用户代码，改之前确认要动它。
 
 **不要拿 `.honeygui/ai-context/` 里的截图当当前选区**：那是用户某次「复制给 AI」时导出的，
 可能是几天前的。只有用户这次粘贴了选区文本包，才按文本包里的截图处理。

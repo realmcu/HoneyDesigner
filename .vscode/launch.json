@@ -21,7 +21,8 @@
 			"runtimeExecutable": "${execPath}",
 			"args": ["--extensionDevelopmentPath=${workspaceRoot}"],
 			"outFiles": ["${workspaceFolder}/out/**/*.js"],
-			"preLaunchTask": "compile-all"
+			"preLaunchTask": "compile-all",
+			"env": { "HONEYGUI_API_PORT": "38926" }
 		},
 		{
 			"name": "Run Extension (Quick - Dev Webview)",
