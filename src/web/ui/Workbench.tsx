@@ -20,6 +20,7 @@ import {
     applyExternalChange,
 } from '../host/projectStore';
 import { RemoteWatcher } from '../host/remoteProject';
+import { SelectionReporter } from '../host/selectionPush';
 import { openDesigner, findMainHml, OpenedDesigner } from '../host/browserHost';
 import { isExampleProject } from '../host/exampleProjects';
 import { entryViewDrawnByCode } from '../../simulation/HmlPreviewPrep';
@@ -74,7 +75,7 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
     const [attempt, setAttempt] = useState(0);
     const [aiOpen, setAiOpen] = useState(() => AI_PANEL_ENABLED && globalThis.localStorage?.getItem(AI_PANEL_STORAGE_KEY) === '1');
     const currentFilePath = useDesignerStore(state => state.currentFilePath);
-    const openedRef = useRef<{ opened?: OpenedDesigner; sync?: ProjectSync; watcher?: DirectoryWatcher; remote?: RemoteWatcher; root?: string }>({});
+    const openedRef = useRef<{ opened?: OpenedDesigner; sync?: ProjectSync; watcher?: DirectoryWatcher; remote?: RemoteWatcher; selection?: SelectionReporter; root?: string }>({});
     const hostRef = useRef<HTMLDivElement>(null);
     const [bridgeState, setBridgeState] = useState<BridgeState>(externalBridge.getState());
 
@@ -131,9 +132,15 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
                     });
                     remote.start();
                 }
+                // DSH 面板：把实时选区推给宿主服务，agent 的 honeygui_selection 工具读它
+                let selection: SelectionReporter | undefined;
+                if (project.mode === 'remote' && project.ws) {
+                    selection = new SelectionReporter(project.ws, { root, name: project.name });
+                    selection.start();
+                }
                 // App 在挂载时读取 window.vscodeAPI 并发送 ready
                 window.vscodeAPI = opened.panel.createDesignerApi();
-                openedRef.current = { opened, sync, watcher, remote, root };
+                openedRef.current = { opened, sync, watcher, remote, selection, root };
                 setPhase({ kind: 'ready', opened, sync });
             } catch (error) {
                 if (!cancelled) {
@@ -145,9 +152,10 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
 
         return () => {
             cancelled = true;
-            const { opened, sync, watcher, remote, root } = openedRef.current;
+            const { opened, sync, watcher, remote, selection, root } = openedRef.current;
             watcher?.dispose();
             remote?.dispose();
+            selection?.dispose();
             opened?.dispose();
             // dispose 会写出设计器排队的最后一次保存，写完再回写存储
             if (sync) {

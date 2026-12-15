@@ -1,0 +1,136 @@
+name: Publish DSH plugin
+
+# 把 dsh-plugin/ 作为 npm 包发布（dsh-honeygui-designer），发布后刷新 GitHub Pages 上的
+# 插件市场索引（/market/index.json）。DSH 用户在「插件 → Discover」里加这个索引地址即可安装。
+#
+# 发版：改 dsh-plugin/package.json 的 version → 提交 → 打 dsh-plugin-v* tag 推上来
+#   git commit -am "chore(dsh-plugin): release 0.1.1"
+#   git tag dsh-plugin-v0.1.1 && git push origin dsh-plugin-v0.1.1
+# 不要用 npm version：它默认打 v* tag，会触发 VS Code 扩展的发布工作流。
+on:
+  push:
+    tags:
+      - 'dsh-plugin-v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to publish (for example dsh-plugin-v0.1.0)
+        required: true
+        type: string
+
+concurrency:
+  group: dsh-plugin-npm-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write # 发布完成后触发 Deploy Web Designer 刷新索引
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm-publish
+
+    steps:
+      - name: Resolve release tag
+        id: release
+        env:
+          PUSH_TAG: ${{ github.ref_name }}
+          MANUAL_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="$MANUAL_TAG"
+          else
+            tag="$PUSH_TAG"
+          fi
+
+          if [[ ! "$tag" =~ ^dsh-plugin-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag must use the dsh-plugin-vMAJOR.MINOR.PATCH format: $tag"
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+
+      - name: Setup Node.js 20.19
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.x
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Validate tag and plugin version
+        id: version
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          package_version=$(node -p "require('./dsh-plugin/package.json').version")
+          tag_version="${RELEASE_TAG#dsh-plugin-v}"
+
+          if [ "$tag_version" != "$package_version" ]; then
+            echo "::error::Tag $RELEASE_TAG does not match dsh-plugin/package.json version $package_version"
+            exit 1
+          fi
+
+          if [ "$(node -p "require('./dsh-plugin/package.json').private === true")" = "true" ]; then
+            echo "::error::dsh-plugin/package.json is private and cannot be published"
+            exit 1
+          fi
+
+          echo "version=$package_version" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 设计器静态站点与无头引擎是构建产物，npm 包里必须带上（files 白名单里的 web/ 与 engine/）
+      - name: Build plugin artifacts
+        run: npm run build:dsh-plugin
+
+      - name: Verify packaged artifacts
+        run: |
+          test -f dsh-plugin/web/index.html || { echo "::error::dsh-plugin/web/index.html is missing"; exit 1; }
+          test -f dsh-plugin/engine/generate.mjs || { echo "::error::dsh-plugin/engine/generate.mjs is missing"; exit 1; }
+          du -sh dsh-plugin/web dsh-plugin/engine
+
+      - name: Show tarball contents
+        working-directory: dsh-plugin
+        run: npm pack --dry-run
+
+      # 用官方校验器验证索引能生成（发布后没人会提前发现索引写错，所以在这里挡一次）
+      - name: Validate market index
+        run: |
+          npm install --no-save --no-package-lock --prefix dsh-plugin @deepseek-ai/dsh-plugin-market-index@0.2.2-rc.2
+          node dsh-plugin/scripts/market-index.mjs --out "$RUNNER_TEMP/index.json" --allow-unpublished
+
+      - name: Publish to npm
+        working-directory: dsh-plugin
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance
+
+      # 索引由 Deploy Web Designer 写进 Pages 站点（/market/index.json），发布后立刻刷一次
+      - name: Refresh market index on GitHub Pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy-web.yml --ref master
+
+      - name: Summarize
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ### dsh-honeygui-designer published
+
+          - Package: https://www.npmjs.com/package/dsh-honeygui-designer
+          - Market index: https://realmcu.github.io/HoneyDesigner/market/index.json
+
+          Users install it in DSH: **Plugins** → *Experimental plugins* → enable **Custom plugin indexes**
+          → **Discover** → add the index URL above → install **HoneyDesigner**.
+          EOF
+
+          echo "Published version ${VERSION}."

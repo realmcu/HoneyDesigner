@@ -21,6 +21,7 @@ import { CodeGenerator } from '../src/services/CodeGenerator';
 import { HmlValidationService } from '../src/services/HmlValidationService';
 import { loadProjectI18nCatalog } from '../src/project-i18n/files';
 import { BuildCore, Logger } from '../src/simulation/BuildCore';
+import { parseCompilerDiagnostics, summarizeDiagnostics } from '../src/services/CompilerDiagnostics';
 import { ProjectUtils } from '../src/utils/ProjectUtils';
 import { RomfsConfig } from '../src/common/RomfsConfig';
 
@@ -71,6 +72,25 @@ function projectArg(): string | undefined {
 
 function hasFlag(name: string): boolean {
     return process.argv.includes(name);
+}
+
+/** `--name value` 形式的取值参数 */
+function flagValue(name: string): string | undefined {
+    const index = process.argv.indexOf(name);
+    if (index === -1) {
+        return undefined;
+    }
+    const value = process.argv[index + 1];
+    return value !== undefined && !value.startsWith('--') ? value : undefined;
+}
+
+/**
+ * 仿真工具链（lib/sim）位置：`--lib-sim` 优先，其次 `HONEYGUI_LIB_SIM`，最后按仓库布局推。
+ * 打包进 DSH 插件后布局变了，所以必须能由调用方指定。
+ */
+function resolveLibSimPath(): string {
+    const explicit = flagValue('--lib-sim') ?? process.env.HONEYGUI_LIB_SIM;
+    return path.resolve(explicit ?? path.join(__dirname, '..', '..', '..', 'lib', 'sim'));
 }
 
 /** BuildCore 的日志接口；--quiet 时只保留错误 */
@@ -309,9 +329,11 @@ async function main(): Promise<void> {
     // LVGL 的资源转换在仿真流程里由 LvglResourceManager 完成，这里只生成代码。
     const doAssets = targetEngine === 'honeygui' && !hasFlag('--no-romfs');
     const doCode = !hasFlag('--no-code');
+    /** 编译：走与 VS Code 仿真相同的 BuildCore + SCons 链路 */
+    const doBuild = hasFlag('--build');
 
     // 每次只做一步，进度按实际执行的步骤编号
-    const steps = 1 + (doCode ? 1 : 0) + (doAssets ? 1 : 0);
+    const steps = 1 + (doCode ? 1 : 0) + (doAssets ? 1 : 0) + (doBuild ? 1 : 0);
     let step = 0;
 
     // 校验始终执行：不生成代码时（--no-code）也想先知道 HML 有没有问题
@@ -370,11 +392,67 @@ async function main(): Promise<void> {
         emit(`[${++step}/${steps}] 转换资源并打包 romfs...`);
         // setupBuildDir 只是给编译用的脚手架（win32_sim / main.c / SConscript），
         // convertAssets 自己会建 build/ 与 build/assets，不编译就不必复制这些。
-        const core = new BuildCore(projectRoot, path.resolve(__dirname, '..', '..', '..', 'lib', 'sim'), config, new CliLogger(quiet));
+        const core = new BuildCore(projectRoot, resolveLibSimPath(), config, new CliLogger(quiet));
         await core.convertAssets();
         report.assets = { durationMs: Date.now() - assetsStarted, artifacts: collectArtifacts(projectRoot) };
         emit(`  完成, ${Date.now() - assetsStarted} ms`);
         reportArtifacts(projectRoot);
+    }
+
+    if (doBuild) {
+        if (targetEngine !== 'honeygui') {
+            fail('--build 目前只支持 honeygui 引擎（LVGL 走 lvgl-pc 的 CMake 工程）');
+        }
+        if (!doAssets) {
+            fail('--build 需要先转换资源：去掉 --no-romfs 再试');
+        }
+        const buildStarted = Date.now();
+        emit(`[${++step}/${steps}] 编译（scons）...`);
+        const libSim = resolveLibSimPath();
+        if (!fs.existsSync(path.join(libSim, 'win32_sim'))) {
+            fail(`找不到仿真脚手架 ${path.join(libSim, 'win32_sim')}；用 --lib-sim 指定 lib/sim 目录`);
+        }
+        const core = new BuildCore(projectRoot, libSim, config, new CliLogger(quiet));
+        let compileError: unknown;
+        try {
+            await core.setupBuildDir();
+            await core.copyGeneratedCode();
+            await core.compile();
+        } catch (error) {
+            compileError = error;
+        }
+        const log = [...core.getCompileLog()];
+        const diagnostics = parseCompilerDiagnostics(log, projectRoot);
+        const summary = summarizeDiagnostics(diagnostics);
+        const buildDir = path.join(projectRoot, 'build');
+        const executable = fs.existsSync(buildDir)
+            ? fs.readdirSync(buildDir).find(name => /\.(exe|elf)$/i.test(name))
+            : undefined;
+        report.build = {
+            ok: compileError === undefined && summary.errors === 0,
+            durationMs: Date.now() - buildStarted,
+            errors: summary.errors,
+            warnings: summary.warnings,
+            diagnostics: diagnostics.slice(0, 60).map(item => ({
+                file: item.file,
+                line: item.line,
+                severity: item.severity,
+                message: item.message,
+            })),
+            outputTail: log.slice(-30),
+            executable: executable ? `build/${executable}` : undefined,
+            error: compileError === undefined ? undefined : (compileError instanceof Error ? compileError.message : String(compileError)),
+        };
+        emit(`  ${summary.errors} 个错误, ${summary.warnings} 个警告, ${Date.now() - buildStarted} ms`);
+        if (executable) {
+            emit(`  产物: build/${executable}`);
+        }
+        for (const item of diagnostics.slice(0, 10)) {
+            emit(`    ${item.severity === 'error' ? 'E' : 'W'} ${item.file ?? ''}:${item.line ?? 0} ${item.message}`);
+        }
+        if (!report.build.ok && jsonMode) {
+            report.ok = false;
+        }
     }
 
     if (targetEngine === 'lvgl') {

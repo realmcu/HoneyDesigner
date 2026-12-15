@@ -50,6 +50,7 @@ const VSCODE_MARKETPLACE_URL =
     'https://marketplace.visualstudio.com/items?itemName=honeygui-visual-designer.honeygui-visual-designer';
 
 interface ProjectLauncherProps {
+    embed: boolean;
     onOpen(project: StoredProject): void;
 }
 
@@ -391,7 +392,24 @@ function SampleCard({ example, busy, onOpen }: {
     );
 }
 
-export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
+/**
+ * 页面是否由本机宿主服务提供（DSH 插件面板）。
+ * 判据是同源 `/api/health` 能否答上来——纯静态托管没有这个端点。
+ */
+async function hostPickerAvailable(): Promise<boolean> {
+    try {
+        const response = await fetch('/api/health', { cache: 'no-store' });
+        if (!response.ok) {
+            return false;
+        }
+        const body = await response.json() as { ok?: boolean; dist?: boolean };
+        return body?.ok === true && body.dist === true;
+    } catch {
+        return false;
+    }
+}
+
+export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
     const [projects, setProjects] = useState<StoredProject[] | undefined>();
     const [summaries, setSummaries] = useState<Record<string, ProjectSummary | undefined>>({});
     const [creating, setCreating] = useState(false);
@@ -405,6 +423,14 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
     /** 「导入」菜单：外部来源（Git 仓库 / ZIP 链接 / 本地文件）统一收在这里 */
     const [importMenuOpen, setImportMenuOpen] = useState(false);
     const importMenuRef = useRef<HTMLDivElement>(null);
+    /**
+     * 面板（embed=1）里的「打开本地文件夹」：浏览器的 showDirectoryPicker 在跨源
+     * iframe 里被禁，宿主原生对话框在这台机器上实测不显示（点了什么也不弹）。
+     * 所以面板里改用宿主 fs 列目录（GET /api/browse）+ 这个弹窗，位置和观感保持原样。
+     */
+    const [picker, setPicker] = useState<{ path: string; parent: string | null; roots?: Array<{ name: string; path: string }>; entries: Array<{ name: string; path: string; isProject: boolean }> } | undefined>();
+    const [pickerBusy, setPickerBusy] = useState(false);
+    const [pickerError, setPickerError] = useState<string | undefined>();
 
     // 菜单点外部或按 Esc 关闭；只有展开时才挂监听
     useEffect(() => {
@@ -658,8 +684,47 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
         }
     };
 
+    /** 面板内目录选择器：用宿主的 /api/browse 列目录 */
+    const loadBrowse = async (target?: string) => {
+        setPickerBusy(true);
+        setPickerError(undefined);
+        try {
+            const query = target ? `?path=${encodeURIComponent(target)}` : '';
+            const response = await fetch(`/api/browse${query}`, { cache: 'no-store' });
+            const body = await response.json() as {
+                ok?: boolean;
+                path?: string;
+                parent?: string | null;
+                roots?: Array<{ name: string; path: string }>;
+                entries?: Array<{ name: string; path: string; isProject: boolean }>;
+                error?: { message?: string } | string;
+            };
+            if (!response.ok || body?.ok !== true || !body.path) {
+                const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
+                setPickerError(message || t('Cannot read that folder.'));
+                return;
+            }
+            setPicker({ path: body.path, parent: body.parent ?? null, roots: body.roots ?? [], entries: body.entries ?? [] });
+        } catch (err) {
+            setPickerError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setPickerBusy(false);
+        }
+    };
+
+    /** 选定当前目录：确认含 project.json 后进入画布 */
+    const usePickedFolder = (folder: string) => {
+        globalThis.location.search = `?embed=1&ws=${encodeURIComponent(folder)}`;
+    };
+
     const openDirectory = async () => {
         setError(undefined);
+        if (embed) {
+            // 面板里：打开宿主列目录的弹窗（浏览器 API 被跨源禁用，原生框不显示）
+            setPicker(undefined);
+            void loadBrowse();
+            return;
+        }
         try {
             const handle = await pickProjectDirectory();
             if (!handle) {
@@ -702,6 +767,11 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
     };
 
     const hasDirectoryAccess = isDirectoryAccessSupported();
+    /**
+     * 面板（embed=1）里也保留「打开本地文件夹」入口：点击时改由宿主弹系统对话框
+     * （win32 + loopback 时挂的是 native 能力），而不是浏览器的 showDirectoryPicker。
+     */
+    const canOpenLocalFolder = hasDirectoryAccess;
     const hasRecent = (projects?.length ?? 0) > 0;
 
     // 三个入口按「工程在哪儿」划分，而不是主次：
@@ -714,7 +784,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                 <Plus size={15} strokeWidth={2} aria-hidden="true" />
                 {t('New Project')}
             </button>
-            {hasDirectoryAccess ? (
+            {canOpenLocalFolder ? (
                 <button className="hg-btn hg-btn--ghost" type="button" onClick={openDirectory}>
                     <Folder size={16} strokeWidth={1.5} aria-hidden="true" />
                     {t('Open Local Folder')}
@@ -897,14 +967,14 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                 <button
                     className="hg-sample hg-sample--start"
                     type="button"
-                    onClick={() => (hasDirectoryAccess ? void openDirectory() : zipInputRef.current?.click())}
+                    onClick={() => (canOpenLocalFolder ? void openDirectory() : zipInputRef.current?.click())}
                 >
                     <span className="hg-sample-start-icon" aria-hidden="true">
                         <Plus size={20} strokeWidth={1.6} />
                     </span>
                     <span className="hg-sample-name">{t('Start from your own project')}</span>
                     <span className="hg-sample-desc">
-                        {hasDirectoryAccess
+                        {canOpenLocalFolder
                             ? t('Open a folder that contains project.json')
                             : t('Import a project ZIP from this computer')}
                     </span>
@@ -914,7 +984,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
     );
 
     return (
-        <div className={`hg-shell${hasRecent ? ' hg-shell--recent' : ''}`}>
+        <div className={`hg-shell${hasRecent ? ' hg-shell--recent' : ''}${embed ? ' hg-shell--embed' : ''}`}>
             <header className="hg-topbar-outer">
                 <div className="hg-rail hg-topbar">
                     <div className="hg-brand">
@@ -958,7 +1028,7 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                         initialUrl={githubInitialUrl}
                         onCancel={() => setImportingFromGitHub(false)}
                         onImport={importFromGitHub}
-                        onImportToFolder={hasDirectoryAccess ? importFromGitHubToFolder : undefined}
+                        onImportToFolder={canOpenLocalFolder ? importFromGitHubToFolder : undefined}
                         findExisting={findGitHubCopy}
                         onOpenExisting={project => {
                             setImportingFromGitHub(false);
@@ -1019,6 +1089,67 @@ export function ProjectLauncher({ onOpen }: ProjectLauncherProps) {
                     </>
                 )}
             </main>
+            {picker !== undefined && (
+                <div
+                    role="dialog"
+                    aria-label={t('Choose a project folder')}
+                    style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.45)', zIndex: 60, padding: 16 }}
+                >
+                    <div className="web-card" style={{ width: 'min(640px, 94vw)', maxHeight: '82vh', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <strong style={{ flex: 1 }}>{t('Choose a project folder')}</strong>
+                            <button className="hg-icon-btn" type="button" onClick={() => setPicker(undefined)} aria-label={t('Cancel')} title={t('Cancel')}>
+                                <X size={14} strokeWidth={1.6} aria-hidden="true" />
+                            </button>
+                        </div>
+                        <code style={{ fontSize: 12, opacity: 0.8, wordBreak: 'break-all' }}>{picker.path}</code>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                            {picker.parent && (
+                                <button className="web-button" type="button" disabled={pickerBusy} onClick={() => void loadBrowse(picker.parent ?? undefined)}>
+                                    {t('Up one level')}
+                                </button>
+                            )}
+                            <button className="web-button" type="button" disabled={pickerBusy} onClick={() => usePickedFolder(picker.path)}>
+                                {t('Select this folder')}
+                            </button>
+                        </div>
+                        {pickerError && <span className="web-field-error">{pickerError}</span>}
+                        {(picker.roots ?? []).length > 1 && (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {(picker.roots ?? []).map(root => (
+                                    <button
+                                        key={root.path}
+                                        className="web-button"
+                                        type="button"
+                                        disabled={pickerBusy}
+                                        onClick={() => void loadBrowse(root.path)}
+                                    >
+                                        {root.name}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        <ul style={{ overflow: 'auto', margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            {picker.entries.map(entry => (
+                                <li key={entry.path}>
+                                    <button
+                                        className="hg-recent-open"
+                                        type="button"
+                                        disabled={pickerBusy}
+                                        onClick={() => void loadBrowse(entry.path)}
+                                        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8 }}
+                                    >
+                                        <Folder size={14} strokeWidth={1.5} aria-hidden="true" />
+                                        <span style={{ flex: 1, textAlign: 'left' }}>{entry.name}</span>
+                                        {entry.isProject && <span className="hg-banner-desc">{t('contains project.json')}</span>}
+                                    </button>
+                                </li>
+                            ))}
+                            {picker.entries.length === 0 && <li className="hg-banner-desc">{t('No subfolders')}</li>}
+                        </ul>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

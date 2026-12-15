@@ -10,12 +10,12 @@
  * 另一个入口：插件详情页头部的「打开设计器」，只在本插件页渲染。
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-honeygui-designer',
+  id: 'dsh-honeygui-designer',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-    const PACKAGE_NAME = '@local/dsh-honeygui-designer';
-    const TAB_ID = '@local/dsh-honeygui-designer/tab';
+    const PACKAGE_NAME = 'dsh-honeygui-designer';
+    const TAB_ID = 'dsh-honeygui-designer/tab';
     const TAB_KIND = 'honeygui-designer';
 
     /** 最近一次取到的设计器地址；tab 体用它渲染 iframe */

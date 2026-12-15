@@ -1,9 +1,33 @@
 {
-  "name": "@local/dsh-honeygui-designer",
+  "name": "dsh-honeygui-designer",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "HoneyDesigner：在 DSH 右侧面板里预览本地 HoneyGUI 工程，左侧栏一行打开",
+  "description": "HoneyGUI designer in the DeepSeek Harness right sidebar: edit local .hml projects, validate HML and generate C sources.",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "honeygui",
+    "lvgl",
+    "gui-designer",
+    "hml"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/realmcu/HoneyDesigner/tree/master/dsh-plugin",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/realmcu/HoneyDesigner.git",
+    "directory": "dsh-plugin"
+  },
+  "bugs": {
+    "url": "https://github.com/realmcu/HoneyDesigner/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.2.2-rc.2"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -17,10 +41,15 @@
     "cordis.patch.yml",
     "server",
     "engine",
+    "lib",
+    "web",
     "locale/*.json",
     "docs",
     "icon.svg"
   ],
+  "scripts": {
+    "market:index": "node scripts/market-index.mjs"
+  },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

@@ -22,6 +22,7 @@
  */
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -59,10 +60,73 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
+/**
+ * 选区缓存放在**进程级**，不能挂模块变量。
+ *
+ * 插件每次激活都重新 import 本模块（index.js 用 `?v=` 打散 ESM 缓存），每个实例于是
+ * 各有一份内存；而面板 iframe 可能还连着上一个实例（旧端口），它 POST 的选区落在旧
+ * 实例里，agent 的工具却去新实例找——两边都"正常"，但永远读不到。
+ * 2026-12-15 那次"点了控件却读不到"就是这个原因（数据其实在 39300，工具读 39301）。
+ */
+const SELECTION_KEY = Symbol.for('honeygui.designer.selection');
+/**
+ * 仍然活着的设计服务实例。插件每次激活都会新建一个，而旧实例可能因为面板的 SSE
+ * 长连接没断开而继续监听、继续持有旧代码——于是面板打到旧实例、工具读新实例，
+ * 表现就是"点了没反应"。新实例启动时先把旧的关掉，保证同时只有一个。
+ */
+const SERVERS_KEY = Symbol.for('honeygui.designer.servers');
+const liveServers = (globalThis[SERVERS_KEY] ??= new Set());
+
+/**
+ * 磁盘根列表：枚举 A–Z，只留真实存在的盘——用户机器上没有 E: 就不会出现 E:，
+ * 有 F: 就自动出现 F:。探测一次后缓存（进程级），翻目录时不再重复 stat 24 个盘符。
+ */
+const DRIVE_ROOTS_KEY = Symbol.for('honeygui.designer.driveRoots');
+
+function driveRoots() {
+  if (globalThis[DRIVE_ROOTS_KEY] !== undefined) {
+    return globalThis[DRIVE_ROOTS_KEY];
+  }
+  const roots = [];
+  if (process.platform === 'win32') {
+    for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+      const drive = `${letter}:\\`;
+      try {
+        if (fs.existsSync(drive)) {
+          roots.push({ name: drive, path: drive });
+        }
+      } catch {
+        // 没权限/不存在的盘直接跳过
+      }
+    }
+  } else {
+    roots.push({ name: '/', path: '/' });
+  }
+  globalThis[DRIVE_ROOTS_KEY] = roots;
+  return roots;
+}
+
 /** 每个服务实例的静态根与默认工程 */
 const state = {
   dist: process.env.HONEYGUI_DIST ? path.resolve(process.env.HONEYGUI_DIST) : DEFAULT_DIST,
   workspace: undefined,
+  /**
+   * 设计器推送的实时选区，按工程目录分键（进程级共享，见上面的 SELECTION_KEY）。
+   * VS Code 版是宿主主动问、webview 答；这里反过来，页面变化后 POST 上来（见
+   * src/web/host/selectionPush.ts），agent 的 honeygui_selection 工具读这份。
+   */
+  selection: (globalThis[SELECTION_KEY] ??= new Map()),
+  /**
+   * 宿主注入的仿真能力（编译 + 启动原生窗口），由 index.js 提供：
+   * `{ start(ws, options), status(ws), launch(ws) }`。纯静态托管没有它，端点返回 501。
+   */
+  simulation: undefined,
+  /**
+   * 宿主注入的目录选择能力（弹系统原生对话框，拿真实路径），由 index.js 提供：
+   * `pick(options) => Promise<{ ok, path?, error? }>`。
+   * 面板 iframe 是跨源的，浏览器的 showDirectoryPicker 在那里被禁止，所以必须由宿主代选。
+   */
+  pickDirectory: undefined,
 };
 
 function json(res, status, body) {
@@ -252,6 +316,58 @@ function createHandler() {
         });
       }
 
+      // 能力探测：让面板/工具能问"这个实例能做什么"，不用触发真正的动作
+      if (url.pathname === '/api/capabilities' && req.method === 'GET') {
+        return json(res, 200, {
+          ok: true,
+          picker: typeof state.pickDirectory === 'function',
+          simulation: Boolean(state.simulation),
+          workspace: state.workspace ?? null,
+          port: req.socket.localPort,
+        });
+      }
+
+      // 面板里的「打开本地文件夹」：面板是跨源 iframe，浏览器的 showDirectoryPicker 被禁；
+      // 宿主的原生对话框在 Electron 下又可能不显示、把窗口卡黑。所以宿主自己用 fs 列目录，
+      // 让设计器在面板内画一个选择器——观感和位置都跟网页版一致，且不依赖任何模态框。
+      // 这个端点必须在 ws 守卫之前：挑工程的时候还没有 ws。
+      if (url.pathname === '/api/browse' && req.method === 'GET') {
+        const requested = url.searchParams.get('path');
+        const target = requested ? path.resolve(requested) : os.homedir();
+        try {
+          if (!fs.statSync(target).isDirectory()) {
+            return fail(res, 400, 'NOT_A_DIRECTORY', target);
+          }
+        } catch {
+          return fail(res, 404, 'NOT_FOUND', target);
+        }
+        const entries = [];
+        for (const entry of fs.readdirSync(target, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          // 隐藏目录与依赖目录不进列表，免得一屏全是噪音
+          if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+          const full = path.join(target, entry.name);
+          let isProject = false;
+          try {
+            isProject = fs.existsSync(path.join(full, 'project.json'));
+          } catch {
+            isProject = false;
+          }
+          entries.push({ name: entry.name, path: full, isProject });
+        }
+        // 含 project.json 的目录排前面：用户的意图通常是"打开一个工程"
+        entries.sort((a, b) => Number(b.isProject) - Number(a.isProject) || a.name.localeCompare(b.name));
+        const parentDir = path.dirname(target);
+        return json(res, 200, {
+          ok: true,
+          path: target,
+          parent: parentDir === target ? null : parentDir,
+          home: os.homedir(),
+          roots: driveRoots(),
+          entries,
+        });
+      }
+
       if (url.pathname.startsWith('/api/') && !ws) {
         return fail(res, 400, 'NO_WORKSPACE', 'ws must be an existing project directory containing project.json');
       }
@@ -293,6 +409,63 @@ function createHandler() {
         return json(res, 200, { ok: true, written, deleted });
       }
 
+      // 完整仿真：面板里点「完整仿真」时走这里，由宿主编译并启动原生窗口。
+      // 浏览器内 WASM 编译只存在于没有后端的纯静态托管，DSH 里不需要那 115MB。
+      if (url.pathname === '/api/simulate' && req.method === 'POST') {
+        if (!state.simulation || typeof state.simulation.start !== 'function') {
+          return fail(res, 501, 'NO_SIMULATOR', 'this host does not provide compilation');
+        }
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const started = await state.simulation.start(ws, { launch: body.launch !== false });
+        return json(res, 200, started);
+      }
+
+      if (url.pathname === '/api/simulate/status' && req.method === 'GET') {
+        const status = state.simulation && typeof state.simulation.status === 'function'
+          ? state.simulation.status(ws)
+          : { ok: true, state: 'unavailable' };
+        return json(res, 200, status);
+      }
+
+      // 编译完成后再单独请求启动：面板点「停止」时不再调它，就不会有窗口冒出来
+      if (url.pathname === '/api/simulate/launch' && req.method === 'POST') {
+        if (!state.simulation || typeof state.simulation.launch !== 'function') {
+          return fail(res, 501, 'NO_SIMULATOR', 'this host does not provide compilation');
+        }
+        const launched = state.simulation.launch(ws);
+        return json(res, 200, launched);
+      }
+
+      // 面板里「打开本地文件夹」：由宿子弹系统原生对话框拿真实路径。
+      // iframe 跨源，浏览器的 showDirectoryPicker 在这里会被拒绝（Chrome 明确禁止）。
+      if (url.pathname === '/api/pick-directory' && req.method === 'POST') {
+        if (typeof state.pickDirectory !== 'function') {
+          return fail(res, 501, 'NO_PICKER', 'this host cannot pick a directory');
+        }
+        const picked = await state.pickDirectory();
+        return json(res, 200, picked);
+      }
+
+      // 设计器推送的实时选区：VS Code 版由宿主主动索取，这里由页面主动上报
+      // （src/web/host/selectionPush.ts）。agent 的 honeygui_selection 工具读它。
+      if (url.pathname === '/api/selection' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        if (body && body.clear === true) {
+          state.selection.delete(ws);
+          return json(res, 200, { ok: true, cleared: true });
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          return fail(res, 400, 'BAD_SELECTION', 'selection must be an object');
+        }
+        // workspace/receivedAt 由宿主补：页面不知道自己的目录，也可能被伪造
+        state.selection.set(ws, { ...body, workspace: ws, receivedAt: Date.now() });
+        return json(res, 200, { ok: true });
+      }
+
+      if (url.pathname === '/api/selection' && req.method === 'GET') {
+        return json(res, 200, { ok: true, selection: state.selection.get(ws) ?? null });
+      }
+
       if (url.pathname === '/api/events' && req.method === 'GET') {
         return openEvents(req, res, ws);
       }
@@ -327,14 +500,58 @@ export function startDesignerServer(options = {}) {
     if (!resolved) throw new Error(`workspace is not a HoneyGUI project: ${options.workspace}`);
     state.workspace = resolved;
   }
+  if (options.simulation) {
+    state.simulation = options.simulation;
+  }
+  if (typeof options.pickDirectory === 'function') {
+    state.pickDirectory = options.pickDirectory;
+  }
   const server = http.createServer(createHandler());
-  return listenPreferred(server, port).then(actual => ({
-    port: actual,
-    url: `http://127.0.0.1:${actual}/`,
-    workspace: state.workspace,
-    dist: state.dist,
-    close: () => new Promise(done => server.close(() => done())),
-  }));
+  return (async () => {
+    // 先关掉上一个实例：否则旧实例会继续占着端口、跑着旧代码，
+    // 面板可能连的是它，而插件/工具读的是新实例（"点了没反应"就是这么来的）。
+    for (const previous of [...liveServers]) {
+      try {
+        await previous.close();
+      } catch {
+        // 关不掉也继续：下面 listenPreferred 会自动顺延端口
+      }
+      liveServers.delete(previous);
+    }
+
+    const actual = await listenPreferred(server, port);
+    const handle = {
+      port: actual,
+      url: `http://127.0.0.1:${actual}/`,
+      workspace: state.workspace,
+      dist: state.dist,
+      /** 读某个工程最近一次上报的选区快照；没有就 undefined */
+      readSelection: ws => state.selection.get(ws),
+      /**
+       * 读**最近一次**选区，不关心是哪个工程。
+       * agent 问"我选了什么"时，用户不必报路径，插件也不必猜是哪个工作区。
+       */
+      readLatestSelection: () => {
+        let latest;
+        for (const [ws, snapshot] of state.selection) {
+          const at = Number(snapshot?.capturedAt ?? snapshot?.receivedAt ?? 0);
+          if (!latest || at > latest.at) {
+            latest = { ws, snapshot, at };
+          }
+        }
+        return latest;
+      },
+      // SSE 长连接（/api/events）会让 server.close() 一直等下去，端口永不释放 →
+      // 旧实例继续活着、panel 可能还连着它。先主动断开所有连接再关，端口立即归还。
+      close: () => new Promise(done => {
+        liveServers.delete(handle);
+        server.closeAllConnections?.();
+        server.close(() => done());
+      }),
+    };
+    liveServers.add(handle);
+    return handle;
+  })();
 }
 
 /** 试一个端口：失败时只 reject，不留下监听 */

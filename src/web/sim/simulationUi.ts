@@ -9,6 +9,11 @@ export type SimulationPhase =
     | { kind: 'idle' }
     | { kind: 'building'; progress: SimulationProgress; startedAt: number }
     | { kind: 'running'; width: number; height: number }
+    /**
+     * 宿主（DSH 面板）编译完成并启动了原生窗口：画面不在页面里，
+     * 只报告产物路径与进程号，让用户知道去看桌面窗口。
+     */
+    | { kind: 'hosted'; executable: string; pid: number | null }
     | { kind: 'error'; message: string };
 
 export interface SimulationState {
@@ -63,6 +68,11 @@ export const simulationUi = {
 
     running(width: number, height: number, mode: SimulationMode, gaps: PreviewGap[], blankEntry = false): void {
         set({ phase: { kind: 'running', width, height }, mode, gaps, blankEntry });
+    },
+
+    /** 宿主编译成功、原生窗口已启动 */
+    hosted(executable: string, pid: number | null): void {
+        set({ phase: { kind: 'hosted', executable, pid }, gaps: [], blankEntry: false, open: true });
     },
 
     setGaps(gaps: PreviewGap[], blankEntry: boolean): void {

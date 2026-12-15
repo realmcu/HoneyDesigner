@@ -58,7 +58,7 @@ function WebApp() {
                     embed={embed}
                     onClose={() => setProject(undefined)}
                 />
-                : <ProjectLauncher onOpen={setProject} />}
+                : <ProjectLauncher embed={embed} onOpen={setProject} />}
             <HostOverlay />
             <SimulationWindow
                 onCanvas={canvas => simulation.setCanvas(canvas)}

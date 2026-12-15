@@ -7,7 +7,12 @@ module.exports = [
   // Global ignore patterns (equivalent to ignorePatterns)
   {
     // lib/web-sim: Emscripten-generated simulator engine (scripts/build-web-engine.js)
-    ignores: ['node_modules', 'out', 'dist', '.vscode-test', '**/*.d.ts', 'lib/web-sim'],
+    // dsh-plugin/{web,lib,engine}: build outputs of `npm run build:dsh-plugin`
+    // (minified browser bundle, simulation toolchain, headless engine) — not source
+    ignores: [
+      'node_modules', 'out', 'dist', '.vscode-test', '**/*.d.ts', 'lib/web-sim',
+      'dsh-plugin/web', 'dsh-plugin/lib', 'dsh-plugin/engine',
+    ],
   },
 
   // Equivalent of "extends: eslint:recommended"

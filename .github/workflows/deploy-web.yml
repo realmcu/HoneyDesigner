@@ -30,6 +30,11 @@ on:
       - 'scripts/prebuild-web-examples.*'
       - 'scripts/prebuild-web-videos.*'
       - 'l10n/**'
+      # DSH 插件市场索引（/market/index.json）随站点一起发布
+      - 'dsh-plugin/package.json'
+      - 'dsh-plugin/icon.svg'
+      - 'dsh-plugin/locale/**'
+      - 'dsh-plugin/scripts/market-index.mjs'
       - 'webpack.web.config.js'
       - 'tsconfig.web.json'
       - 'tsconfig.json'
@@ -118,6 +123,12 @@ jobs:
       # Source map 只用于本地调试，不发布
       - name: Remove source maps
         run: find dist/web -name '*.map' -delete
+
+      # DSH 插件市场索引：列 npm 上已发布的 dsh-honeygui-designer 版本，
+      # 站点根下 /market/index.json。DSH 的 Discover 页加这个地址就能装插件。
+      # 首次发布前 registry 上还没有版本，--allow-unpublished 先用本地版本占位。
+      - name: Generate DSH plugin market index
+        run: node dsh-plugin/scripts/market-index.mjs --out dist/web/market/index.json --allow-unpublished
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

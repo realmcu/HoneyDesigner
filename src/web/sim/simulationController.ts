@@ -23,6 +23,23 @@ const REFRESH_DELAY_MS = 300;
  */
 const RELOAD_BUDGET_BYTES = 3 * 1024 * 1024;
 
+/**
+ * 是否运行在提供了 `/api/simulate` 的宿主里（DSH 面板）。
+ * 判据就是页面 URL 带 `ws=`：那是宿主把工程目录交给设计器的方式。
+ * 纯静态托管（GitHub Pages）没有这个参数，也没有后端，继续走浏览器内 WASM 编译。
+ */
+function isHostedPage(): boolean {
+    try {
+        return new URLSearchParams(globalThis.location?.search ?? '').has('ws');
+    } catch {
+        return false;
+    }
+}
+
+/** 宿主编译状态轮询间隔与总超时 */
+const HOSTED_POLL_MS = 1500;
+const HOSTED_TIMEOUT_MS = 15 * 60 * 1000;
+
 export interface SimulationFlow {
     convert: boolean;
     codegen: boolean;
@@ -86,6 +103,84 @@ export class SimulationController {
         this.session?.pressKey(key);
     }
 
+    /**
+     * 完整仿真交给宿主：POST /api/simulate 让插件用本机 scons/gcc 编译，
+     * 成功后插件启动原生窗口；这里只驱动仿真窗口的状态与日志。
+     */
+    private async startHosted(projectRoot: string, notifyState: (running: boolean) => void, generation: number): Promise<void> {
+        simulationUi.begin('full');
+        simulationUi.progress({ stage: 'codegen' });
+        // 宿主认的是真实工程目录（URL 里的 ws）；projectRoot 是页面里的虚拟根，不能直接发过去
+        const hostedWs = new URLSearchParams(globalThis.location?.search ?? '').get('ws') ?? projectRoot;
+        const query = `ws=${encodeURIComponent(hostedWs)}`;
+        try {
+            const started = await fetch(`/api/simulate?${query}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ launch: false }),
+            }).then(response => response.json() as Promise<{ ok?: boolean; state?: string; error?: string }>);
+            if (!started?.ok) {
+                throw new Error(started?.error || '宿主拒绝启动编译');
+            }
+            simulationUi.progress({ stage: 'compile' });
+            this.log('Hosted build started');
+            const deadline = Date.now() + HOSTED_TIMEOUT_MS;
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, HOSTED_POLL_MS));
+                // 用户点了停止（generation 递增）：不再等、也不再启动窗口
+                if (generation !== this.generation) {
+                    simulationUi.reset();
+                    return;
+                }
+                const status = await fetch(`/api/simulate/status?${query}`, { cache: 'no-store' })
+                    .then(response => response.json() as Promise<{
+                        state?: string;
+                        error?: string;
+                        executable?: string;
+                        pid?: number | null;
+                        diagnostics?: Array<{ file?: string; line?: number; message?: string }>;
+                    }>);
+                if (status?.state === 'building' || status?.state === 'idle') {
+                    continue;
+                }
+                if (status?.state === 'failed') {
+                    for (const item of status.diagnostics ?? []) {
+                        simulationUi.appendLog(`E ${item.file ?? ''}:${item.line ?? 0} ${item.message ?? ''}`);
+                    }
+                    throw new Error(status.error || '宿主编译失败');
+                }
+                // 编译成功：只有还没被取消才启动窗口（两步式，停止才真的有效）
+                if (status?.state === 'built') {
+                    if (generation !== this.generation) {
+                        simulationUi.reset();
+                        return;
+                    }
+                    const launched = await fetch(`/api/simulate/launch?${query}`, { method: 'POST' })
+                        .then(response => response.json() as Promise<{ ok?: boolean; pid?: number | null; executable?: string; error?: string }>);
+                    if (!launched?.ok) {
+                        throw new Error(launched?.error || '启动仿真窗口失败');
+                    }
+                    simulationUi.hosted(String(launched.executable ?? status.executable ?? ''), typeof launched.pid === 'number' ? launched.pid : null);
+                    this.log('Hosted build finished, window launched');
+                    notifyState(true);
+                    return;
+                }
+                if (status?.state === 'running') {
+                    simulationUi.hosted(String(status.executable ?? ''), typeof status.pid === 'number' ? status.pid : null);
+                    notifyState(true);
+                    return;
+                }
+                throw new Error(`宿主编译返回未知状态：${String(status?.state)}`);
+            }
+            throw new Error('宿主编译超时（15 分钟）');
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            simulationUi.fail(message);
+            notifyState(false);
+            throw error;
+        }
+    }
+
     async start(flow: SimulationFlow, notifyState: (running: boolean) => void): Promise<void> {
         this.stop(notifyState);
         const generation = ++this.generation;
@@ -94,6 +189,14 @@ export class SimulationController {
             throw new Error('No project is open');
         }
         const mode = this.mode;
+
+        // DSH 面板：宿主有真正的编译器，完整仿真交给宿主（编译 + 弹原生窗口），
+        // 不再下 115MB 的 WASM 工具链，也不在页面里跑 wasm。
+        // flow.simulate === false 是「只生成代码 / 只转资源」，不用编译，走下面的常规路径。
+        if (mode === 'full' && flow.simulate !== false && isHostedPage()) {
+            await this.startHosted(projectRoot, notifyState, generation);
+            return;
+        }
 
         simulationUi.begin(mode);
         try {

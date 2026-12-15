@@ -9,13 +9,17 @@
  *
  * 页面和 API 同源，所以设计器直接读写本地工程目录，不需要 CORS。
  */
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.join(HERE, 'engine', 'generate.mjs');
+/** 编译用的仿真工具链（win32_sim 脚手架、引擎头文件与预编译库），随包分发 */
+const LIB_SIM = path.join(HERE, 'lib', 'sim');
+/** 编译要在 PATH 上找到的工具；缺失时给出可执行的安装提示 */
+const BUILD_TOOLS = ['scons', 'gcc'];
 
 /** 目录是不是 HoneyGUI 工程 */
 function isProject(dir) {
@@ -110,7 +114,15 @@ export function apply(ctx, config = {}) {
     const moduleUrl = new URL('./server/server.mjs', import.meta.url);
     moduleUrl.searchParams.set('v', String(Date.now()));
     const { startDesignerServer } = await import(moduleUrl.href);
-    return startDesignerServer({ port, dist, workspace: configuredWorkspace });
+    return startDesignerServer({
+      port,
+      dist,
+      workspace: configuredWorkspace,
+      // 面板里的「完整仿真」走宿主：编译用本机 scons/gcc，成功后启动原生窗口
+      simulation: { start: startSimulation, status: simulationStatus, launch: launchSimulation },
+      // 面板里「打开本地文件夹」走宿主原生对话框（跨源 iframe 用不了浏览器 API）
+      pickDirectory: pickProjectDirectory,
+    });
   })()
     .then(started => {
       Object.assign(handle, started, { ready: true });
@@ -165,7 +177,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** 跑无头引擎，读回它输出的 JSON 报告 */
-  function runEngine(dir, flags) {
+  function runEngine(dir, flags, timeoutMs = 180000) {
     return new Promise((resolve, reject) => {
       execFile(
         process.execPath,
@@ -173,8 +185,8 @@ export function apply(ctx, config = {}) {
         {
           // 桌面版宿主进程是 Electron：带这个变量才会按 Node 运行
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-          maxBuffer: 32 * 1024 * 1024,
-          timeout: 180000,
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: timeoutMs,
           windowsHide: true,
         },
         (error, stdout, stderr) => {
@@ -268,6 +280,11 @@ export function apply(ctx, config = {}) {
           type: 'string',
           description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
         },
+        assets: {
+          type: 'boolean',
+          description: 'Also convert assets/ and pack romfs into build/ (same as the VS Code extension). Defaults to true; '
+            + 'set false for code only, which is faster and leaves build/ untouched.',
+        },
       },
       additionalProperties: false,
     },
@@ -291,7 +308,9 @@ export function apply(ctx, config = {}) {
     timeoutMs: 180000,
     async execute(args) {
       const dir = projectOf(args?.project);
-      const report = await runEngine(dir, ['--no-romfs']);
+      // 默认与 VS Code 扩展一致：生成代码之后再转资源、打包 romfs；assets:false 只要代码
+      const flags = args?.assets === false ? ['--no-romfs'] : [];
+      const report = await runEngine(dir, flags);
       const codegen = report?.codegen ?? {};
       return {
         ok: report?.ok !== false && codegen.success !== false,
@@ -301,4 +320,371 @@ export function apply(ctx, config = {}) {
       };
     },
   }), 'honeygui: codegen tool');
+
+  /** 逐个探测编译依赖，返回缺失的工具名（空数组表示都就绪） */
+  function missingBuildTools() {
+    const probe = name => new Promise(resolve => {
+      execFile(name, ['--version'], { windowsHide: true, timeout: 15000 }, error => resolve(!error));
+    });
+    return Promise.all(BUILD_TOOLS.map(name => probe(name).then(ok => (ok ? null : name))))
+      .then(results => results.filter(Boolean));
+  }
+
+  /** 每个工程的编译/仿真任务状态，面板轮询 /api/simulate/status 读它 */
+  const simulationJobs = new Map();
+
+  function simulationStatus(dir) {
+    const job = simulationJobs.get(dir);
+    return job ? { ok: true, ...job } : { ok: true, state: 'idle' };
+  }
+
+  /**
+   * 面板里「打开本地文件夹」：用 DSH 的 directoryPicker 服务弹系统原生对话框。
+   *
+   * 为什么不能像网页版那样调浏览器的 showDirectoryPicker：面板里的设计器是**跨源 iframe**
+   * （DSH 在 58063，设计器在 39300+），Chrome 明确禁止在跨源子框架里弹文件选择器；就算能弹，
+   * 浏览器给的是 FileSystemDirectoryHandle，拿不到宿主需要的绝对路径。所以由宿主编译器侧来选。
+   */
+  async function pickProjectDirectory() {
+    let picker;
+    try {
+      picker = ctx.get('directoryPicker');
+    } catch {
+      picker = undefined;
+    }
+    if (!picker) {
+      return { ok: false, error: '宿主没有提供目录选择能力（directoryPicker 未挂载）' };
+    }
+    if (typeof picker.capability !== 'function') {
+      return { ok: false, error: '宿主的目录选择器接口不可用' };
+    }
+    const capability = picker.capability();
+    if (!capability || capability.kind !== 'native') {
+      return { ok: false, error: '当前目录选择器不是原生对话框，无法返回真实路径' };
+    }
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 180000);
+      const picked = await capability.pick(controller.signal);
+      clearTimeout(timer);
+      if (!picked) {
+        return { ok: false, error: '已取消选择' };
+      }
+      const resolved = path.resolve(String(picked));
+      if (!isProject(resolved)) {
+        return { ok: false, error: `${resolved} 下没有 project.json，不是 HoneyGUI 工程目录` };
+      }
+      return { ok: true, path: resolved };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * 面板「完整仿真」：用本机工具链编译，成功后启动原生仿真窗口（SDL）。
+   * 等价于 VS Code 扩展里的构建 + 仿真；区别只是窗口开在桌面上，不嵌进面板。
+   */
+  async function startSimulation(dir, options = {}) {
+    const running = simulationJobs.get(dir);
+    if (running && running.state === 'building') {
+      return { ok: false, state: 'building', error: '这个工程已经有编译在进行' };
+    }
+    if (!isProject(dir)) {
+      throw new Error(`${dir} 下没有 project.json，不是 HoneyGUI 工程目录`);
+    }
+    const job = {
+      state: 'building',
+      startedAt: Date.now(),
+      launch: options.launch !== false,
+    };
+    simulationJobs.set(dir, job);
+
+    void (async () => {
+      try {
+        const missing = await missingBuildTools();
+        if (missing.length > 0) {
+          job.state = 'failed';
+          job.error = `本机缺少 ${missing.join('、')}：`
+            + missing.map(name => (name === 'scons' ? 'pip install scons' : '装 MinGW-w64 8.1.0 posix-sjlj 并加入 PATH')).join('；');
+          return;
+        }
+        const report = await runEngine(dir, ['--build', '--lib-sim', LIB_SIM], 900000);
+        const build = report?.build ?? {};
+        job.errors = Number(build.errors ?? 0);
+        job.warnings = Number(build.warnings ?? 0);
+        job.executable = String(build.executable ?? '');
+        job.diagnostics = (build.diagnostics ?? [])
+          .filter(item => item.severity === 'error')
+          .slice(0, 10)
+          .map(item => ({ file: String(item.file ?? ''), line: Number(item.line ?? 0), message: String(item.message ?? '') }));
+        if (build.ok !== true) {
+          job.state = 'failed';
+          job.error = build.error ? String(build.error) : `编译失败：${job.errors} 个错误`;
+          return;
+        }
+        job.state = 'built';
+      } catch (error) {
+        job.state = 'failed';
+        job.error = error instanceof Error ? error.message : String(error);
+      } finally {
+        job.finishedAt = Date.now();
+      }
+    })();
+
+    return { ok: true, state: 'building', startedAt: job.startedAt };
+  }
+
+  /**
+   * 启动已编译好的仿真窗口。拆成两步是为了让"取消"真的有效：
+   * 面板停止时不再调这里，就不会有窗口冒出来。
+   */
+  function launchSimulation(dir) {
+    const job = simulationJobs.get(dir);
+    if (!job || job.state !== 'built' || !job.executable) {
+      return { ok: false, error: '还没有可启动的产物，先编译' };
+    }
+    const exePath = path.join(dir, job.executable);
+    if (!fs.existsSync(exePath)) {
+      return { ok: false, error: `找不到产物 ${exePath}` };
+    }
+    // 原生窗口：detached + stdio ignore，关掉插件后窗口仍可继续
+    const child = spawn(exePath, [], {
+      cwd: path.dirname(exePath),
+      detached: true,
+      stdio: 'ignore',
+    });
+    child.unref();
+    job.state = 'running';
+    job.pid = child.pid ?? null;
+    return { ok: true, state: 'running', pid: job.pid, executable: job.executable };
+  }
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_build',
+    description:
+      'Compile a HoneyGUI project with the local toolchain (SCons + gcc/g++), the same build the VS Code extension runs '
+      + 'before its simulation: generate C, convert assets into build/, then link the simulator executable. Both scons and '
+      + 'gcc must be on PATH; the result reports missing tools instead of failing obscurely. Diagnostics are parsed from '
+      + 'the compiler output with the same parser the extension uses.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: {
+          type: 'string',
+          description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+        },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean' },
+          errors: { type: 'number' },
+          warnings: { type: 'number' },
+          durationMs: { type: 'number' },
+          executable: { type: 'string' },
+          diagnostics: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                file: { type: 'string' },
+                line: { type: 'number' },
+                severity: { type: 'string' },
+                message: { type: 'string' },
+              },
+              additionalProperties: false,
+            },
+          },
+          hint: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        if (value?.hint) {
+          return text(`HoneyGUI: 没法编译——${value.hint}`);
+        }
+        const head = value?.ok
+          ? `HoneyGUI: 编译成功（${value.errors ?? 0} 错误 / ${value.warnings ?? 0} 警告，${value.durationMs ?? 0} ms）`
+          : `HoneyGUI: 编译失败（${value?.errors ?? 0} 错误 / ${value?.warnings ?? 0} 警告）`;
+        const lines = [head];
+        if (value?.executable) {
+          lines.push(`- 产物：${value.executable}`);
+        }
+        const problems = (value?.diagnostics ?? []).filter(item => item.severity !== 'note');
+        for (const item of problems.slice(0, 12)) {
+          lines.push(`- ${item.severity === 'error' ? 'E' : 'W'} ${item.file || '(未知文件)'}:${item.line ?? 0} ${item.message}`);
+        }
+        if (problems.length > 12) {
+          lines.push(`- …… 其余 ${problems.length - 12} 条略`);
+        }
+        return text(lines.join('\n'));
+      },
+    },
+    timeoutMs: 900000,
+    async execute(args) {
+      const dir = projectOf(args?.project);
+      if (!handle.ready) {
+        throw new Error('设计服务还在启动，稍后重试');
+      }
+      if (!fs.existsSync(LIB_SIM)) {
+        return { ok: false, errors: 0, warnings: 0, durationMs: 0, executable: '', diagnostics: [], hint: `包里缺少仿真工具链目录 ${LIB_SIM}（重新 npm run build:dsh-plugin）` };
+      }
+      const missing = await missingBuildTools();
+      if (missing.length > 0) {
+        const hints = {
+          scons: 'pip install scons',
+          gcc: process.platform === 'win32' ? '装 MinGW-w64 8.1.0（posix-sjlj）并把 bin 加入 PATH' : 'apt install build-essential',
+        };
+        return {
+          ok: false, errors: 0, warnings: 0, durationMs: 0, executable: '', diagnostics: [],
+          hint: `本机缺少 ${missing.join('、')}：${missing.map(name => hints[name] ?? name).join('；')}`,
+        };
+      }
+      const report = await runEngine(dir, ['--build', '--lib-sim', LIB_SIM], 900000);
+      const build = report?.build ?? {};
+      return {
+        ok: build.ok === true,
+        errors: Number(build.errors ?? 0),
+        warnings: Number(build.warnings ?? 0),
+        durationMs: Number(build.durationMs ?? 0),
+        executable: String(build.executable ?? ''),
+        diagnostics: (build.diagnostics ?? []).slice(0, 40).map(item => ({
+          file: String(item.file ?? ''),
+          line: Number(item.line ?? 0),
+          severity: String(item.severity ?? 'error'),
+          message: String(item.message ?? ''),
+        })),
+        hint: build.error ? String(build.error) : '',
+      };
+    },
+  }), 'honeygui: build tool');
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'honeygui_selection',
+    description:
+      'Read the live selection in the HoneyDesigner panel: the open HML file, every selected component with its type, '
+      + 'name, parent and on-canvas geometry, and whether the project has unsaved changes. The snapshot comes from the '
+      + 'designer’s in-memory state, so it includes edits that are not saved yet. Returns available=false when the panel '
+      + 'has not reported anything (panel closed, or nothing clicked since it opened).',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: {
+          type: 'string',
+          description: 'Absolute project directory containing project.json. Defaults to the plugin workspace.',
+        },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          available: { type: 'boolean' },
+          project: { type: 'string' },
+          file: { type: 'string' },
+          page: {
+            type: 'object',
+            properties: {
+              // 空串表示「没有页面 / 不是入口页」：工具 schema 不接受 null 类型数组
+              viewId: { type: 'string' },
+              entry: { type: 'boolean' },
+            },
+            additionalProperties: false,
+          },
+          selected: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                name: { type: 'string' },
+                type: { type: 'string' },
+                // 顶层控件的父级是空串
+                parent: { type: 'string' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                width: { type: 'number' },
+                height: { type: 'number' },
+              },
+              additionalProperties: false,
+            },
+          },
+          dirty: { type: 'boolean' },
+          ageMs: { type: 'number' },
+        },
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        if (!value?.available) {
+          return text('HoneyGUI: 还没拿到选区——面板没打开，或打开后还没点选任何控件。');
+        }
+        const selected = value.selected ?? [];
+        if (selected.length === 0) {
+          return text(`HoneyGUI: 当前没有选中控件（文件 ${value.file || '未知'}${value.dirty ? '，有未保存改动' : ''}）。`);
+        }
+        const lines = [
+          `HoneyGUI: 选中 ${selected.length} 个控件（文件 ${value.file || '未知'}${value.dirty ? '，有未保存改动' : ''}）`,
+        ];
+        for (const item of selected) {
+          lines.push(`- ${item.id} · ${item.type}${item.name && item.name !== item.id ? ` · ${item.name}` : ''}`
+            + ` @ (${item.x},${item.y}) ${item.width}×${item.height}`
+            + `${item.parent ? ` · 父级 ${item.parent}` : ''}`);
+        }
+        if (typeof value.ageMs === 'number' && value.ageMs > 30000) {
+          lines.push(`（注意：这份选区是 ${Math.round(value.ageMs / 1000)} 秒前的，面板可能已经变化）`);
+        }
+        return text(lines.join('\n'));
+      },
+    },
+    timeoutMs: 15000,
+    async execute(args) {
+      // 工程参数是可选的：不传就回退到"最近一次上报的选区"，用户不必报路径
+      let dir;
+      try {
+        dir = projectOf(args?.project);
+      } catch {
+        dir = undefined;
+      }
+      if (!handle.ready) {
+        throw new Error('设计服务还在启动，稍后重试');
+      }
+      let snapshot = dir && typeof handle.readSelection === 'function' ? handle.readSelection(dir) : undefined;
+      if (!snapshot && typeof handle.readLatestSelection === 'function') {
+        const latest = handle.readLatestSelection();
+        if (latest) {
+          dir = latest.ws;
+          snapshot = latest.snapshot;
+        }
+      }
+      if (!snapshot) {
+        return { available: false, project: dir ?? '' };
+      }
+      const capturedAt = Number(snapshot.capturedAt ?? snapshot.receivedAt ?? 0);
+      return {
+        available: true,
+        project: String(dir ?? snapshot.workspace ?? ''),
+        file: String(snapshot.file?.relativePath ?? ''),
+        page: {
+          viewId: snapshot.page?.viewId ?? '',
+          entry: snapshot.page?.entry === true,
+        },
+        selected: (snapshot.selection?.components ?? []).map(item => ({
+          id: String(item.id ?? ''),
+          name: String(item.name ?? ''),
+          type: String(item.type ?? ''),
+          parent: item.parent ?? '',
+          x: Number(item.position?.x ?? 0),
+          y: Number(item.position?.y ?? 0),
+          width: Number(item.position?.width ?? 0),
+          height: Number(item.position?.height ?? 0),
+        })),
+        dirty: snapshot.dirty === true,
+        ageMs: capturedAt > 0 ? Math.max(0, Date.now() - capturedAt) : 0,
+      };
+    },
+  }), 'honeygui: selection tool');
 }

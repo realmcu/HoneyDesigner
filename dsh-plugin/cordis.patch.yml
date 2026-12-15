@@ -1,6 +1,6 @@
 - insert:
     - id: honeygui-designer
-      name: '@local/dsh-honeygui-designer'
+      name: 'dsh-honeygui-designer'
       config:
         port: 39300
         # workspace: 'D:/path/to/your-honeygui-project'

@@ -226,6 +226,16 @@ export function SimulationWindow({ onCanvas, onStop, onRestart, onKey }: Simulat
                     </>
                 )}
 
+                {phase.kind === 'hosted' && (
+                    <div className="web-sim-blank" role="status">
+                        <span>{t('The simulation window opened on your desktop.')}</span>
+                        <span className="web-muted">
+                            {phase.executable}{phase.pid ? ` · pid ${phase.pid}` : ''}
+                        </span>
+                        <button className="web-button" onClick={() => onRestart('full')}>{t('Rebuild and run again')}</button>
+                    </div>
+                )}
+
                 {showLog && <pre ref={logRef} className="web-sim-log">{log.join('\n')}</pre>}
             </div>
         </div>
