@@ -2200,12 +2200,6 @@ Return('objs')
         // 使用继承解析后的原始格式（rawFormat 包含了父文件夹继承的结果）
         const effectiveFormat = resolvedConfig.rawFormat || resolvedConfig.format || 'adaptive16';
         
-        // 调试日志
-        console.log(`[DEBUG] resolveImageOptions for: ${relativePath}`);
-        console.log(`[DEBUG] effectiveFormat (from inheritance): ${effectiveFormat}`);
-        console.log(`[DEBUG] isAdaptiveFormat: ${BuildCore.isAdaptiveFormat(effectiveFormat)}`);
-        console.log(`[DEBUG] isInherited: ${resolvedConfig.isInherited}, inheritedFrom: ${resolvedConfig.inheritedFrom}`);
-        
         // 解析格式（只对自适应格式进行透明通道检测和格式调整）
         let format: string;
         
@@ -2215,11 +2209,9 @@ Return('objs')
             const hasAlpha = imageFileHasAlpha(fullPath);
             // 解析自适应格式
             format = configService.resolveAdaptiveFormat(effectiveFormat, hasAlpha);
-            console.log(`[DEBUG] Adaptive format - hasAlpha: ${hasAlpha}, resolved to: ${format}`);
         } else {
             // 对于明确指定的格式，直接使用原始格式，不做任何调整
             format = effectiveFormat;
-            console.log(`[DEBUG] Explicit format - using: ${format}`);
         }
         
         // 构建选项

@@ -47,6 +47,7 @@ const README = `HoneyGUI 命令行生成工具
     --no-code       只转换资源并打包 romfs，不生成 C 代码
     --no-romfs      只生成 C 代码，不转换资源、不打包 romfs
     --quiet         只输出错误
+    --json          stdout 只输出一份 JSON 报告（进度信息改到 stderr），给宿主工具用
 
 产物（都在工程目录下）：
 
