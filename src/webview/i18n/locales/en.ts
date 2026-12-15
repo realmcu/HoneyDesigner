@@ -1440,6 +1440,7 @@ const en = {
   'The design has unsaved changes. Close anyway?': 'The design has unsaved changes. Close anyway?',
   'Saving...': 'Saving...',
   'Save failed': 'Save failed',
+  'Retry': 'Retry',
   'Back to Projects': 'Back to Projects',
   'Generated Code': 'Generated Code',
   'Export ZIP': 'Export ZIP',

@@ -1440,6 +1440,7 @@ const zhCN = {
   'The design has unsaved changes. Close anyway?': '设计有未保存的修改，仍要关闭吗？',
   'Saving...': '正在保存...',
   'Save failed': '保存失败',
+  'Retry': '重试',
   'Back to Projects': '返回工程列表',
   'Generated Code': '生成的代码',
   'Export ZIP': '导出 ZIP',

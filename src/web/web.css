@@ -296,6 +296,26 @@
 .web-designer-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .web-workspace { flex: 1; min-height: 0; display: flex; }
 .web-workspace-designer { flex: 1; min-width: 0; min-height: 0; }
+
+/* DSH 侧栏面板：预览优先，去掉工程栏后画布占满，窄宽时设计器自己的
+   768px 断点会隐去左右面板，只留画布 */
+.web-workbench.web-embed { height: 100%; overflow: hidden; }
+.web-embed .web-designer-host { min-width: 0; }
+.web-embed .toolbar { flex-wrap: wrap; row-gap: 4px; }
+
+/* 侧栏宽度下设计器自己的 768px 断点管不住左右面板：那两个面板的 display 是内联样式，
+   媒体查询被内联值覆盖。预览优先时显式让位给画布，展开成全屏后宽度恢复，面板自动回来。 */
+@media (max-width: 760px) {
+  .web-embed .left-panel,
+  .web-embed .right-panel,
+  .web-embed .panel-resizer,
+  .web-embed .collapse-button,
+  .web-embed .expand-button {
+    display: none !important;
+  }
+  /* 预览优先：窄宽下连工具栏也收起来，只留画布；展开成整页后工具栏自动回来 */
+  .web-embed .toolbar { display: none !important; }
+}
 .web-button.web-button-active { border-color: var(--vscode-focusBorder); }
 
 /* ---------- AI 助手面板 ---------- */

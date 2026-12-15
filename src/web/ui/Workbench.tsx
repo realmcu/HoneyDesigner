@@ -17,7 +17,9 @@ import {
     loadProjectIntoVfs,
     hasDirectoryPermission,
     requestDirectoryPermission,
+    applyExternalChange,
 } from '../host/projectStore';
+import { RemoteWatcher } from '../host/remoteProject';
 import { openDesigner, findMainHml, OpenedDesigner } from '../host/browserHost';
 import { isExampleProject } from '../host/exampleProjects';
 import { entryViewDrawnByCode } from '../../simulation/HmlPreviewPrep';
@@ -39,6 +41,8 @@ const AI_PANEL_ENABLED = false;
 interface WorkbenchProps {
     project: StoredProject;
     onClose(): void;
+    /** DSH 侧栏面板模式：不显示顶部工程栏，只留画布（预览优先） */
+    embed?: boolean;
 }
 
 type Phase =
@@ -64,13 +68,14 @@ function unloadProjectFiles(root: string): void {
     fs.rmSync(root, { recursive: true, force: true });
 }
 
-export function Workbench({ project, onClose }: WorkbenchProps) {
+export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
     const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
     const [syncState, setSyncState] = useState<SyncState>('idle');
     const [attempt, setAttempt] = useState(0);
     const [aiOpen, setAiOpen] = useState(() => AI_PANEL_ENABLED && globalThis.localStorage?.getItem(AI_PANEL_STORAGE_KEY) === '1');
     const currentFilePath = useDesignerStore(state => state.currentFilePath);
-    const openedRef = useRef<{ opened?: OpenedDesigner; sync?: ProjectSync; watcher?: DirectoryWatcher; root?: string }>({});
+    const openedRef = useRef<{ opened?: OpenedDesigner; sync?: ProjectSync; watcher?: DirectoryWatcher; remote?: RemoteWatcher; root?: string }>({});
+    const hostRef = useRef<HTMLDivElement>(null);
     const [bridgeState, setBridgeState] = useState<BridgeState>(externalBridge.getState());
 
     useEffect(() => {
@@ -112,9 +117,23 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
                     });
                     void watcher.start();
                 }
+                // DSH 面板：工程目录由本机宿主服务托管，变更经 SSE 推过来
+                let remote: RemoteWatcher | undefined;
+                if (project.mode === 'remote' && project.ws) {
+                    remote = new RemoteWatcher(project.ws, root, {
+                        applyExternal: applyExternalChange,
+                        onExternalChange: changed => {
+                            const current = opened.designer.currentFilePath;
+                            if (current && changed.includes(fs.vfs.normalize(current))) {
+                                void opened.designer.updateFromDocument();
+                            }
+                        },
+                    });
+                    remote.start();
+                }
                 // App 在挂载时读取 window.vscodeAPI 并发送 ready
                 window.vscodeAPI = opened.panel.createDesignerApi();
-                openedRef.current = { opened, sync, watcher, root };
+                openedRef.current = { opened, sync, watcher, remote, root };
                 setPhase({ kind: 'ready', opened, sync });
             } catch (error) {
                 if (!cancelled) {
@@ -126,8 +145,9 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
 
         return () => {
             cancelled = true;
-            const { opened, sync, watcher, root } = openedRef.current;
+            const { opened, sync, watcher, remote, root } = openedRef.current;
             watcher?.dispose();
+            remote?.dispose();
             opened?.dispose();
             // dispose 会写出设计器排队的最后一次保存，写完再回写存储
             if (sync) {
@@ -153,6 +173,56 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
 
     // 连接外部 AI：离开工程 / 关页面时断开，避免会话悬着
     useEffect(() => externalBridge.onStateChange(setBridgeState), []);
+
+    // 标签页/窗口标题带上工程名：侧栏面板的标签、浏览器历史都读它
+    useEffect(() => {
+        const doc = globalThis.document;
+        if (!doc) {
+            return;
+        }
+        const previous = doc.title;
+        doc.title = `${project.name} — HoneyGUI`;
+        return () => {
+            doc.title = previous;
+        };
+    }, [project]);
+
+    // 面板模式预览优先：画布自动适配面板宽度，面板被拖宽/全屏后继续跟随
+    useEffect(() => {
+        if (!embed || phase.kind !== 'ready') {
+            return;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const fit = () => {
+            if (timer) {
+                clearTimeout(timer);
+            }
+            timer = setTimeout(() => useDesignerStore.getState().fitContentToView(), 90);
+        };
+        // loadHml 是异步送达的：组件还没进 store 时 fit 会直接返回，等第一份内容到达再适配
+        let fitted = false;
+        const unsubscribe = useDesignerStore.subscribe(state => {
+            if (!fitted && state.components.length > 0) {
+                fitted = true;
+                fit();
+            }
+        });
+        if (useDesignerStore.getState().components.length > 0) {
+            fitted = true;
+            fit();
+        }
+        const element = hostRef.current;
+        const observer = element && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : undefined;
+        observer?.observe(element!);
+        return () => {
+            if (timer) {
+                clearTimeout(timer);
+            }
+            unsubscribe();
+            observer?.disconnect();
+        };
+    }, [embed, phase]);
+
     useEffect(() => {
         const onUnload = () => externalBridge.disconnectOnUnload();
         globalThis.addEventListener('beforeunload', onUnload);
@@ -394,11 +464,11 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
 
     const syncLabel = syncState === 'saving' ? t('Saving...')
         : syncState === 'error' ? t('Save failed')
-        : project.mode === 'directory' ? t('Local folder') : t('Browser storage');
+        : project.mode === 'browser' ? t('Browser storage') : t('Local folder');
 
     return (
-        <div className="web-workbench">
-            <div className="web-topbar">
+        <div className={`web-workbench${embed ? ' web-embed' : ''}`}>
+            {!embed && <div className="web-topbar">
                 <button className="web-button" onClick={close}>← {t('Back to Projects')}</button>
                 <span className="web-topbar-title">{project.name}</span>
                 {phase.kind === 'ready' && currentFilePath && (
@@ -439,8 +509,8 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
                     </button>
                 )}
                 <button className="web-button primary" onClick={exportZip} disabled={phase.kind !== 'ready'}>{t('Export ZIP')}</button>
-            </div>
-            <div className="web-designer-host">
+            </div>}
+            <div className="web-designer-host" ref={hostRef}>
                 {phase.kind === 'ready' && (
                     <div className="web-workspace">
                         <div className="web-workspace-designer"><App key={project.id} /></div>
@@ -464,7 +534,9 @@ export function Workbench({ project, onClose }: WorkbenchProps) {
                 {phase.kind === 'error' && (
                     <div className="web-center">
                         <p className="web-field-error">{phase.message}</p>
-                        <button className="web-button" onClick={onClose}>{t('Back to Projects')}</button>
+                        {embed
+                            ? <button className="web-button" onClick={() => setAttempt(n => n + 1)}>{t('Retry')}</button>
+                            : <button className="web-button" onClick={onClose}>{t('Back to Projects')}</button>}
                     </div>
                 )}
             </div>

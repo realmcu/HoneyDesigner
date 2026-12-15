@@ -12,8 +12,9 @@ import * as path from 'path';
 import * as fs from '../shims/fs';
 import { vfs, VfsChange } from '../shims/fs';
 import { DirectoryHandleLike, FolderWriteError, underlyingWriteError, writeFilesToDirectory } from './folderWrite';
+import { loadRemoteProject, pushRemoteFiles } from './remoteProject';
 
-export type ProjectStorageMode = 'browser' | 'directory';
+export type ProjectStorageMode = 'browser' | 'directory' | 'remote';
 
 export interface StoredProject {
     id: string;
@@ -21,6 +22,11 @@ export interface StoredProject {
     mode: ProjectStorageMode;
     updatedAt: number;
     handle?: FileSystemDirectoryHandle;
+    /**
+     * remote 模式：宿主服务托管的本地工程目录绝对路径（DSH 面板用）。
+     * 文件读写都经 /api，不经过浏览器存储。
+     */
+    ws?: string;
     /**
      * 工程来源地址（例如导入时的 GitHub 仓库 URL），仅用于展示来源。
      * 不含同步或自动更新语义：再次打开读的是浏览器里的副本，不会回源拉取。
@@ -470,7 +476,12 @@ async function resolveDirectory(root: FileSystemDirectoryHandle, relDir: string,
 export async function loadProjectIntoVfs(project: StoredProject): Promise<string> {
     const root = projectRootOf(project);
     ensureDir(root);
-    if (project.mode === 'directory') {
+    if (project.mode === 'remote') {
+        if (!project.ws) {
+            throw new Error('remote project requires a workspace path');
+        }
+        await loadRemoteProject(project.ws, root);
+    } else if (project.mode === 'directory') {
         await loadDirectoryProject(project, root);
     } else {
         await loadBrowserProject(project, root);
@@ -482,6 +493,19 @@ export type SyncState = 'idle' | 'saving' | 'error';
 
 /** 正在把磁盘上的外部改动写入内存文件系统（ProjectSync 据此不回写） */
 let externalApplyDepth = 0;
+
+/**
+ * 把外部来源（本地目录轮询、宿主 SSE）读到的内容写进内存文件系统。
+ * 期间广播的变化不回写，避免刚读进来的内容又被当成用户改动写出去。
+ */
+export function applyExternalChange(write: () => void): void {
+    externalApplyDepth++;
+    try {
+        write();
+    } finally {
+        externalApplyDepth--;
+    }
+}
 
 /**
  * 把内存文件系统中工程目录下的变化回写到持久化后端。
@@ -545,6 +569,11 @@ export class ProjectSync {
         if (!relative || relative.startsWith('..')) {
             return;
         }
+        // 原子写入的临时文件（`.x.hml.tmp`）不参与回写
+        const baseName = path.posix.basename(relative);
+        if (baseName.startsWith('.') || baseName.endsWith('.tmp')) {
+            return;
+        }
         // 编译产物（build/ 等）随时可重新生成，打开工程时也不读取，不回写
         if (SKIPPED_DIRECTORIES.has(relative.split('/')[0])) {
             return;
@@ -568,19 +597,32 @@ export class ProjectSync {
         this.dirtyPaths.clear();
         this.setState('saving');
         try {
-            if (this.project.mode === 'directory') {
+            if (this.project.mode === 'remote') {
+                await this.flushToRemote(paths);
+            } else if (this.project.mode === 'directory') {
                 await this.flushToDirectory(paths);
             } else {
                 await this.flushToIndexedDb(paths);
             }
             this.project.updatedAt = Date.now();
-            await saveProjectRecord(this.project);
+            // remote 工程是宿主托管的目录，不进浏览器工程列表
+            if (this.project.mode !== 'remote') {
+                await saveProjectRecord(this.project);
+            }
             this.setState(this.dirtyPaths.size > 0 ? 'saving' : 'idle');
         } catch (error) {
             paths.forEach(p => this.dirtyPaths.add(p));
             console.error('[ProjectSync] flush failed:', error);
             this.setState('error', error);
         }
+    }
+
+    /** 宿主托管的本地目录：只把最终状态发给 /api/files */
+    private async flushToRemote(paths: string[]): Promise<void> {
+        if (!this.project.ws) {
+            throw new Error('remote project requires a workspace path');
+        }
+        await pushRemoteFiles(this.project.ws, this.root, paths);
     }
 
     private async flushToIndexedDb(paths: string[]): Promise<void> {
