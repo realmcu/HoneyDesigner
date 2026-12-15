@@ -7,6 +7,7 @@ import { StatusBarManager } from '../ui/StatusBarManager';
 import { ProjectValidationReporter } from '../services/ProjectValidationReporter';
 import { HmlDiagnosticsService, ValidationLevel } from '../services/HmlDiagnosticsService';
 import { GenerateTool } from '../designer/GenerateTool';
+import { mergeMcpConfig, removeManagedServer } from './mcpConfig';
 import * as path from 'path';
 import * as fs from 'fs';
 
@@ -360,6 +361,8 @@ export class ExtensionManager {
      *   ① .claude/skills/honeygui-designer/  —— skill 全量（Claude Code 原生自动加载）
      *   ② references/hml-spec.md             —— 完整规范，注入当前引擎头（唯一真相源）
      *   ③ AGENTS.md（根）                     —— 中性门面：内联铁律 + 跳转 skill/spec，供其它 agent 手动 @
+     *   ④ .mcp.json（根）的 honeydesigner-mcp 一项 —— 外部 AI 读画布选区、调校验/构建的入口；
+     *      指向当前插件版本的脚本，升级后打开工程即自动改到新路径（见 core/mcpConfig.ts）
      * 各步骤独立 try，单步失败不影响其余分发。
      *
      * 不主动改 .gitignore：是否纳入版本控制完全交给用户——新建项目时用户已通过
@@ -371,6 +374,32 @@ export class ExtensionManager {
         this.copySkillToProject(projectRoot);
         this.copyHmlSpecToProject(projectRoot, targetEngine);
         this.writeAgentsMd(projectRoot);
+        this.writeMcpConfig(projectRoot);
+    }
+
+    /**
+     * 在工程根目录的 .mcp.json 里登记 honeydesigner-mcp，指向当前插件版本的脚本。
+     * 只动这一项；用户自己写的其它服务器、或用户改过的这一项都不碰。
+     * 启用与否仍由用户在 AI 工具里批准，这里只负责让路径始终正确。
+     */
+    private writeMcpConfig(projectRoot: string): void {
+        try {
+            const script = path.join(this.context.extensionPath, 'scripts', 'honeydesigner-mcp.js');
+            if (!fs.existsSync(script)) {
+                // 开发态下 scripts/ 在仓库里一定有；没有说明打包漏了，不写一个指向不存在文件的配置
+                logger.warn(`writeMcpConfig: MCP 脚本不存在，跳过: ${script}`);
+                return;
+            }
+            const configPath = path.join(projectRoot, '.mcp.json');
+            const existing = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : undefined;
+            const result = mergeMcpConfig(existing, this.context.extensionPath);
+            if (result.action === 'write') {
+                fs.writeFileSync(configPath, result.content, 'utf8');
+                logger.info(`writeMcpConfig: .mcp.json ${result.reason}（honeydesigner-mcp → 当前插件版本）`);
+            } else if (result.action === 'skip') {
+                logger.info(`writeMcpConfig: 保留 .mcp.json 不动（${result.reason}）`);
+            }
+        } catch (e) { logger.warn(`writeMcpConfig: 写入 .mcp.json 失败: ${e}`); }
     }
 
     /**
@@ -452,6 +481,21 @@ export class ExtensionManager {
                 }
             }
         } catch (e) { logger.warn(`cleanupAiAssets: 处理 AGENTS.md 失败: ${e}`); }
+
+        // ③ .mcp.json：只摘掉本扩展写的那一项；文件只剩它时整个删掉
+        try {
+            const configPath = path.join(projectRoot, '.mcp.json');
+            if (fs.existsSync(configPath)) {
+                const result = removeManagedServer(fs.readFileSync(configPath, 'utf8'));
+                if (result === 'delete') {
+                    fs.rmSync(configPath);
+                    logger.info('cleanupAiAssets: 已删除 .mcp.json（仅含 honeydesigner-mcp 一项）');
+                } else if (result !== 'unchanged') {
+                    fs.writeFileSync(configPath, result.content, 'utf8');
+                    logger.info('cleanupAiAssets: 已从 .mcp.json 移除 honeydesigner-mcp，保留其它服务器');
+                }
+            }
+        } catch (e) { logger.warn(`cleanupAiAssets: 处理 .mcp.json 失败: ${e}`); }
     }
 
     /**

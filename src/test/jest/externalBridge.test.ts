@@ -1,19 +1,19 @@
 /**
- * 浏览器版会话桥（scripts/honeygui-external-bridge.js）的协议回归。
+ * 浏览器版会话桥（scripts/honeydesigner-bridge.js）的协议回归。
  *
- * 起一个真实的桥子进程，用 fetch 分别扮演「网页」和「外部 AI」，跑一遍：
+ * 用 startBridge() 起一个真实的 HTTP 服务，用 fetch 分别扮演「网页」和「外部 AI」，跑一遍：
  * 未连接 → 配对码错 → 连上 → 长轮询取请求并回执 → 断开 → 多标签页歧义。
- * 这几条正是第一期验收里「断开后明确报未连接」「多标签页只读已连接的会话」的底层保证。
+ * 另外守住两道门：配对码与选区只给本机工具（拒绝带 Origin 的请求、拒绝伪造 Host）。
  */
-import { spawn, ChildProcess } from 'child_process';
-import * as path from 'path';
+import * as http from 'http';
+
+const { startBridge } = require('../../../scripts/honeydesigner-bridge.js');
 
 const PORT = 38993;
 const CODE = '123456';
 const BASE = `http://127.0.0.1:${PORT}`;
-const BRIDGE = path.resolve(__dirname, '../../../scripts/honeygui-external-bridge.js');
 
-let bridge: ChildProcess | undefined;
+let bridge: { close: () => Promise<void> } | undefined;
 
 const post = (route: string, body: unknown): Promise<{ status: number; body: any }> =>
   fetch(`${BASE}${route}`, {
@@ -22,40 +22,46 @@ const post = (route: string, body: unknown): Promise<{ status: number; body: any
     body: JSON.stringify(body),
   }).then(async response => ({ status: response.status, body: await response.json() }));
 
-const readSelection = (headers: Record<string, string> = {}): Promise<{ status: number; body: any }> =>
-  fetch(`${BASE}/selection`, { headers }).then(async response => ({ status: response.status, body: await response.json() }));
+const getJson = (route: string, headers: Record<string, string> = {}): Promise<{ status: number; body: any }> =>
+  fetch(`${BASE}${route}`, { headers }).then(async response => ({ status: response.status, body: await response.json() }));
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+/** fetch 不让改 Host 头，用 http 模块发一个伪造 Host 的请求 */
+const getWithHost = (route: string, host: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const request = http.request({ host: '127.0.0.1', port: PORT, path: route, headers: { Host: host } }, response => {
+      response.resume();
+      resolve(response.statusCode || 0);
+    });
+    request.on('error', reject);
+    request.end();
+  });
 
 beforeAll(async () => {
-  bridge = spawn(process.execPath, [BRIDGE], {
-    env: { ...process.env, HONEYGUI_BRIDGE_PORT: String(PORT), HONEYGUI_BRIDGE_CODE: CODE },
-    stdio: 'ignore',
-  });
-  // 等端口起来
-  for (let attempt = 0; attempt < 50; attempt++) {
-    try {
-      const response = await fetch(`${BASE}/health`);
-      if (response.ok) {
-        return;
-      }
-    } catch {
-      // 还没监听，继续等
-    }
-    await sleep(100);
-  }
-  throw new Error('bridge did not start');
+  bridge = await startBridge({ port: PORT, code: CODE });
 });
 
-afterAll(() => {
-  bridge?.kill();
+afterAll(async () => {
+  await bridge?.close();
 });
 
 describe('external AI bridge', () => {
   it('没有会话时明确报 NOT_CONNECTED', async () => {
-    const result = await readSelection();
+    const result = await getJson('/selection');
     expect(result.status).toBe(503);
     expect(result.body.error.code).toBe('NOT_CONNECTED');
+  });
+
+  it('本机工具能读到配对码，网页读不到', async () => {
+    const local = await getJson('/pairing');
+    expect(local.body.data.code).toBe(CODE);
+
+    const fromPage = await getJson('/pairing', { Origin: 'http://example.test' });
+    expect(fromPage.status).toBe(403);
+  });
+
+  it('伪造 Host 的请求（DNS 重绑定）一律拒绝', async () => {
+    expect(await getWithHost('/pairing', 'evil.example:38993')).toBe(403);
+    expect(await getWithHost('/selection', 'evil.example:38993')).toBe(403);
   });
 
   it('配对码错误时拒绝连接', async () => {
@@ -87,17 +93,17 @@ describe('external AI bridge', () => {
       }
     })();
 
-    const selection = await readSelection();
+    const selection = await getJson('/selection');
     expect(selection.status).toBe(200);
     expect(selection.body.data.selected).toEqual(['ring_hr']);
     await polling;
 
     // 网页（带 Origin）不能直接读选区
-    const fromPage = await readSelection({ Origin: 'http://example.test' });
+    const fromPage = await getJson('/selection', { Origin: 'http://example.test' });
     expect(fromPage.status).toBe(403);
 
     await post('/disconnect', { sessionId });
-    const afterDisconnect = await readSelection();
+    const afterDisconnect = await getJson('/selection');
     expect(afterDisconnect.status).toBe(503);
     expect(afterDisconnect.body.error.code).toBe('NOT_CONNECTED');
   });
@@ -106,11 +112,15 @@ describe('external AI bridge', () => {
     const first = await post('/connect', { code: CODE });
     const second = await post('/connect', { code: CODE });
 
-    const result = await readSelection();
+    const result = await getJson('/selection');
     expect(result.status).toBe(409);
     expect(result.body.error.code).toBe('AMBIGUOUS_SESSION');
 
     await post('/disconnect', { sessionId: first.body.data.sessionId });
     await post('/disconnect', { sessionId: second.body.data.sessionId });
+  });
+
+  it('端口被占时启动失败（MCP 据此改用已有的桥）', async () => {
+    await expect(startBridge({ port: PORT })).rejects.toMatchObject({ code: 'EADDRINUSE' });
   });
 });

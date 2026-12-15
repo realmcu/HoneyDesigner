@@ -48,10 +48,10 @@ out/src/test/**
 
 # 脚本和文档
 scripts/**
-# 但要带上 MCP 转发层：用户从扩展安装目录直接启动它
-!scripts/honeygui-mcp.js
-# 浏览器版会话桥：用户手动启动，把网页里的设计会话接给本机外部 AI
-!scripts/honeygui-external-bridge.js
+# 但要带上 MCP 转发层：AI 工具从扩展安装目录启动它（打开工程时写进 .mcp.json）
+!scripts/honeydesigner-mcp.js
+# 浏览器版会话桥：由上面的 MCP 脚本 require 内嵌，缺了它 MCP 启动即报错
+!scripts/honeydesigner-bridge.js
 docs/**
 
 # 已移除功能的编译残留：源文件在 c645d99b "remove collaboration feature" 中删除，

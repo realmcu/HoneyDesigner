@@ -219,7 +219,7 @@ HTTP 客户端超时，而超时之后结果就再也拿不到了。轮询到 `s
 
 纯布局、文案、配色、图片替换这类改动，第 2 步干净就可以交付，不必编译。
 
-如果客户端支持 MCP，扩展安装目录下的 `scripts/honeygui-mcp.js` 把上述端点包成了 8 个工具
+如果客户端支持 MCP，`honeydesigner-mcp`（扩展安装目录下的 `scripts/honeydesigner-mcp.js`）把上述端点包成了 8 个工具
 （`get_current_selection` / `validate_hml` / `get_diagnostics` / `generate_code` /
 `build` / `build_status` / `run_simulation` / `stop_simulation`），配置方式见
 `references/http-api.md`。
@@ -233,6 +233,12 @@ HTTP 客户端超时，而超时之后结果就再也拿不到了。轮询到 `s
 
 空选区（`ids: []`）或 `NO_ACTIVE_DESIGNER` / `NOT_CONNECTED` 都表示「现在没选中东西」，
 这时再问用户，不要猜控件、也不要退回上一次读到的选区。
+
+`NOT_CONNECTED` 的结果里带 `pairingCode` 时，说明用户可能在用浏览器版、页面还没连上：
+把配对码**原样**转告用户，请他在网页顶栏点「连接到外部 AI」输入，然后再读一次。
+
+**不要拿 `.honeygui/ai-context/` 里的截图当当前选区**：那是用户某次「复制给 AI」时导出的，
+可能是几天前的。只有用户这次粘贴了选区文本包，才按文本包里的截图处理。
 
 **备选：Copy for AI**。客户端不支持 MCP 时，用户在设计器里右键「复制给 AI」，
 粘贴的文本包含：

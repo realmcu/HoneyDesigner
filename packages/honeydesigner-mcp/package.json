@@ -1,0 +1,38 @@
+{
+  "name": "honeydesigner-mcp",
+  "version": "2.2.18",
+  "description": "MCP server for HoneyDesigner: lets AI tools read the live designer selection and run HML validation, code generation and builds.",
+  "license": "MIT",
+  "author": "RealMCU",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/realmcu/HoneyDesigner.git",
+    "directory": "packages/honeydesigner-mcp"
+  },
+  "homepage": "https://github.com/realmcu/HoneyDesigner",
+  "bugs": {
+    "url": "https://github.com/realmcu/HoneyDesigner/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "honeygui",
+    "honeydesigner",
+    "embedded-gui"
+  ],
+  "bin": {
+    "honeydesigner-mcp": "scripts/honeydesigner-mcp.js"
+  },
+  "files": [
+    "scripts/honeydesigner-mcp.js",
+    "scripts/honeydesigner-bridge.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "prepack": "node sync.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

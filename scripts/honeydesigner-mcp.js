@@ -12,15 +12,25 @@
  *
  *   {
  *     "mcpServers": {
- *       "honeygui": {
+ *       "honeydesigner-mcp": {
  *         "command": "node",
- *         "args": ["<扩展安装目录>/scripts/honeygui-mcp.js"]
+ *         "args": ["<扩展安装目录>/scripts/honeydesigner-mcp.js"]
  *       }
  *     }
  *   }
  *
- * 前置条件：VS Code 里装了 HoneyGUI Visual Designer 并且正在运行（/health 可通）。
- * 端口可用环境变量 HONEYGUI_API_PORT 覆盖。
+ * 只用浏览器版、没装插件时，用 npm 包（同一份脚本）：
+ *
+ *   "honeydesigner-mcp": { "command": "npx", "args": ["-y", "honeydesigner-mcp@latest"] }
+ *
+ * 打开工程时扩展会在工程根目录写好这份 .mcp.json（见 McpConfigWriter），用户只需批准一次。
+ *
+ * 两种设计器都能接：
+ * - VS Code 版：转发到扩展的 HTTP API（默认 38912，HONEYGUI_API_PORT 覆盖）
+ * - 浏览器版：本脚本启动时顺带拉起会话桥（38913，HONEYGUI_BRIDGE_PORT 覆盖），
+ *   页面在顶栏点「连接到外部 AI」、输入配对码连上来。配对码随 get_current_selection
+ *   的「未连接」结果交给 AI，由 AI 转告用户——不用另开终端。
+ *   同时开着多个 AI 会话时，第一个占到端口的当桥，其他的直接问它。
  *
  * 零依赖：只用 Node 内置模块，不需要 npm install。stdout 是协议通道，
  * 任何调试信息一律走 stderr。
@@ -29,13 +39,53 @@
 
 const http = require('http');
 const readline = require('readline');
+const { startBridge, SERVICE_NAME: BRIDGE_SERVICE_NAME } = require('./honeydesigner-bridge.js');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.HONEYGUI_API_PORT || 38912);
-/** 浏览器版会话桥的端口（scripts/honeygui-external-bridge.js） */
+/** 浏览器版会话桥的端口（scripts/honeydesigner-bridge.js） */
 const BRIDGE_PORT = Number(process.env.HONEYGUI_BRIDGE_PORT || 38913);
+
+/** 本进程自己起的会话桥；端口被别的 AI 会话占着时为 undefined，直接去问那个桥 */
+let ownBridge;
+
+function logStderr(line) {
+    process.stderr.write(`honeydesigner-mcp: ${line}\n`);
+}
+
+/**
+ * 启动时尝试当桥。失败（多半是另一个 AI 会话已经在当）不影响 VS Code 版的工具，
+ * 读选区时会去问占着端口的那个桥。
+ */
+async function ensureBridge() {
+    if (ownBridge) {
+        return;
+    }
+    try {
+        ownBridge = await startBridge({ port: BRIDGE_PORT, log: line => logStderr(`bridge: ${line}`) });
+        logStderr(`browser session bridge listening on ${HOST}:${BRIDGE_PORT}`);
+    } catch (error) {
+        if (error && error.code === 'EADDRINUSE') {
+            logStderr(`port ${BRIDGE_PORT} is taken; using the bridge that is already running there`);
+        } else {
+            logStderr(`browser session bridge failed to start: ${error && error.message}`);
+        }
+    }
+}
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: 'honeygui-designer', version: '1.0.0' };
+/**
+ * 版本取自脚本所在包的 package.json：VSIX 里是插件版本，npm 包里是包版本（两者同步）。
+ * 读不到就用 unknown，不影响工具本身。
+ */
+function readOwnVersion() {
+    try {
+        return String(require('../package.json').version || 'unknown');
+    } catch {
+        return 'unknown';
+    }
+}
+
+const SERVER_INFO = { name: 'honeydesigner-mcp', version: readOwnVersion() };
 
 /**
  * 随 initialize 下发给客户端的使用说明，客户端（如 Claude Code）会放进模型的系统提示。
@@ -265,6 +315,9 @@ async function callGetCurrentSelection() {
         return toolResult(extensionJson);
     }
 
+    // 启动时没抢到端口、而占着的那个进程已经退了：现在补当一次桥
+    await ensureBridge();
+
     let bridgeJson;
     let bridgeError;
     try {
@@ -275,6 +328,15 @@ async function callGetCurrentSelection() {
 
     if (bridgeJson && bridgeJson.success !== false) {
         return toolResult(bridgeJson);
+    }
+
+    // 浏览器版还没连：把配对码交给 AI，由它转告用户。码只能从本机读到，网页拿不到
+    const bridgeCode = bridgeJson && bridgeJson.error && bridgeJson.error.code;
+    if (bridgeCode === 'NOT_CONNECTED') {
+        const pairingCode = await readPairingCode();
+        if (pairingCode) {
+            return notConnectedResult(pairingCode, extensionJson, extensionError);
+        }
     }
 
     const notes = [];
@@ -298,6 +360,56 @@ async function callGetCurrentSelection() {
                 notes.join('\n') +
                 '\nAsk the user to open an HML file in the designer (VS Code), or to connect the browser ' +
                 'designer to the external AI (page button "Connect to External AI").',
+        }],
+        isError: true,
+    };
+}
+
+/** 读会话桥的配对码；桥不是本服务（端口被别的程序占了）时返回 undefined */
+async function readPairingCode() {
+    if (ownBridge) {
+        return ownBridge.code;
+    }
+    try {
+        const health = (await request('GET', '/health', undefined, BRIDGE_PORT)).json;
+        if (!health || health.service !== BRIDGE_SERVICE_NAME) {
+            return undefined;
+        }
+        const pairing = (await request('GET', '/pairing', undefined, BRIDGE_PORT)).json;
+        return pairing && pairing.data && pairing.data.code ? String(pairing.data.code) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * 两边都没有活动设计器、而浏览器版可以连接时的结果。
+ *
+ * 写给模型看的：配对码要原样转告用户。用户可能根本没用浏览器版，
+ * 所以 VS Code 版的路也一并给出，让模型按用户的情况选一种说。
+ */
+function notConnectedResult(pairingCode, extensionJson, extensionError) {
+    const vscodeState = extensionError
+        ? 'the VS Code extension is not running'
+        : `the VS Code extension answered ${(extensionJson && extensionJson.error && extensionJson.error.code) || 'no selection'}`;
+    return {
+        content: [{
+            type: 'text',
+            text: JSON.stringify({
+                success: false,
+                error: {
+                    code: 'NOT_CONNECTED',
+                    message: `No designer page is connected, so nothing is selected that can be read (${vscodeState}).`,
+                },
+                pairingCode,
+                tellUser: [
+                    'If you are using the browser designer: click "Connect to External AI" in the page top bar ' +
+                    `and enter the pairing code ${pairingCode}.`,
+                    'If you are using VS Code: open the HML file in the HoneyDesigner designer.',
+                    'Then select a control and ask again.',
+                ],
+                note: 'Relay the pairing code to the user exactly as given. Do not guess the selection or reuse an earlier one.',
+            }, null, 2),
         }],
         isError: true,
     };
@@ -489,13 +601,21 @@ rl.on('line', line => {
     try {
         message = JSON.parse(trimmed);
     } catch {
-        process.stderr.write(`honeygui-mcp: ignoring malformed JSON line\n`);
+        process.stderr.write(`honeydesigner-mcp: ignoring malformed JSON line\n`);
         return;
     }
     // 并发处理：build 可能跑几分钟，不能阻塞 ping
     handle(message).catch(error => {
-        process.stderr.write(`honeygui-mcp: ${error && error.stack ? error.stack : error}\n`);
+        process.stderr.write(`honeydesigner-mcp: ${error && error.stack ? error.stack : error}\n`);
     });
 });
 
-process.stderr.write(`honeygui-mcp: forwarding to ${HOST}:${PORT}\n`);
+// AI 工具关掉时 stdin 结束：关桥再退出，端口不留给僵尸进程
+rl.on('close', () => {
+    const closing = ownBridge ? ownBridge.close() : Promise.resolve();
+    void closing.finally(() => process.exit(0));
+});
+
+process.stderr.write(`honeydesigner-mcp: forwarding to ${HOST}:${PORT}\n`);
+// 浏览器版会话桥随 MCP 一起起来：用户不用另开终端
+void ensureBridge();

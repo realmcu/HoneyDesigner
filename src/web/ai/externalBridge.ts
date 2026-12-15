@@ -2,8 +2,8 @@
  * 浏览器版：把当前设计会话连接给本机的外部 AI
  *
  * 网页版是纯静态站点，没有服务端可以监听端口，所以连接方向反过来：页面主动连到
- * 用户在本机启动的桥（scripts/honeygui-external-bridge.js），由桥把外部 AI 的
- * 请求转进来。配对码由桥在终端打印，用户手填——这就是「显式连接」。
+ * 本机的会话桥（随 honeydesigner-mcp 启动，见 scripts/honeydesigner-bridge.js），由桥把外部 AI 的
+ * 请求转进来。配对码由 AI 转告用户，用户手填——这就是「显式连接」。
  *
  * 页面只负责「被问到就回答」：桥发来 selection 请求，这里读设计器的实时选区回过去。
  * 与 VS Code 版走同一个 DesignerPanel.requestSelection()，快照结构完全一致。

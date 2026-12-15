@@ -433,7 +433,7 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
         }
         const input = await hostUi.showInput({
             prompt: t('Pairing code'),
-            placeHolder: t('Enter the pairing code printed by the bridge (for example 123456, or 123456:38914 to use another port).'),
+            placeHolder: t('Ask your AI tool "what is selected?" and enter the pairing code it gives you (for example 123456, or 123456:38914 for another port).'),
         });
         if (!input) {
             return;
@@ -447,9 +447,9 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
         } catch (error) {
             const reason = error instanceof Error ? error.message : String(error);
             const message = reason === 'BRIDGE_UNREACHABLE'
-                ? t('Cannot reach the bridge at {0}. Start it with "node scripts/honeygui-external-bridge.js" and leave the window open.', `127.0.0.1:${port}`)
+                ? t('Cannot reach the AI tool at {0}. Make sure the honeydesigner-mcp server is enabled in your AI tool and the AI session is open, then try again.', `127.0.0.1:${port}`)
                 : reason === 'INVALID_CODE'
-                    ? t('Wrong pairing code. It is printed in the terminal running the bridge.')
+                    ? t('Wrong pairing code. Ask your AI tool for the current code.')
                     : reason === 'TOO_MANY_ATTEMPTS'
                         ? t('Too many wrong pairing codes. Wait a minute and try again.')
                         : reason;

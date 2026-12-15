@@ -1,0 +1,4 @@
+# 由 sync.js 在 prepack 时从仓库根拷入，不入库（与 VSIX 里是同一份）
+/scripts/
+/LICENSE
+*.tgz

@@ -532,23 +532,48 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 
 ---
 
-## MCP 转发（可选）
+## MCP 转发
 
-扩展安装目录下带一个零依赖的 MCP 转发层 `scripts/honeygui-mcp.js`。它只把上面的 HTTP 端点
-包成工具，不复制任何业务逻辑——端点能做什么，工具就能做什么。
+扩展安装目录下带一个零依赖的 MCP 转发层 `honeydesigner-mcp`（`scripts/honeydesigner-mcp.js`）。
+它只把上面的 HTTP 端点包成工具，不复制任何业务逻辑——端点能做什么，工具就能做什么。
 
-支持 MCP 的客户端（Claude Code、Cursor 等）可直接配置：
+**不用手配**：在 VS Code 里打开工程时，扩展会在工程根目录的 `.mcp.json` 里写好
+`honeydesigner-mcp` 一项，指向当前插件版本的脚本；插件升级后再打开工程，路径自动改到新版本。
+用户只需在 AI 工具里**批准一次**（Claude Code 首次启动时询问，或 `/mcp` 里启用）。
+
+- 只写 `honeydesigner-mcp` 这一项：`.mcp.json` 里用户自己的其它服务器原样保留；用户把这一项
+  改成别的命令或脚本后，扩展不再改它；文件不是合法 JSON 时不动。
+- 受 `project.json` 的 `aiAssets` 开关控制，设为 `false` 时只摘掉这一项。
+- `.mcp.json` 里是本机绝对路径，和 `.claude/skills/` 一样，是否纳入版本控制由用户决定。
+
+非 Claude Code 的客户端（Codex、Cursor 等）用同样的内容配置：
 
 ```json
 {
   "mcpServers": {
-    "honeygui": {
+    "honeydesigner-mcp": {
       "command": "node",
-      "args": ["<扩展安装目录>/scripts/honeygui-mcp.js"]
+      "args": ["<扩展安装目录>/scripts/honeydesigner-mcp.js"]
     }
   }
 }
 ```
+
+**只用网页版、没装插件**：用 npm 包（同一份脚本），需要 Node.js 18+：
+
+```json
+{
+  "mcpServers": {
+    "honeydesigner-mcp": {
+      "command": "npx",
+      "args": ["-y", "honeydesigner-mcp@latest"]
+    }
+  }
+}
+```
+
+`@latest` 让 AI 工具每次启动 MCP 时取最新版本；断网时这种写法起不来，装了插件的用户用上面
+指向本地脚本的写法，完全离线。
 
 提供的 8 个工具：
 
@@ -572,24 +597,27 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 ### 浏览器版：会话桥
 
 网页版是纯静态站点，没有服务端可以监听端口。要让本机的外部 AI 读到**网页里**的设计会话，
-连接方向反过来——用户先在本机启动会话桥，页面再主动连上去：
+连接方向反过来：本机起一个会话桥（默认 `127.0.0.1:38913`），页面主动连上去。
 
-```bash
-node <扩展安装目录>/scripts/honeygui-external-bridge.js
-# 打印：Pairing code: 123456
-```
+**会话桥由 MCP 自带**：AI 工具启动 `honeydesigner-mcp` 时，桥随之启动，不用另开终端。
 
-然后在网页版顶栏点「连接到外部 AI」，把配对码填进去。之后 `get_current_selection` 就能读到
-那个标签页的选区。
+连接流程：
 
-- **连接必须是用户显式发起的**：配对码只打印在终端里，任意网页无法自己连进来，也读不到选区
-  （`/selection` 一律拒绝带 `Origin` 的请求）。
+1. 用户问 AI「现在选中了什么」。网页还没连时，`get_current_selection` 返回 `NOT_CONNECTED`，
+   结果里带 `pairingCode`（6 位）和要转告用户的话。**把配对码原样告诉用户**。
+2. 用户在网页版顶栏点「连接到外部 AI」，输入配对码。
+3. 之后再调 `get_current_selection` 就能读到那个标签页的选区（`source: "web"`）。
+
+- **连接必须是用户显式发起的**：配对码只能从本机读到（`/pairing` 与 `/selection` 一律拒绝
+  带 `Origin` 的请求，并校验 `Host`），任意网页拿不到码、连不进来，也读不到选区。
+- 配对码在 MCP 进程存活期间有效；AI 工具重启后会换一个新码，页面需要重新连接。
+- 同时开着多个 AI 会话时，第一个占到端口的 MCP 当桥，其他的直接问它，拿到的是同一个配对码。
 - 同一时刻只读**已连接**的会话；两个标签页都连着时返回 `AMBIGUOUS_SESSION`，要求先断开一个。
-- 断开、关闭标签页或关掉桥之后返回 `NOT_CONNECTED`，不会回退到旧数据。
-- 端口用 `HONEYGUI_BRIDGE_PORT` 覆盖（默认 38913），桥、MCP 转发层和页面上的「配对码:端口」
-  写法要一致。
+- 断开、关闭标签页或关掉 AI 工具之后返回 `NOT_CONNECTED`，不会回退到旧数据。
+- 端口用 `HONEYGUI_BRIDGE_PORT` 覆盖（默认 38913）；页面上可写成「配对码:端口」，如 `123456:38914`。
 - 页面由 https 托管时，浏览器可能按 Private Network Access 规则拦截到 `127.0.0.1` 的请求；
   换成用 `file://` 或本机静态服务打开离线站点即可。
+- 调试时也可以单独运行 `node scripts/honeydesigner-bridge.js`，配对码打印在终端。
 
 ---
 
