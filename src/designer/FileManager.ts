@@ -14,6 +14,7 @@ import { createEmptyCatalog } from '../project-i18n/catalog';
 import { loadProjectI18nCatalog, readProjectI18nCatalogFile, PROJECT_I18N_RELATIVE_PATH } from '../project-i18n/files';
 import { loadSharedStyleLibrary } from '../shared/sharedStylesFile';
 import { PendingWriteRegistry } from './PendingWriteRegistry';
+import { decideWrite, buildConflictCopyPath, type WriteDecision } from './writeConflict';
 import { ProjectI18nSyncService } from './ProjectI18nSyncService';
 import { scanAllViews, scanAllHmlFiles, scanProjectHml, normalizeHmlFilePath, buildComponentIndex, scanHmlFilesRecursive, forEachDescendantControl } from './navGraphScanner';
 import type { ProjectConfig } from '../common/ProjectConfig';
@@ -83,10 +84,14 @@ export class FileManager {
     private readonly _performanceContext: HmlLoadPerformanceContext | undefined;
     private _filePath: string | undefined;
     /**
-     * 本面板上一次写入 / 加载的 HML 内容（sha1）。文件内容未变时，
-     * 面板之间的互相刷新（尺寸同步等）直接跳过，不再靠正则式内容对比。
+     * 本面板上一次写入 / 加载的 HML 内容（sha1）。两个用途：
+     * 1. 文件内容未变时，面板之间的互相刷新（尺寸同步等）直接跳过，不靠正则式内容对比；
+     * 2. 写盘冲突判定（见 writeConflict.ts）：磁盘还是这个 hash 才允许覆盖。
      */
     private _ownContentHash: string | undefined;
+
+    /** 写盘冲突的待决询问；并发的多路保存共用同一次，避免弹多个框 */
+    private _pendingWriteConflict: Promise<'overwritten' | 'reloaded' | 'kept'> | undefined;
     private _preparedFrontendComponents: {
         filePath: string;
         document: unknown;
@@ -538,7 +543,8 @@ export class FileManager {
                 }
             }
 
-            const saved = unchanged || await this.saveHml(content);
+            const result = unchanged ? 'unchanged' as const : await this._saveHmlDetailed(content);
+            const saved = result === 'saved' || result === 'unchanged';
             if (saved) {
                 // 保存期间 webview 又报新改动（seq 变化）时不清 dirty 缓存：新改动不在本次落盘内容中
                 this.clearWebviewDirtyIfUnchanged(pending.dirtySeq);
@@ -550,6 +556,10 @@ export class FileManager {
                         vscode.l10n.t('Design saved to {0}', path.basename(this._filePath)), 3000);
                 }
                 this.warnDuplicateDesignName(pending.explicit);
+            } else if (result === 'reloaded') {
+                // 用户在冲突里选择加载外部版本：磁盘内容已经推给 webview（loadHml 会复位
+                // dirty），这里不能再回 hmlSaveFailed——那会把刚同步好的状态标回未保存
+                logger.info('[FileManager] 冲突处理：已加载外部版本，不回保存失败回执');
             } else {
                 // webview 发 save 时已乐观复位本地 isDirty，必须回执让它置回
                 this._postToWebview({ command: 'hmlSaveFailed', docRevision: pending.docRevision });
@@ -668,7 +678,8 @@ export class FileManager {
         }
         this.discardPendingSave();
         this._hmlController.parseContent(content, this._filePath, this.loadStyleLibrary());
-        this._ownContentHash = undefined;
+        // 内容来自磁盘（导航写事务刚写下的，或冲突处理里加载的外部版本）
+        this._ownContentHash = PendingWriteRegistry.hashContent(content);
         await this.reloadCurrentDocument();
     }
 
@@ -933,8 +944,8 @@ export class FileManager {
                     (this._performanceContext.metrics.hmlParses || 0) + 1;
             }
             logger.info(`[FileManager] 解析完成，获得 ${hmlDocument.view?.components?.length || 0} 个组件`);
-            // 换文件后旧文件的写入内容不再代表本面板
-            this._ownContentHash = undefined;
+            // 记下加载时的磁盘内容：既是「面板已知内容」，也是写盘冲突判定的 baseline
+            this._ownContentHash = PendingWriteRegistry.hashContent(content);
 
             // 为前端准备组件数据（预处理，等待 ready 消息后发送）
             const frontendComponents = this._prepareFrontendComponents(hmlDocument);
@@ -1047,8 +1058,21 @@ export class FileManager {
 
     /**
      * 保存HML内容
+     *
+     * @returns 内容已在磁盘上（写入成功，或磁盘本来就是这份内容）时为 true
      */
     public async saveHml(content: string): Promise<boolean> {
+        const result = await this._saveHmlDetailed(content);
+        return result === 'saved' || result === 'unchanged';
+    }
+
+    /**
+     * 保存 HML，返回细分结果。调用方据此决定回执：
+     * - saved / unchanged → 磁盘已是设计器内容
+     * - reloaded → 用户在写盘冲突里选择加载外部版本，面板已被磁盘内容覆盖
+     * - failed → 没写成（含冲突里选择稍后处理）
+     */
+    private async _saveHmlDetailed(content: string): Promise<'saved' | 'unchanged' | 'reloaded' | 'failed'> {
         try {
             logger.info('[FileManager] 开始保存HML文件');
 
@@ -1065,7 +1089,7 @@ export class FileManager {
                     this._onDidUpdateTitle.fire(`HoneyDesigner - ${fileName}`);
                 } else {
                     logger.info('[FileManager] 用户取消保存');
-                    return false;
+                    return 'failed';
                 }
             }
 
@@ -1073,6 +1097,26 @@ export class FileManager {
             const filePath = this._filePath;
             if (!filePath) {
                 throw new Error('文件路径无效');
+            }
+
+            // 写盘冲突闸：磁盘内容已不是本面板上次读写的那一份，说明外部（AI、git、
+            // 另一个面板）改过同一文件。直接覆盖会静默抹掉对方的改动，所以停下来问用户。
+            const decision = this._decideWrite(filePath, content);
+            if (decision === 'unchanged') {
+                logger.info('[FileManager] 磁盘已是本次要保存的内容，跳过写盘');
+                this._ownContentHash = PendingWriteRegistry.hashContent(content);
+                return 'unchanged';
+            }
+            if (decision === 'conflict') {
+                const outcome = await this._resolveWriteConflict(content);
+                if (outcome === 'reloaded') {
+                    return 'reloaded';
+                }
+                if (outcome === 'kept') {
+                    logger.info('[FileManager] 写盘冲突：用户选择稍后处理，未覆盖磁盘');
+                    return 'failed';
+                }
+                // overwritten：用户明确要求以自己的版本覆盖，继续往下写
             }
 
             const transactionId = this._saveManager.beginTransaction(filePath, content);
@@ -1087,17 +1131,107 @@ export class FileManager {
                 PendingWriteRegistry.getInstance().unregister(filePath);
                 throw error;
             }
-            // 写盘成功才记下内容：写盘触发的 watcher 回调据此跳过重载
+            // 写盘成功才记下内容：写盘触发的 watcher 回调据此跳过重载，
+            // 也是下一次写盘冲突判定的 baseline
             this._ownContentHash = PendingWriteRegistry.hashContent(content);
 
             logger.info(`[FileManager] 保存成功: ${path.basename(filePath)}`);
-            return true;
+            return 'saved';
 
         } catch (error) {
             logger.error(`[FileManager] 保存失败: ${error}`);
             vscode.window.showErrorMessage(vscode.l10n.t('Failed to save file: {0}', error instanceof Error ? error.message : vscode.l10n.t('Unknown error')));
-            return false;
+            return 'failed';
         }
+    }
+
+    /** 读磁盘现值，判断这次保存是否会和外部改动打架 */
+    private _decideWrite(filePath: string, content: string): WriteDecision['kind'] {
+        let diskContent: string | undefined;
+        try {
+            diskContent = fs.readFileSync(filePath, 'utf-8');
+        } catch {
+            diskContent = undefined; // 文件还不存在：没有可冲突的对象
+        }
+        return decideWrite({
+            diskContent,
+            baselineHash: this._ownContentHash,
+            contentHash: PendingWriteRegistry.hashContent(content),
+            hash: PendingWriteRegistry.hashContent,
+        }).kind;
+    }
+
+    /**
+     * 写盘冲突：先把自己的版本落成冲突副本（两边都不丢），再让用户决定保留哪一边。
+     * 与 `_confirmReloadOverUnsavedChanges` 一样，并发的多路保存共用同一次询问。
+     */
+    private _resolveWriteConflict(content: string): Promise<'overwritten' | 'reloaded' | 'kept'> {
+        if (!this._pendingWriteConflict) {
+            this._pendingWriteConflict = this._askWriteConflict(content)
+                .finally(() => { this._pendingWriteConflict = undefined; });
+        }
+        return this._pendingWriteConflict;
+    }
+
+    private async _askWriteConflict(content: string): Promise<'overwritten' | 'reloaded' | 'kept'> {
+        const filePath = this._filePath!;
+        const fileName = path.basename(filePath);
+
+        // 1. 先把设计器版本写到磁盘上的独立文件：用户接下来无论选哪边，都不会丢改动
+        let copyNote = '';
+        try {
+            const projectRoot = ProjectUtils.findProjectRoot(filePath) || undefined;
+            const copyPath = buildConflictCopyPath(filePath, projectRoot, new Date(), p => fs.existsSync(p));
+            fs.mkdirSync(path.dirname(copyPath), { recursive: true });
+            fs.writeFileSync(copyPath, content, 'utf-8');
+            copyNote = vscode.l10n.t('Your version is saved as {0}.', path.relative(projectRoot || path.dirname(filePath), copyPath));
+            logger.info(`[FileManager] 写盘冲突：设计器版本已另存 ${copyPath}`);
+        } catch (error) {
+            logger.warn(`[FileManager] 写盘冲突：另存设计器版本失败 ${error}`);
+            copyNote = vscode.l10n.t('Your version could not be copied aside; it is only kept in the designer.');
+        }
+
+        // 2. 让用户选
+        const overwrite = vscode.l10n.t('Overwrite With Mine');
+        const useDisk = vscode.l10n.t('Load External Version');
+        // 不再自己加「稍后处理」：modal 提示会自动补一个 Cancel（返回 undefined），
+        // 两个按钮行为一样，多一个只会让人犹豫
+        const choice = await vscode.window.showWarningMessage(
+            vscode.l10n.t('{0} was changed outside the designer while you had unsaved changes.', fileName),
+            { modal: true, detail: copyNote },
+            overwrite, useDisk,
+        );
+
+        if (choice === overwrite) {
+            logger.info('[FileManager] 写盘冲突：用户选择以设计器版本覆盖');
+            return 'overwritten';
+        }
+        if (choice === useDisk) {
+            logger.info('[FileManager] 写盘冲突：用户选择加载外部版本');
+            await this._loadExternalVersion(filePath);
+            return 'reloaded';
+        }
+        // Cancel / 关掉弹框：两边都不动，下次保存再问
+        logger.info('[FileManager] 写盘冲突：用户稍后处理');
+        return 'kept';
+    }
+
+    /** 冲突处理里「加载外部版本」：丢掉设计器内存态，按磁盘内容重画 */
+    private async _loadExternalVersion(filePath: string): Promise<void> {
+        this.discardPendingSave();
+        let diskContent: string;
+        try {
+            diskContent = fs.readFileSync(filePath, 'utf-8');
+        } catch (error) {
+            logger.error(`[FileManager] 读取外部版本失败 ${filePath}: ${error}`);
+            return;
+        }
+        if (!diskContent || !diskContent.includes('<hml')) {
+            logger.warn('[FileManager] 外部版本内容异常，放弃加载');
+            return;
+        }
+        this.setWebviewDirty(false);
+        await this.reloadFromContent(diskContent);
     }
 
     /**

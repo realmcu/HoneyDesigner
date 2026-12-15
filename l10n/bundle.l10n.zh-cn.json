@@ -727,5 +727,10 @@
   "Failed to save shared styles: {0}": "保存共享样式失败：{0}",
   "generate.mjs added next to project.json. On any machine with Node, run \"node generate.mjs\" in the project folder.": "generate.mjs 已放在 project.json 旁边。在任何装了 Node 的机器上，进入工程目录执行 \"node generate.mjs\" 即可。",
   "Failed to add generate.mjs: {0}": "添加 generate.mjs 失败：{0}",
-  "Open a project folder containing project.json first": "请先打开包含 project.json 的工程目录"
+  "Open a project folder containing project.json first": "请先打开包含 project.json 的工程目录",
+  "{0} was changed outside the designer while you had unsaved changes.": "{0} 在设计器之外被改过，而画布上还有未保存的改动。",
+  "Your version is saved as {0}.": "你的版本已另存为 {0}。",
+  "Your version could not be copied aside; it is only kept in the designer.": "你的版本无法另存，只保留在设计器里。",
+  "Overwrite With Mine": "用我的版本覆盖",
+  "Load External Version": "加载外部版本"
 }

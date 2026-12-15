@@ -727,5 +727,10 @@
   "Failed to save shared styles: {0}": "Failed to save shared styles: {0}",
   "generate.mjs added next to project.json. On any machine with Node, run \"node generate.mjs\" in the project folder.": "generate.mjs added next to project.json. On any machine with Node, run \"node generate.mjs\" in the project folder.",
   "Failed to add generate.mjs: {0}": "Failed to add generate.mjs: {0}",
-  "Open a project folder containing project.json first": "Open a project folder containing project.json first"
+  "Open a project folder containing project.json first": "Open a project folder containing project.json first",
+  "{0} was changed outside the designer while you had unsaved changes.": "{0} was changed outside the designer while you had unsaved changes.",
+  "Your version is saved as {0}.": "Your version is saved as {0}.",
+  "Your version could not be copied aside; it is only kept in the designer.": "Your version could not be copied aside; it is only kept in the designer.",
+  "Overwrite With Mine": "Overwrite With Mine",
+  "Load External Version": "Load External Version"
 }
