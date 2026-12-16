@@ -151,12 +151,3 @@ src/test/fixtures/*/assets/
 
 # 设计器「复制给 AI」的临时截图产物
 .honeygui/ai-context/
-
-# DSH plugin: bundled browser designer (npm run build:dsh-plugin)
-dsh-plugin/web
-
-# DSH plugin: bundled headless generator (npm run build:dsh-plugin)
-dsh-plugin/engine
-
-# DSH plugin: bundled simulation toolchain for compilation (npm run build:dsh-plugin)
-dsh-plugin/lib

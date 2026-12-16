@@ -1,7 +1,0 @@
-- insert:
-    - id: honeygui-designer
-      name: 'dsh-honeygui-designer'
-      config:
-        port: 39300
-        # workspace: 'D:/path/to/your-honeygui-project'
-        # 不填时按「当前会话工作目录 → 配置 → 任一带 project.json 的工作区」自动选工程。

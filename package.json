@@ -387,7 +387,6 @@
     "serve:webview": "webpack serve --mode development",
     "build:web": "webpack --config webpack.web.config.js --mode production",
     "build:web:dev": "webpack --config webpack.web.config.js --mode development",
-    "build:dsh-plugin": "node dsh-plugin/scripts/build.mjs",
     "serve:web": "webpack serve --config webpack.web.config.js --mode development",
     "typecheck:web": "tsc -p tsconfig.web.json",
     "clean": "node scripts/clear-cache.js",
