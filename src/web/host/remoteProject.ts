@@ -42,7 +42,7 @@ function decodeBase64(base64: string): Uint8Array {
     return bytes;
 }
 
-function encodeBase64(data: Uint8Array): string {
+export function encodeBase64(data: Uint8Array): string {
     let binary = '';
     const chunk = 0x8000;
     for (let i = 0; i < data.length; i += chunk) {

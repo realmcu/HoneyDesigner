@@ -20,6 +20,8 @@ export interface HostMessageUi {
   leftPanel: PanelState;
   rightPanel: PanelState;
   setIsLoadingFile: (loading: boolean) => void;
+  /** 切换文件时是否按文件记住的状态恢复右侧属性栏（DSH 面板里为 false：保持默认收起） */
+  restoreRightPanel?: boolean;
 }
 
 /** Built-in sample-specific transforms. Fox uses much larger source units than the default 3D widget. */
@@ -41,7 +43,7 @@ const BUILTIN_3D_SAMPLE_DATA: Record<string, Record<string, unknown>> = {
 
 /** 处理一条宿主消息。大多数消息只写 store；loadHml 还会恢复面板布局 */
 function dispatchHostMessage(message: any, ui: HostMessageUi): void {
-  const { activeTab, setActiveTab, leftPanel, rightPanel, setIsLoadingFile } = ui;
+  const { activeTab, setActiveTab, leftPanel, rightPanel, setIsLoadingFile, restoreRightPanel = true } = ui;
 
   switch (message.command) {
     case 'updateProjectConfig':
@@ -156,7 +158,7 @@ function dispatchHostMessage(message: any, ui: HostMessageUi): void {
             if (shouldLeftPanelBeCollapsed !== leftPanel.isCollapsed) {
               leftPanel.toggle();
             }
-            if (shouldRightPanelBeCollapsed !== rightPanel.isCollapsed) {
+            if (restoreRightPanel && shouldRightPanelBeCollapsed !== rightPanel.isCollapsed) {
               rightPanel.toggle();
             }
 

@@ -20,6 +20,8 @@ import {
     applyExternalChange,
 } from '../host/projectStore';
 import { RemoteWatcher } from '../host/remoteProject';
+import { postToEmbedder } from '../host/embedBridge';
+import { registerHostNavigation } from '../../webview/utils/hostNavigation';
 import { SelectionReporter } from '../host/selectionPush';
 import { openDesigner, findMainHml, OpenedDesigner } from '../host/browserHost';
 import { isExampleProject } from '../host/exampleProjects';
@@ -69,6 +71,22 @@ function unloadProjectFiles(root: string): void {
     fs.rmSync(root, { recursive: true, force: true });
 }
 
+/**
+ * 指定的入口 HML（DSH 面板回到上次打开的文件用）：必须是工程 ui/ 下存在的 .hml，
+ * 否则返回 undefined，由调用方退回 project.json 的入口。
+ */
+function initialHmlOf(root: string, relative: string | undefined): string | undefined {
+    if (!relative) {
+        return undefined;
+    }
+    const normalized = relative.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!normalized.startsWith('ui/') || !normalized.endsWith('.hml') || normalized.split('/').includes('..')) {
+        return undefined;
+    }
+    const candidate = path.posix.join(root, normalized);
+    return fs.existsSync(candidate) ? candidate : undefined;
+}
+
 export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
     const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
     const [syncState, setSyncState] = useState<SyncState>('idle');
@@ -91,7 +109,7 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
             try {
                 const root = await loadProjectIntoVfs(project);
                 openedRef.current.root = root;
-                const hmlPath = findMainHml(root);
+                const hmlPath = initialHmlOf(root, project.initialFile) ?? findMainHml(root);
                 if (!hmlPath) {
                     throw new Error(t('No HML file found in the ui/ folder'));
                 }
@@ -181,6 +199,17 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
 
     // 连接外部 AI：离开工程 / 关页面时断开，避免会话悬着
     useEffect(() => externalBridge.onStateChange(setBridgeState), []);
+
+    // DSH 面板：切换 HML 后告诉外层插件，插件按会话记住，切会话、重启后回到这个文件
+    useEffect(() => {
+        if (project.mode !== 'remote' || !project.ws || phase.kind !== 'ready' || !currentFilePath) {
+            return;
+        }
+        const relative = path.posix.relative(phase.opened.projectRoot, currentFilePath);
+        if (relative && !relative.startsWith('..')) {
+            postToEmbedder({ type: 'honeygui:file', ws: project.ws, file: relative });
+        }
+    }, [project, phase, currentFilePath]);
 
     // 标签页/窗口标题带上工程名：侧栏面板的标签、浏览器历史都读它
     useEffect(() => {
@@ -429,6 +458,12 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
         onClose();
     };
 
+    // 设计器工程菜单里的「返回工程列表」：DSH 面板隐藏了顶部工程栏，这是回到启动页
+    // （新建 / 打开别的工程）的唯一入口。close 闭包随 phase 变化，经 ref 取最新的，只注册一次
+    const closeRef = useRef(close);
+    closeRef.current = close;
+    useEffect(() => registerHostNavigation({ backToProjects: () => void closeRef.current() }), []);
+
     /**
      * 连接到外部 AI（MCP）：只有用户手输配对码才建立会话。
      * 已连接时点同一个按钮就是断开。
@@ -521,7 +556,7 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
             <div className="web-designer-host" ref={hostRef}>
                 {phase.kind === 'ready' && (
                     <div className="web-workspace">
-                        <div className="web-workspace-designer"><App key={project.id} /></div>
+                        <div className="web-workspace-designer"><App key={project.id} embed={embed} /></div>
                         {AI_PANEL_ENABLED && aiOpen && (
                             <AiPanel
                                 key={project.id}

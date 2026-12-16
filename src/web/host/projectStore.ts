@@ -39,6 +39,12 @@ export interface StoredProject {
     sourceKey?: string;
     /** 导入时的来源版本（GitHub commit SHA），用于提示已有副本是否与仓库当前版本一致 */
     sourceRevision?: string;
+    /**
+     * remote 模式：打开时优先进入的 HML（工程内相对路径，如 `ui/main.hml`）。
+     * DSH 面板切会话、重启后回到上次那个文件用；不存在时退回 project.json 的入口。
+     * 只在本次打开有效，不写进最近工程记录。
+     */
+    initialFile?: string;
 }
 
 interface StoredEntry {
@@ -133,6 +139,54 @@ export async function saveProjectRecord(project: StoredProject): Promise<void> {
     await transactionDone(tx);
 }
 
+/**
+ * remote 工程的记录 id：由目录路径决定，同一个本地文件夹再次打开会更新原记录，
+ * 而不是在最近工程里多出一条。Windows 路径大小写不敏感，统一后再算。
+ */
+export function remoteProjectId(ws: string): string {
+    let key = ws.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (/^[A-Za-z]:(\/|$)/.test(key)) {
+        key = key.toLowerCase();
+    }
+    // FNV-1a：只要稳定、不冲突到肉眼可见，不需要加密强度
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < key.length; index++) {
+        hash ^= key.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return `dsh-${(hash >>> 0).toString(36)}`;
+}
+
+/** DSH 面板里宿主托管的本地工程（ws 为工程目录绝对路径） */
+export function remoteProjectOf(ws: string, initialFile?: string): StoredProject {
+    const segments = ws.replace(/\\/g, '/').split('/').filter(Boolean);
+    return {
+        id: remoteProjectId(ws),
+        name: segments[segments.length - 1] || 'project',
+        mode: 'remote',
+        ws,
+        updatedAt: Date.now(),
+        ...(initialFile ? { initialFile } : {}),
+    };
+}
+
+/**
+ * 把面板里打开的本地工程记进最近工程；再次打开同一目录只刷新时间。
+ * 记录不带 initialFile：那是这一次打开的落点，不是工程属性。
+ * 写失败（例如浏览器禁用了存储）不影响编辑。
+ */
+export async function rememberRemoteProject(project: StoredProject): Promise<void> {
+    if (project.mode !== 'remote' || !project.ws) {
+        return;
+    }
+    const { initialFile: _initialFile, ...record } = project;
+    try {
+        await saveProjectRecord({ ...record, updatedAt: Date.now() });
+    } catch {
+        // 最近工程只是便利，记不上不提示
+    }
+}
+
 export async function deleteProject(id: string): Promise<void> {
     const db = await openDb();
     const tx = db.transaction(['projects', 'files'], 'readwrite');
@@ -188,6 +242,14 @@ export async function readProjectSummary(project: StoredProject): Promise<Projec
             }
             const fileHandle = await project.handle.getFileHandle('project.json');
             text = await (await fileHandle.getFile()).text();
+        } else if (project.mode === 'remote') {
+            // DSH 面板：工程在宿主管的本地目录里，经同源 /api/file 读
+            if (!project.ws) {
+                return undefined;
+            }
+            const response = await fetch(`/api/file?ws=${encodeURIComponent(project.ws)}&path=project.json`, { cache: 'no-store' });
+            const body = response.ok ? await response.json() as { base64?: string } : undefined;
+            text = body?.base64 ? new TextDecoder().decode(Uint8Array.from(atob(body.base64), c => c.charCodeAt(0))) : undefined;
         } else {
             const db = await openDb();
             const tx = db.transaction('files', 'readonly');

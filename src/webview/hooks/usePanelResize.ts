@@ -4,6 +4,8 @@ interface PanelConfig {
   defaultWidth: number;
   minWidth: number;
   maxWidth: number;
+  /** 初始是否收起（例如 DSH 面板里默认收起属性栏，把宽度留给画布） */
+  initiallyCollapsed?: boolean;
 }
 
 export interface PanelState {
@@ -21,9 +23,9 @@ export interface PanelState {
  * 面板宽度调整 Hook
  */
 export function usePanelResize(config: PanelConfig): PanelState {
-  const [width, setWidth] = useState(config.defaultWidth);
+  const [width, setWidth] = useState(config.initiallyCollapsed ? 0 : config.defaultWidth);
   const [isResizing, setIsResizing] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(config.initiallyCollapsed === true);
   const [savedWidth, setSavedWidth] = useState(config.defaultWidth);
 
   const toggle = useCallback(() => {

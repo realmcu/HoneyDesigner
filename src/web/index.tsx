@@ -1,7 +1,7 @@
 /**
  * HoneyDesigner Web 入口
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import '../webview/global.css';
 import './web.css';
@@ -10,7 +10,8 @@ import { setLocale } from '../webview/i18n';
 import { installNumberInputWheel } from '../webview/utils/numberInputWheel';
 import { getWebLocale } from './host/webEnvironment';
 import { setupServiceWorker } from './host/resourceUrls';
-import { StoredProject } from './host/projectStore';
+import { StoredProject, remoteProjectOf, rememberRemoteProject } from './host/projectStore';
+import { postToEmbedder } from './host/embedBridge';
 import { ProjectLauncher } from './ui/ProjectLauncher';
 import { Workbench } from './ui/Workbench';
 import { HostOverlay } from './ui/HostOverlay';
@@ -26,17 +27,6 @@ function readUrlParams(): URLSearchParams {
     return new URLSearchParams(globalThis.location?.search ?? '');
 }
 
-function remoteProjectOf(ws: string): StoredProject {
-    const segments = ws.replace(/\\/g, '/').split('/').filter(Boolean);
-    return {
-        id: 'dsh',
-        name: segments[segments.length - 1] || 'project',
-        mode: 'remote',
-        ws,
-        updatedAt: Date.now(),
-    };
-}
-
 // 构建 Worker：webpack 只有在这种字面写法下才会把 buildWorker.ts 作为独立 chunk 打包
 const simulation = new SimulationController(
     () => new Worker(new URL('./sim/buildWorker.ts', import.meta.url))
@@ -45,10 +35,27 @@ setSimulationController(simulation);
 
 function WebApp() {
     const [project, setProject] = useState<StoredProject | undefined>(() => {
-        const ws = readUrlParams().get('ws');
-        return ws ? remoteProjectOf(ws) : undefined;
+        const params = readUrlParams();
+        const ws = params.get('ws');
+        return ws ? remoteProjectOf(ws, params.get('file') ?? undefined) : undefined;
     });
     const embed = readUrlParams().get('embed') === '1' || project?.mode === 'remote';
+
+    // 面板里打开的本地工程记进「最近工程」，并告诉外层插件当前是哪个工程：
+    // 插件按会话记住它，切会话、重启 DSH 后回到同一个工程
+    useEffect(() => {
+        if (project?.mode !== 'remote' || !project.ws) {
+            return;
+        }
+        void rememberRemoteProject(project);
+        postToEmbedder({ type: 'honeygui:project', ws: project.ws });
+    }, [project]);
+
+    const close = () => {
+        setProject(undefined);
+        postToEmbedder({ type: 'honeygui:project', ws: null });
+    };
+
     return (
         <>
             {project
@@ -56,7 +63,7 @@ function WebApp() {
                     key={project.ws ?? project.id}
                     project={project}
                     embed={embed}
-                    onClose={() => setProject(undefined)}
+                    onClose={close}
                 />
                 : <ProjectLauncher embed={embed} onOpen={setProject} />}
             <HostOverlay />

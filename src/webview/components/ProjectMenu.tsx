@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, FileJson, FolderOpen, Languages, Palette } from 'lucide-react';
+import { ArrowLeft, ChevronDown, FileJson, FolderOpen, Languages, Palette } from 'lucide-react';
 import { useDesignerStore } from '../store';
 import { t } from '../i18n';
+import { useHostNavigation } from '../utils/hostNavigation';
 import ProjectConfigSelect from './ProjectConfigSelect';
 import { ICON, ICON_CARET, ICON_MENU } from './toolbarIcons';
 
@@ -21,6 +22,8 @@ const ProjectMenu: React.FC = () => {
 
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  // 浏览器版 / DSH 面板注册了才有；VS Code 扩展里没有这一项
+  const hostNavigation = useHostNavigation();
 
   useEffect(() => {
     if (!open) {
@@ -66,6 +69,11 @@ const ProjectMenu: React.FC = () => {
   const openProjectJson = () => {
     setOpen(false);
     window.vscodeAPI?.postMessage({ command: 'openProjectJson' });
+  };
+
+  const backToProjects = () => {
+    setOpen(false);
+    hostNavigation?.backToProjects();
   };
 
   return (
@@ -134,6 +142,12 @@ const ProjectMenu: React.FC = () => {
             <FileJson {...ICON_MENU} />
             <span>{t('Open project.json')}</span>
           </button>
+          {hostNavigation && (
+            <button type="button" className="toolbar-menu-item" onClick={backToProjects}>
+              <ArrowLeft {...ICON_MENU} />
+              <span>{t('Back to Projects')}</span>
+            </button>
+          )}
         </div>
       )}
     </div>

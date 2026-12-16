@@ -30,8 +30,10 @@ import {
     projectFolderName,
     readProjectSummary,
     readBrowserFiles,
+    remoteProjectOf,
 } from '../host/projectStore';
 import { describeFolderError } from './folderErrors';
+import { encodeBase64 } from '../host/remoteProject';
 import { scaffoldProject, NewProjectOptions, PROJECT_NAME_PATTERN } from '../host/projectScaffold';
 import { importProjectZip } from '../host/projectZip';
 import { GitHubImportDialog, GitHubImportResult } from './GitHubImportDialog';
@@ -54,10 +56,12 @@ interface ProjectLauncherProps {
     onOpen(project: StoredProject): void;
 }
 
-function NewProjectForm({ onCreate, onCancel, onCreateInLocalFolder }: {
+function NewProjectForm({ onCreate, onCancel, onCreateInLocalFolder, hostFolders = false }: {
     onCreate(options: NewProjectOptions): Promise<void>;
     onCancel(): void;
     onCreateInLocalFolder(options: NewProjectOptions): Promise<void>;
+    /** DSH 面板：本地文件夹由宿主创建（浏览器的目录选择器在跨源 iframe 里被禁） */
+    hostFolders?: boolean;
 }) {
     const [name, setName] = useState('NewProject');
     const [appId, setAppId] = useState('com.example.NewProject');
@@ -73,8 +77,9 @@ function NewProjectForm({ onCreate, onCancel, onCreateInLocalFolder }: {
 
     const nameValid = PROJECT_NAME_PATTERN.test(name);
     const finalResolution = resolution === 'custom' ? `${customWidth}X${customHeight}` : resolution;
-    // File System Access API 仅在 Chromium 系浏览器可用；不可用时只能建在浏览器存储里
-    const canUseLocalFolder = isDirectoryAccessSupported();
+    // File System Access API 仅在 Chromium 系浏览器可用；不可用时只能建在浏览器存储里。
+    // DSH 面板里由宿主建文件夹，不依赖这个 API
+    const canUseLocalFolder = hostFolders || isDirectoryAccessSupported();
     // 默认建在本地文件夹：只有磁盘上的文件，外部 AI 工具才能读写
     const [saveLocation, setSaveLocation] = useState<'directory' | 'browser'>(canUseLocalFolder ? 'directory' : 'browser');
     const inLocalFolder = canUseLocalFolder && saveLocation === 'directory';
@@ -431,6 +436,11 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
     const [picker, setPicker] = useState<{ path: string; parent: string | null; roots?: Array<{ name: string; path: string }>; entries: Array<{ name: string; path: string; isProject: boolean }> } | undefined>();
     const [pickerBusy, setPickerBusy] = useState(false);
     const [pickerError, setPickerError] = useState<string | undefined>();
+    /**
+     * 目录选择器的用途：open = 打开已有工程（选含 project.json 的文件夹）；
+     * create = 面板里新建工程时选保存位置（在所选文件夹下建以工程名命名的子文件夹）。
+     */
+    const [pendingCreate, setPendingCreate] = useState<NewProjectOptions | undefined>();
 
     // 菜单点外部或按 Esc 关闭；只有展开时才挂监听
     useEffect(() => {
@@ -712,9 +722,67 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
         }
     };
 
-    /** 选定当前目录：确认含 project.json 后进入画布 */
+    /**
+     * 选定当前目录：直接进入画布，不重载页面。
+     * 进入后 WebApp 会把它记进最近工程，并通知外层插件（插件按会话记住这个工程）。
+     */
     const usePickedFolder = (folder: string) => {
-        globalThis.location.search = `?embed=1&ws=${encodeURIComponent(folder)}`;
+        setPicker(undefined);
+        onOpen(remoteProjectOf(folder));
+    };
+
+    /**
+     * 面板里新建工程（保存到本地文件夹）：浏览器的目录选择器在跨源 iframe 里被禁，
+     * 所以先关掉表单、用宿主列目录的选择器挑保存位置，选好后由宿主写盘（见 createInPickedFolder）。
+     */
+    const createProjectViaHost = async (options: NewProjectOptions) => {
+        setError(undefined);
+        setPendingCreate(options);
+        setCreating(false);
+        setPicker(undefined);
+        await loadBrowse();
+    };
+
+    /** 在选择器当前所在的文件夹下新建工程，成功后直接进入画布 */
+    const createInPickedFolder = async (parent: string) => {
+        const options = pendingCreate;
+        if (!options) {
+            return;
+        }
+        setPickerBusy(true);
+        setPickerError(undefined);
+        try {
+            const files = [...scaffoldProject(options)].map(([relative, data]) => ({ path: relative, base64: encodeBase64(data) }));
+            const response = await fetch('/api/create-project', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ parent, name: options.name, files }),
+            });
+            const body = await response.json() as { ok?: boolean; path?: string; error?: { code?: string; message?: string } };
+            if (!response.ok || body.ok !== true || !body.path) {
+                setPickerError(body.error?.code === 'ALREADY_EXISTS'
+                    ? t('A folder named "{0}" already exists in "{1}". Choose another location or rename the project.', options.name, parent)
+                    : body.error?.message || t('Cannot create the project here.'));
+                return;
+            }
+            setPendingCreate(undefined);
+            setPicker(undefined);
+            onOpen(remoteProjectOf(body.path));
+        } catch (err) {
+            setPickerError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setPickerBusy(false);
+        }
+    };
+
+    const closePicker = () => {
+        setPicker(undefined);
+        setPickerError(undefined);
+        // 取消选位置：回到表单，已填的内容不丢
+        if (pendingCreate) {
+            setPendingCreate(undefined);
+            setCreating(true);
+        }
     };
 
     const openDirectory = async () => {
@@ -743,7 +811,8 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
     };
 
     const removeProject = async (project: StoredProject) => {
-        const message = project.mode === 'directory'
+        // 本地文件夹（含 DSH 面板里宿主托管的）只移出列表，文件不动
+        const message = project.mode === 'directory' || project.mode === 'remote'
             ? t('Remove "{0}" from the list? Files in the local folder are not deleted.', project.name)
             : t('Delete project "{0}"? This cannot be undone.', project.name);
         if (!globalThis.confirm(message)) {
@@ -926,8 +995,8 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
                             <button
                                 className="hg-recent-remove"
                                 type="button"
-                                title={project.mode === 'directory' ? t('Remove') : t('Delete')}
-                                aria-label={project.mode === 'directory' ? t('Remove') : t('Delete')}
+                                title={project.mode === 'browser' ? t('Delete') : t('Remove')}
+                                aria-label={project.mode === 'browser' ? t('Delete') : t('Remove')}
                                 onClick={() => void removeProject(project)}
                             >
                                 <X size={13} strokeWidth={1.6} aria-hidden="true" />
@@ -1021,7 +1090,8 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
                     <NewProjectForm
                         onCreate={createProject}
                         onCancel={() => setCreating(false)}
-                        onCreateInLocalFolder={createProjectInLocalFolder}
+                        onCreateInLocalFolder={embed ? createProjectViaHost : createProjectInLocalFolder}
+                        hostFolders={embed}
                     />
                 ) : importingFromGitHub ? (
                     <GitHubImportDialog
@@ -1092,26 +1162,39 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
             {picker !== undefined && (
                 <div
                     role="dialog"
-                    aria-label={t('Choose a project folder')}
+                    aria-label={pendingCreate ? t('Choose where to save the project') : t('Choose a project folder')}
                     style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.45)', zIndex: 60, padding: 16 }}
                 >
                     <div className="web-card" style={{ width: 'min(640px, 94vw)', maxHeight: '82vh', display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong style={{ flex: 1 }}>{t('Choose a project folder')}</strong>
-                            <button className="hg-icon-btn" type="button" onClick={() => setPicker(undefined)} aria-label={t('Cancel')} title={t('Cancel')}>
+                            <strong style={{ flex: 1 }}>
+                                {pendingCreate ? t('Choose where to save the project') : t('Choose a project folder')}
+                            </strong>
+                            <button className="hg-icon-btn" type="button" onClick={closePicker} aria-label={t('Cancel')} title={t('Cancel')}>
                                 <X size={14} strokeWidth={1.6} aria-hidden="true" />
                             </button>
                         </div>
                         <code style={{ fontSize: 12, opacity: 0.8, wordBreak: 'break-all' }}>{picker.path}</code>
+                        {pendingCreate && (
+                            <span className="hg-import-hint">
+                                {t('A "{0}" folder is created here.', pendingCreate.name)}
+                            </span>
+                        )}
                         <div style={{ display: 'flex', gap: 8 }}>
                             {picker.parent && (
                                 <button className="web-button" type="button" disabled={pickerBusy} onClick={() => void loadBrowse(picker.parent ?? undefined)}>
                                     {t('Up one level')}
                                 </button>
                             )}
-                            <button className="web-button" type="button" disabled={pickerBusy} onClick={() => usePickedFolder(picker.path)}>
-                                {t('Select this folder')}
-                            </button>
+                            {pendingCreate ? (
+                                <button className="web-button primary" type="button" disabled={pickerBusy} onClick={() => void createInPickedFolder(picker.path)}>
+                                    {t('Create here')}
+                                </button>
+                            ) : (
+                                <button className="web-button" type="button" disabled={pickerBusy} onClick={() => usePickedFolder(picker.path)}>
+                                    {t('Select this folder')}
+                                </button>
+                            )}
                         </div>
                         {pickerError && <span className="web-field-error">{pickerError}</span>}
                         {(picker.roots ?? []).length > 1 && (

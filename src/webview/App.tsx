@@ -39,7 +39,15 @@ const CanvasEditorModal = React.lazy(() =>
   import('./components/CanvasEditorModal').then((m) => ({ default: m.CanvasEditorModal }))
 );
 
-const App: React.FC = () => {
+interface AppProps {
+  /**
+   * 嵌在窄面板里（DSH 右侧面板，embed=1）：属性栏默认收起，把宽度留给画布；
+   * 切换文件时也不按文件记住的状态重新展开，用户点 ◀ 或 Ctrl+Shift+B 自己打开。
+   */
+  embed?: boolean;
+}
+
+const App: React.FC<AppProps> = ({ embed = false }) => {
   const {
     selectComponent,
     selectedComponent,
@@ -78,7 +86,7 @@ const App: React.FC = () => {
 
   // 面板状态管理
   const leftPanel = usePanelResize({ defaultWidth: 280, minWidth: 200, maxWidth: 500 });
-  const rightPanel = usePanelResize({ defaultWidth: 300, minWidth: 250, maxWidth: 500 });
+  const rightPanel = usePanelResize({ defaultWidth: 300, minWidth: 250, maxWidth: 500, initiallyCollapsed: embed });
   
   // 保存面板状态（当面板可见性或宽度改变时）
   React.useEffect(() => {
@@ -137,7 +145,7 @@ const App: React.FC = () => {
   }, [editingCanvasId, components]);
 
   // 宿主消息、ready 握手与全局错误转发
-  useHostMessages({ activeTab, setActiveTab, leftPanel, rightPanel, setIsLoadingFile });
+  useHostMessages({ activeTab, setActiveTab, leftPanel, rightPanel, setIsLoadingFile, restoreRightPanel: !embed });
 
   /**
    * 处理画布上的拖放事件，将组件从组件库添加到设计器画布

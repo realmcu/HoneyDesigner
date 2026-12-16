@@ -895,6 +895,9 @@
 
 .hg-hero > * { position: relative; z-index: 1; }
 
+/* Keep the dropdown above the adjacent preview's stacking context. */
+.hg-hero > .hg-hero-copy { z-index: 2; }
+
 .hg-hero-copy {
   display: flex;
   flex-direction: column;
@@ -1905,6 +1908,32 @@
   .hg-block-title { font-size: 16px; }
   .hg-recent-time { display: none; }
   .hg-recent-remove { opacity: 1; }
+}
+
+.hg-shell--embed { --hg-gutter: 20px; }
+.hg-shell--embed .hg-topbar { height: 52px; }
+.hg-shell--embed .hg-content { gap: 24px; padding: 24px 0 40px; }
+.hg-shell--embed .hg-hero { gap: 16px; }
+.hg-shell--embed .hg-hero-copy { gap: 12px; }
+.hg-shell--embed .hg-headline { letter-spacing: 0; }
+.hg-shell--embed .hg-headline--full { font-size: 28px; line-height: 36px; }
+.hg-shell--embed .hg-headline--compact { font-size: 22px; line-height: 30px; }
+.hg-shell--embed .hg-lede { font-size: 13px; line-height: 20px; }
+.hg-shell--embed .hg-actions { gap: 8px; padding-top: 0; }
+.hg-shell--embed .hg-btn { height: 36px; padding-inline: 12px; }
+.hg-shell--embed .hg-block,
+.hg-shell--embed .hg-sample-grid { gap: 12px; }
+.hg-shell--embed .hg-sample-thumb { height: 164px; }
+.hg-shell--embed .hg-sample-info { padding: 12px; }
+
+@media (min-width: 761px) {
+  .hg-shell--embed .hg-preview { height: 248px; }
+  .hg-shell--embed .hg-preview-head { height: 30px; }
+}
+
+@media (max-width: 680px) {
+  .hg-import-menu { flex-basis: 100%; }
+  .hg-import-items { width: 268px; min-width: 0; max-width: 100%; box-sizing: border-box; }
 }
 
 @media (prefers-reduced-motion: reduce) {
