@@ -128,11 +128,12 @@ jobs:
       - name: Remove source maps
         run: find dist/web -name '*.map' -delete
 
-      # DSH 插件市场索引：走 git 来源（不经过 npm），pin 到本次构建的 commit，
+      # DSH 插件市场索引：--source auto —— npm 上有版本就列 npm（装得快），
+      # 当前版本还没发到 npm（或 npm 不可用）时用 git 来源兜底，pin 到本次构建的 commit，
       # 装插件时从本仓库拉 dsh-plugin/（产物 web/、engine/、lib/ 已随版本提交入库）。
       # 站点根下 /market/index.json，DSH 的 Discover 页加这个地址就能装插件。
       - name: Generate DSH plugin market index
-        run: node dsh-plugin/scripts/market-index.mjs --source git --commit "${GITHUB_SHA}" --out dist/web/market/index.json
+        run: node dsh-plugin/scripts/market-index.mjs --source auto --commit "${GITHUB_SHA}" --out dist/web/market/index.json
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

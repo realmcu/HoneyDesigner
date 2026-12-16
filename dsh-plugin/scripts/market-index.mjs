@@ -14,6 +14,8 @@
  *                        （DSH 默认挑最高的非预发布版，需要灰度的人自己在版本列表里选预发布版）
  *   --source git          只列一个版本，pin 到 --commit，从 git 装；
  *                        要求 dsh-plugin/web 与 dsh-plugin/engine 已被 git 跟踪，否则装出来没有设计器
+ *   --source auto         有 npm 版本就列 npm，当前版本不在 npm 上时补一个 git 条目兜底
+ *                        （Deploy Web Designer 用这个：npm 不可用时照样能分发）
  *
  * 产出会用 @deepseek-ai/dsh-plugin-market-index 校验；本地没装这个包时退回到内置的最小校验，
  * 并打印一行提示（CI 里会先装它再跑，所以发布路径上一定有官方校验）。
@@ -52,7 +54,7 @@ function parseArgs(argv) {
       case '--out': options.out = path.resolve(next()); break;
       case '--source': {
         const source = next();
-        if (source !== 'npm' && source !== 'git') fail(`--source 只支持 npm 或 git，收到 ${source}`);
+        if (source !== 'npm' && source !== 'git' && source !== 'auto') fail(`--source 只支持 npm、git 或 auto，收到 ${source}`);
         options.source = source;
         break;
       }
@@ -62,7 +64,7 @@ function parseArgs(argv) {
       case '--allow-unpublished': options.allowUnpublished = true; break;
       case '--help':
       case '-h':
-        console.log('用法: market-index.mjs [--out <file>] [--source npm|git] [--commit <sha>] [--registry <url>] [--allow-unpublished]');
+        console.log('用法: market-index.mjs [--out <file>] [--source npm|git|auto] [--commit <sha>] [--registry <url>] [--allow-unpublished]');
         process.exit(0);
         break;
       default:
@@ -182,6 +184,28 @@ async function readRegistryVersions(options) {
   }
 }
 
+/** auto 模式用：registry 上没有这个包（404 或读失败）时返回 null，交给 git 来源兜底 */
+async function tryReadRegistryVersions(options) {
+  const registry = (options.registry ?? 'https://registry.npmjs.org').replace(/\/+$/, '');
+  const url = `${registry}/${pkg.name.replace('/', '%2F')}`;
+  try {
+    const response = await fetch(url, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const document = await response.json();
+    const versions = Object.keys(document.versions ?? {});
+    if (versions.length === 0) return null;
+    return versions.map(version => ({
+      version,
+      publishedAt: Date.parse(document.time?.[version] ?? '') || Date.now(),
+    }));
+  } catch {
+    return null;
+  }
+}
+
 /** git 来源要求产物已被跟踪，否则装出来的插件没有设计器和引擎 */
 function assertArtifactsTracked(commit) {
   const required = ['dsh-plugin/web/index.html', 'dsh-plugin/engine/generate.mjs'];
@@ -201,20 +225,41 @@ function assertArtifactsTracked(commit) {
   }
 }
 
+/** git 来源的一个版本条目：pin 到 commit，path 指向仓库里的 dsh-plugin 子目录 */
+function gitVersion(options, engines) {
+  const commit = String(options.commit ?? '');
+  if (!/^[0-9a-f]{40}$/.test(commit)) fail('--source git/auto 需要 --commit <40 位小写 commit SHA>');
+  assertArtifactsTracked(commit);
+  return {
+    version: pkg.version,
+    publishTimestamp: Math.floor(Date.now() / 1000),
+    source: { type: 'git', url: `${repositoryUrl(options)}.git`, commit, path: 'dsh-plugin' },
+    engines,
+  };
+}
+
 async function buildIndex(options) {
   const engines = { dsh: pkg.engines?.dsh ?? '*' };
   let versions;
 
   if (options.source === 'git') {
-    const commit = String(options.commit ?? '');
-    if (!/^[0-9a-f]{40}$/.test(commit)) fail('--source git 需要 --commit <40 位小写 commit SHA>');
-    assertArtifactsTracked(commit);
-    versions = [{
-      version: pkg.version,
-      publishTimestamp: Math.floor(Date.now() / 1000),
-      source: { type: 'git', url: `${repositoryUrl(options)}.git`, commit, path: 'dsh-plugin' },
-      engines,
-    }];
+    versions = [gitVersion(options, engines)];
+  } else if (options.source === 'auto') {
+    // npm 上有版本就用 npm（用户装得更快）；当前版本还没发到 npm 时补一个 git 条目兜底
+    const published = await tryReadRegistryVersions(options);
+    if (!published) {
+      versions = [gitVersion(options, engines)];
+    } else {
+      versions = published.map(entry => ({
+        version: entry.version,
+        publishTimestamp: Math.floor(entry.publishedAt / 1000),
+        source: { type: 'npm' },
+        engines,
+      }));
+      if (!published.some(entry => entry.version === pkg.version)) {
+        versions.push(gitVersion(options, engines));
+      }
+    }
   } else {
     const published = await readRegistryVersions(options);
     versions = published.map(entry => ({

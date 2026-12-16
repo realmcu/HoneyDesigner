@@ -59,9 +59,10 @@ npm run build:dsh-plugin -- --skip-web --with-toolchain
 
 ## 发布（维护者）
 
-分发走 **git 来源**，不经过 npm：`dsh-plugin/web`、`dsh-plugin/engine`、`dsh-plugin/lib` 是构建
-产物，随版本提交进 master；Pages 上的 `/market/index.json` 由 Deploy Web Designer 生成，pin 到
-master 的 commit。DSH 装插件时从本仓库拉 `dsh-plugin/`，不需要任何 npm 账号。
+分发目前走 **git 来源**（npm 账号注册不上，暂时发不了 npm 包）：`dsh-plugin/web`、
+`dsh-plugin/engine`、`dsh-plugin/lib` 是构建产物，随版本提交进 master；Pages 上的
+`/market/index.json` 由 Deploy Web Designer 用 `--source auto` 生成——npm 上有该版本就列 npm
+（用户装得快），没有就补一个 git 条目 pin 到 master 的 commit，用户从本仓库拉 `dsh-plugin/`。
 
 发一次版本：
 
@@ -80,7 +81,12 @@ git push origin dsh-plugin-v0.1.1
 
 `.github/workflows/dsh-plugin-publish.yml` 会：校验 tag 与 master 上 `dsh-plugin/package.json`
 的 version 一致 → 确认三个产物目录都在 master 里 → 触发 Deploy Web Designer 重新生成索引
-（`deploy-web.yml` 用 `market-index.mjs --source git --commit $GITHUB_SHA`）。
+（`deploy-web.yml` 用 `market-index.mjs --source auto --commit $GITHUB_SHA`）。
+
+一旦有 npm 账号可用：在 `dsh-plugin/` 里 `npm publish --access public`（需要 `NPM_TOKEN` 或
+trusted publishing），再把 version 提交上去触发部署，索引会自动改列 npm 版本；没发到 npm 的
+版本仍由 git 条目兜底。切回纯 npm 时把 deploy-web 的 `--source auto` 改成 `--source npm`、
+产物不再入库即可。
 
 注意：
 
@@ -92,8 +98,9 @@ git push origin dsh-plugin-v0.1.1
 索引生成器本身：
 
 ```cmd
-node dsh-plugin/scripts/market-index.mjs --source git --commit <40位SHA> --out dist/market/index.json  :: git 来源（当前使用）
-node dsh-plugin/scripts/market-index.mjs --out dist/market/index.json                                  :: 读 npm 已发布版本（旧路径）
+node dsh-plugin/scripts/market-index.mjs --source auto --commit <40位SHA> --out dist/market/index.json :: 有 npm 用 npm，否则 git（当前使用）
+node dsh-plugin/scripts/market-index.mjs --source git --commit <40位SHA> --out x.json                  :: 强制 git 来源
+node dsh-plugin/scripts/market-index.mjs --out dist/market/index.json                                  :: 只读 npm 已发布版本
 ```
 
 产出用 `@deepseek-ai/dsh-plugin-market-index` 的 `parseMarketIndex` 校验；本地没装该包时
