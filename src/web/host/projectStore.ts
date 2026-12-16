@@ -213,6 +213,47 @@ export async function discardProject(id: string): Promise<void> {
     await deleteProject(id);
 }
 
+/**
+ * DSH 面板：把磁盘上已经不存在的宿主工程移出最近工程，返回剩下的列表。
+ * 只有宿主明确回答「这个目录没了」才删记录；宿主不可达或不认这个接口时原样返回，
+ * 不能因为一次网络失败把用户的列表清空。只动记录，从不碰任何文件。
+ */
+export async function pruneMissingRemoteProjects(projects: StoredProject[]): Promise<StoredProject[]> {
+    const remote = projects.filter(project => project.mode === 'remote' && project.ws);
+    if (remote.length === 0) {
+        return projects;
+    }
+    let missing: Set<string>;
+    try {
+        const response = await fetch('/api/check-projects', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paths: remote.map(project => project.ws) }),
+            cache: 'no-store',
+        });
+        const body = response.ok ? await response.json() as { ok?: boolean; missing?: unknown } : undefined;
+        if (body?.ok !== true || !Array.isArray(body.missing)) {
+            return projects;
+        }
+        missing = new Set(body.missing.filter((item): item is string => typeof item === 'string'));
+    } catch {
+        return projects;
+    }
+    if (missing.size === 0) {
+        return projects;
+    }
+    const gone = remote.filter(project => missing.has(project.ws!));
+    for (const project of gone) {
+        try {
+            await deleteProjectRecord(project.id);
+        } catch {
+            // 删不掉记录也照样不显示；下次刷新再试
+        }
+    }
+    const goneIds = new Set(gone.map(project => project.id));
+    return projects.filter(project => !goneIds.has(project.id));
+}
+
 /** 清空最近工程列表；只移除记录，本地文件夹与浏览器中已存的工程文件都不动 */
 export async function clearProjectHistory(projects: StoredProject[]): Promise<void> {
     for (const project of projects) {

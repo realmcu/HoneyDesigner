@@ -117,7 +117,11 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
                 sync.onStateChange(state => setSyncState(state));
                 // 示例工程，以及入口视图靠 C 代码绘制（快速预览是空白画面）的工程默认完整仿真
                 const defaultMode = isExampleProject(project) || entryDrawnByCode(root) ? 'full' : 'preview';
-                const opened = await openDesigner(root, hmlPath, project.id, defaultMode);
+                // DSH 面板：宿主认真实目录；宿主转换资源 / 编译前先把待写回的改动推到磁盘
+                const hosted = project.mode === 'remote' && project.ws
+                    ? { ws: project.ws, flush: () => sync.flush() }
+                    : undefined;
+                const opened = await openDesigner(root, hmlPath, project.id, defaultMode, hosted);
                 if (cancelled) {
                     opened.dispose();
                     sync.dispose();
@@ -577,9 +581,11 @@ export function Workbench({ project, onClose, embed = false }: WorkbenchProps) {
                 {phase.kind === 'error' && (
                     <div className="web-center">
                         <p className="web-field-error">{phase.message}</p>
-                        {embed
-                            ? <button className="web-button" onClick={() => setAttempt(n => n + 1)}>{t('Retry')}</button>
-                            : <button className="web-button" onClick={onClose}>{t('Back to Projects')}</button>}
+                        {/* 面板里也要能回启动页：工程目录被删了，重试永远不会成功 */}
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                            {embed && <button className="web-button" onClick={() => setAttempt(n => n + 1)}>{t('Retry')}</button>}
+                            <button className="web-button" onClick={onClose}>{t('Back to Projects')}</button>
+                        </div>
                     </div>
                 )}
             </div>

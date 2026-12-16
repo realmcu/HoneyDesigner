@@ -1490,6 +1490,7 @@ const en = {
   'A "{0}" folder is created here.': 'A "{0}" folder is created here.',
   'Create here': 'Create here',
   'Cannot create the project here.': 'Cannot create the project here.',
+  'The project folder no longer exists: {0}': 'The project folder no longer exists: {0}',
   'contains project.json': 'contains project.json',
   'No subfolders': 'No subfolders',
   'Compiling on your machine with SCons and gcc...': 'Compiling on your machine with SCons and gcc...',

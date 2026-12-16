@@ -14,6 +14,7 @@
 import * as path from 'path';
 import * as fs from '../shims/fs';
 import { vfs } from '../shims/fs';
+import { t } from '../../webview/i18n';
 
 interface RemoteFile {
     path: string;
@@ -69,7 +70,16 @@ async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 /** 把快照灌进内存文件系统；同一工程路径重复打开时先清空 */
 export async function loadRemoteProject(ws: string, root: string): Promise<void> {
-    const snapshot = await readJson<RemoteSnapshot>(`/api/project?ws=${encodeURIComponent(ws)}`);
+    let snapshot: RemoteSnapshot;
+    try {
+        snapshot = await readJson<RemoteSnapshot>(`/api/project?ws=${encodeURIComponent(ws)}`);
+    } catch (error) {
+        // 工程目录被删了（或不再含 project.json）：宿主回 NO_WORKSPACE，换成用户看得懂的话
+        if (error instanceof Error && /ws must be an existing project directory/.test(error.message)) {
+            throw new Error(t('The project folder no longer exists: {0}', ws));
+        }
+        throw error;
+    }
     if (!snapshot.ok) {
         throw new Error('HoneyGUI 宿主拒绝打开该工程');
     }

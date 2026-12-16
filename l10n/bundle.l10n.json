@@ -687,6 +687,8 @@
   "Background image does not exist: {0}": "Background image does not exist: {0}",
   "This feature requires the local toolchain. Export the project as ZIP and open it in VS Code with the HoneyGUI extension.": "This feature requires the local toolchain. Export the project as ZIP and open it in VS Code with the HoneyGUI extension.",
   "Opening folders in the system file manager is not available in the browser.": "Opening folders in the system file manager is not available in the browser.",
+  "Resources converted: {0} files in {1} ms.": "Resources converted: {0} files in {1} ms.",
+  "Resource conversion failed: {0}": "Resource conversion failed: {0}",
   "Progress label font not found: {0}": "Progress label font not found: {0}",
   "Progress label font must be converted, not copied: {0}": "Progress label font must be converted, not copied: {0}",
   "Progress label font conversion failed: {0}": "Progress label font conversion failed: {0}",

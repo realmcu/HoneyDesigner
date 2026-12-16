@@ -687,6 +687,8 @@
   "Background image does not exist: {0}": "背景图片不存在: {0}",
   "This feature requires the local toolchain. Export the project as ZIP and open it in VS Code with the HoneyGUI extension.": "此功能需要本机工具链。请将工程导出为 ZIP，并在安装了 HoneyGUI 插件的 VS Code 中打开。",
   "Opening folders in the system file manager is not available in the browser.": "浏览器中无法在系统文件管理器里打开文件夹。",
+  "Resources converted: {0} files in {1} ms.": "资源转换完成：{0} 个文件，耗时 {1} ms。",
+  "Resource conversion failed: {0}": "资源转换失败：{0}",
   "Progress label font not found: {0}": "进度标签字体文件不存在：{0}",
   "Progress label font must be converted, not copied: {0}": "进度标签字体必须转换，不能设置为直接拷贝：{0}",
   "Progress label font conversion failed: {0}": "进度标签字体转换失败：{0}",

@@ -1490,6 +1490,7 @@ const zhCN = {
   'A "{0}" folder is created here.': '会在这里新建「{0}」文件夹。',
   'Create here': '在这里新建',
   'Cannot create the project here.': '无法在这里新建工程。',
+  'The project folder no longer exists: {0}': '工程文件夹已不存在：{0}',
   'contains project.json': '含 project.json',
   'No subfolders': '没有子文件夹',
   'Compiling on your machine with SCons and gcc...': '正在用本机的 SCons 与 gcc 编译…',

@@ -9,7 +9,7 @@ import * as vscode from '../shims/vscode';
 import * as fs from '../shims/fs';
 import { DesignerPanel } from '../../designer/DesignerPanel';
 import { BrowserWebviewPanel } from './browserWebviewPanel';
-import { setWorkspaceFolder } from './webEnvironment';
+import { setWorkspaceFolder, setHostedWorkspace, getHostedWorkspace } from './webEnvironment';
 import { SimulationController, SimulationFlow } from '../sim/simulationController';
 import type { SimulationMode } from '../sim/simulationService';
 
@@ -25,8 +25,38 @@ const DESKTOP_ONLY_COMMANDS = [
     'honeygui.log.capture',
     'honeygui.log.menu',
     'honeygui.log.parseFile',
-    'honeygui.convertResource',
 ];
+
+/** 宿主转换资源的回执（见 dsh-honeygui-designer 的 POST /api/convert） */
+interface HostedConvertResult {
+    ok?: boolean;
+    artifacts?: number;
+    durationMs?: number;
+    error?: string | { message?: string };
+}
+
+/**
+ * DSH 面板里的「转换资源」：交给宿主用无头引擎转 assets/、打包 romfs（不需要编译器）。
+ * 先把页面里没写回的改动（例如刚导入的图片）推到磁盘，宿主转换的才是最新内容。
+ */
+async function convertResourcesOnHost(ws: string): Promise<void> {
+    await beforeHostedCommand?.();
+    const result = await vscode.window.withProgress({ title: vscode.l10n.t('Converting assets...') }, async () => {
+        const response = await fetch(`/api/convert?ws=${encodeURIComponent(ws)}`, { method: 'POST' });
+        return await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` })) as HostedConvertResult;
+    });
+    if (result?.ok) {
+        await vscode.window.showInformationMessage(
+            vscode.l10n.t('Resources converted: {0} files in {1} ms.', result.artifacts ?? 0, result.durationMs ?? 0)
+        );
+        return;
+    }
+    const reason = typeof result?.error === 'string' ? result.error : result?.error?.message;
+    await vscode.window.showErrorMessage(vscode.l10n.t('Resource conversion failed: {0}', reason || 'unknown error'));
+}
+
+/** 宿主命令执行前的准备（Workbench 注入：把待写回的改动推到磁盘） */
+let beforeHostedCommand: (() => Promise<void>) | undefined;
 
 /**
  * 仿真由页面级控制器驱动（构建 Worker + 引擎 + 浮动窗口），在 src/web/index.tsx 创建后注入。
@@ -84,6 +114,26 @@ function registerBrowserCommands(): void {
             }
         });
     }
+    // 转换资源：DSH 面板交给宿主；纯静态托管没有宿主，仍提示到 VS Code 里做
+    vscode.commands.registerCommand('honeygui.convertResource', async () => {
+        try {
+            const ws = getHostedWorkspace();
+            if (ws) {
+                await convertResourcesOnHost(ws);
+            } else {
+                await vscode.window.showInformationMessage(
+                    vscode.l10n.t('This feature requires the local toolchain. Export the project as ZIP and open it in VS Code with the HoneyGUI extension.'),
+                    { modal: true }
+                );
+            }
+        } catch (error) {
+            await vscode.window.showErrorMessage(
+                vscode.l10n.t('Resource conversion failed: {0}', error instanceof Error ? error.message : String(error))
+            );
+        } finally {
+            void activePanel?.webview.postMessage({ command: 'operationComplete', operation: 'honeygui.convertResource' });
+        }
+    });
     // 编译仿真：命令参数里带着工具栏勾选的阶段（见 Toolbar.handleSimulation）
     vscode.commands.registerCommand('honeygui.simulation', async (args?: { flow?: { convert?: boolean; codegen?: boolean; simulate?: boolean } }) => {
         const notify = (running: boolean) => {
@@ -175,10 +225,20 @@ export function findMainHml(projectRoot: string): string | undefined {
  * 为工程创建设计器宿主。与 HmlEditorProvider.resolveCustomTextEditor 的顺序一致：
  * 先解析文档（不推送），等设计器发来 ready 后由 MessageHandler 推送 loadHml。
  * defaultMode：这个工程还没选过仿真方式时使用的方式（示例工程默认完整仿真）。
+ * hosted：DSH 面板里宿主托管的工程——ws 是宿主机上的真实目录，flush 把页面里待写回的
+ * 改动推到磁盘（宿主转换资源、编译前调用）。浏览器存储 / 本地文件夹工程不传。
  */
-export async function openDesigner(projectRoot: string, hmlPath: string, stateKey: string, defaultMode: SimulationMode = 'preview'): Promise<OpenedDesigner> {
+export async function openDesigner(
+    projectRoot: string,
+    hmlPath: string,
+    stateKey: string,
+    defaultMode: SimulationMode = 'preview',
+    hosted?: { ws: string; flush(): Promise<void> },
+): Promise<OpenedDesigner> {
     registerBrowserCommands();
     setWorkspaceFolder(projectRoot);
+    setHostedWorkspace(hosted?.ws);
+    beforeHostedCommand = hosted?.flush;
     simulationModeKey = `${SIMULATION_MODE_STORAGE_KEY}:${stateKey}`;
     simulation?.setMode(savedSimulationMode(defaultMode));
 
@@ -203,6 +263,10 @@ export async function openDesigner(projectRoot: string, hmlPath: string, stateKe
             }
             designer.dispose();
             setWorkspaceFolder(undefined);
+            if (getHostedWorkspace() === hosted?.ws) {
+                setHostedWorkspace(undefined);
+                beforeHostedCommand = undefined;
+            }
         },
     };
 }

@@ -10,7 +10,7 @@ import * as fs from '../shims/fs';
 import { SimulationService, SimulationOptions, SimulationMode, SimulationInputs } from './simulationService';
 import { startEngine, EngineSession, SimKey } from './engineHost';
 import { simulationUi } from './simulationUi';
-import { getWorkspaceFolder } from '../host/webEnvironment';
+import { getWorkspaceFolder, getHostedWorkspace } from '../host/webEnvironment';
 import { FontRequirements, fontRequirementsCovered } from '../../simulation/HmlPreviewPrep';
 
 /** sim/ 目录相对站点根的位置；与 scripts/prepare-web-sim.js 的输出一致 */
@@ -110,8 +110,11 @@ export class SimulationController {
     private async startHosted(projectRoot: string, notifyState: (running: boolean) => void, generation: number): Promise<void> {
         simulationUi.begin('full');
         simulationUi.progress({ stage: 'codegen' });
-        // 宿主认的是真实工程目录（URL 里的 ws）；projectRoot 是页面里的虚拟根，不能直接发过去
-        const hostedWs = new URLSearchParams(globalThis.location?.search ?? '').get('ws') ?? projectRoot;
+        // 宿主认的是真实工程目录；projectRoot 是页面里的虚拟根，不能直接发过去。
+        // 面板里切换工程不重载页面，URL 里的 ws 可能还是最初那个，优先用当前工程的目录
+        const hostedWs = getHostedWorkspace()
+            ?? new URLSearchParams(globalThis.location?.search ?? '').get('ws')
+            ?? projectRoot;
         const query = `ws=${encodeURIComponent(hostedWs)}`;
         try {
             const started = await fetch(`/api/simulate?${query}`, {

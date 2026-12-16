@@ -31,6 +31,7 @@ import {
     readProjectSummary,
     readBrowserFiles,
     remoteProjectOf,
+    pruneMissingRemoteProjects,
 } from '../host/projectStore';
 import { describeFolderError } from './folderErrors';
 import { encodeBase64 } from '../host/remoteProject';
@@ -470,7 +471,9 @@ export function ProjectLauncher({ embed, onOpen }: ProjectLauncherProps) {
             .then(entries => setSummaries(Object.fromEntries(entries)));
     };
 
+    // DSH 面板里，本地已删除的工程目录不再留在最近工程里（只移除记录）
     const refresh = () => listProjects()
+        .then(list => (embed ? pruneMissingRemoteProjects(list) : list))
         .then(list => {
             setProjects(list);
             loadSummaries(list);
