@@ -35,6 +35,10 @@ on:
       - 'dsh-plugin/icon.svg'
       - 'dsh-plugin/locale/**'
       - 'dsh-plugin/scripts/market-index.mjs'
+      # 插件产物入库（git 来源分发），产物更新也要重新生成索引
+      - 'dsh-plugin/web/**'
+      - 'dsh-plugin/engine/**'
+      - 'dsh-plugin/lib/**'
       - 'webpack.web.config.js'
       - 'tsconfig.web.json'
       - 'tsconfig.json'
@@ -124,11 +128,11 @@ jobs:
       - name: Remove source maps
         run: find dist/web -name '*.map' -delete
 
-      # DSH 插件市场索引：列 npm 上已发布的 dsh-honeygui-designer 版本，
-      # 站点根下 /market/index.json。DSH 的 Discover 页加这个地址就能装插件。
-      # 首次发布前 registry 上还没有版本，--allow-unpublished 先用本地版本占位。
+      # DSH 插件市场索引：走 git 来源（不经过 npm），pin 到本次构建的 commit，
+      # 装插件时从本仓库拉 dsh-plugin/（产物 web/、engine/、lib/ 已随版本提交入库）。
+      # 站点根下 /market/index.json，DSH 的 Discover 页加这个地址就能装插件。
       - name: Generate DSH plugin market index
-        run: node dsh-plugin/scripts/market-index.mjs --out dist/web/market/index.json --allow-unpublished
+        run: node dsh-plugin/scripts/market-index.mjs --source git --commit "${GITHUB_SHA}" --out dist/web/market/index.json
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

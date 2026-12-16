@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>HoneyDesigner Web</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="manifest.webmanifest"><script>window.__honeyguiPerf = { htmlStartedAt: performance.now() };</script><style>/* 首屏骨架：bundle 有 2MB 多，加载期间先给个静态反馈，React 挂载时整块替换掉 */
+        #boot {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            background: #1e1e1e;
+            color: #cfd3d8;
+            font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        }
+        #boot .boot-ring {
+            width: 26px;
+            height: 26px;
+            border: 2px solid rgba(255, 255, 255, 0.16);
+            border-top-color: #4aa3ff;
+            border-radius: 50%;
+            animation: boot-spin 0.9s linear infinite;
+        }
+        @keyframes boot-spin {
+            to { transform: rotate(360deg); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #boot .boot-ring { animation: none; }
+        }</style><script defer="defer" src="main.67fda7654ee5d45cd78f.js"></script><link href="main.97488a7c9498d5807b72.css" rel="stylesheet"></head><body><div id="root"><div id="boot" role="status" aria-live="polite"><div class="boot-ring"></div><div>HoneyGUI · Loading …</div></div></div></body></html>

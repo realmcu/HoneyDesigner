@@ -5,7 +5,7 @@
 另外注册四个工具：不开面板也能校验、生成 C（含资源转换与 romfs）、调用本机编译器编译，
 以及读面板里的实时选区。
 
-npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发。
+npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发（git 来源，不经过 npm，见「发布」）。
 
 ## 组成
 
@@ -14,7 +14,7 @@ npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发。
 | Host 半边 | `index.js`、`server/server.mjs` | 起本机服务（默认 `127.0.0.1:39300`），提供设计器静态站点与工程文件 API；注册 `honeygui_validate` / `honeygui_codegen` / `honeygui_build` / `honeygui_selection` |
 | 编译工具链 | `lib/sim`（约 17MB） | `win32_sim` 脚手架、引擎头文件与预编译库；`honeygui_build` 编译时传给引擎（`--lib-sim`），本机仍需装 scons + gcc |
 | Client 半边 | `client.js` | 侧栏脚部图标 + 插件页「打开设计器」按钮，让右侧面板加载设计器 |
-| 设计器 | `web/` | 仓库 `npm run build:web` 的产物副本（构建时生成，不入库，随 npm 包分发；默认不含浏览器内编译工具链，见「构建」） |
+| 设计器 | `web/` | 仓库 `npm run build:web` 的产物副本（构建时生成，随版本提交入库，不经过 npm 分发；默认不含浏览器内编译工具链，见「构建」） |
 | 无头引擎 | `engine/generate.mjs` | 仓库 `npm run build:generate-tool` 的产物副本（同上） |
 | 市场索引 | `scripts/market-index.mjs` | 生成 DSH 插件市场索引（format 1） |
 
@@ -37,7 +37,7 @@ npm 包名 `dsh-honeygui-designer`，走 DSH 插件市场索引分发。
 
 ## 构建
 
-在本仓库根目录（产物落到 `dsh-plugin/web` 与 `dsh-plugin/engine`，两者不入库）：
+在本仓库根目录（产物落到 `dsh-plugin/web`、`dsh-plugin/engine`、`dsh-plugin/lib`，发版时要 `git add -f` 提交入库）：
 
 ```cmd
 npm install
@@ -59,42 +59,41 @@ npm run build:dsh-plugin -- --skip-web --with-toolchain
 
 ## 发布（维护者）
 
-发一次版本 = 改 `dsh-plugin/package.json` 的 `version`，提交后打 `dsh-plugin-v*` tag，CI 负责构建、
-发布 npm、刷新 Pages 上的索引：
+分发走 **git 来源**，不经过 npm：`dsh-plugin/web`、`dsh-plugin/engine`、`dsh-plugin/lib` 是构建
+产物，随版本提交进 master；Pages 上的 `/market/index.json` 由 Deploy Web Designer 生成，pin 到
+master 的 commit。DSH 装插件时从本仓库拉 `dsh-plugin/`，不需要任何 npm 账号。
+
+发一次版本：
 
 ```cmd
+npm run build:dsh-plugin
 :: 1. 改 dsh-plugin/package.json 的 version（例如 0.1.0 → 0.1.1）
-:: 2. 提交、打 tag、推上去；不要用 npm version —— 它默认打 v* tag，
-::    会触发 .github/workflows/publish.yml 里 VS Code 扩展的发布流程
+:: 2. 产物入库（.gitignore 忽略了这三个目录，要 -f）
+git add -f dsh-plugin/web dsh-plugin/engine dsh-plugin/lib
 git commit -am "chore(dsh-plugin): release 0.1.1"
+:: 3. 打 tag、推上去；不要用 npm version —— 它默认打 v* tag，
+::    会触发 .github/workflows/publish.yml 里 VS Code 扩展的发布流程
 git tag dsh-plugin-v0.1.1
 git push origin master
 git push origin dsh-plugin-v0.1.1
 ```
 
-`.github/workflows/dsh-plugin-publish.yml` 会：跑 `npm run build:dsh-plugin` 把设计器与引擎
-放进包里 → 校验索引能生成 → `npm publish --provenance`（需要仓库 secret `NPM_TOKEN`，
-environment 名 `npm-publish`）→ 触发 Deploy Web Designer 重新生成索引。
+`.github/workflows/dsh-plugin-publish.yml` 会：校验 tag 与 master 上 `dsh-plugin/package.json`
+的 version 一致 → 确认三个产物目录都在 master 里 → 触发 Deploy Web Designer 重新生成索引
+（`deploy-web.yml` 用 `market-index.mjs --source git --commit $GITHUB_SHA`）。
 
-灰度：先在 `dsh-plugin/package.json` 里写预发布版本（如 `0.2.0-dev.1`）并
-`npm publish --tag next`，索引会把所有已发布版本都列出来；DSH 默认选最高的非预发布版，
-想试灰度的人在 Discover 的版本列表里自己选预发布版。
+注意：
 
-也可以发成 git 来源（不经过 npm，用户直接 pin commit 装）：
-
-```cmd
-npm run build:dsh-plugin
-git add -f dsh-plugin/web dsh-plugin/engine   :: 产物入库，git 安装不会替你构建
-node dsh-plugin/scripts/market-index.mjs --source git --commit <40位SHA> --out dist/market/index-dev.json
-```
-
-代价是用户首次安装要克隆整个仓库，本仓库 git 对象约 100 MiB，所以默认不用这条路。
+- 产物每次发版都进 git 历史（约 40MB/次），仓库会持续变大；非发版的提交不要带上产物。
+- 灰度：把 `version` 写成预发布版（如 `0.2.0-dev.1`）照样走上面的流程；索引里只列当前这一个
+  版本，DSH 的版本列表里能看到它。
+- 回退：把 version 和产物恢复到上一个版本再发一版即可。
 
 索引生成器本身：
 
 ```cmd
-node dsh-plugin/scripts/market-index.mjs --out dist/market/index.json            :: 读 npm 已发布版本
-node dsh-plugin/scripts/market-index.mjs --out x.json --allow-unpublished       :: 首次发布前预览
+node dsh-plugin/scripts/market-index.mjs --source git --commit <40位SHA> --out dist/market/index.json  :: git 来源（当前使用）
+node dsh-plugin/scripts/market-index.mjs --out dist/market/index.json                                  :: 读 npm 已发布版本（旧路径）
 ```
 
 产出用 `@deepseek-ai/dsh-plugin-market-index` 的 `parseMarketIndex` 校验；本地没装该包时
