@@ -74,6 +74,9 @@ export class SimulationController {
     /** 完整仿真是否编译 app_romfs.c：生成的入口文件仿真时挂载 ./assets，不读它，默认跳过 */
     private compileRomfs = false;
 
+    /** 宿主（DSH 插件）那边是否有正在编译或运行的完整仿真；停止时据此通知宿主关窗口 */
+    private hostedActive = false;
+
     constructor(createWorker: () => Worker) {
         this.service = new SimulationService(createWorker);
     }
@@ -125,6 +128,7 @@ export class SimulationController {
             if (!started?.ok) {
                 throw new Error(started?.error || '宿主拒绝启动编译');
             }
+            this.hostedActive = true;
             simulationUi.progress({ stage: 'compile' });
             this.log('Hosted build started');
             const deadline = Date.now() + HOSTED_TIMEOUT_MS;
@@ -226,6 +230,14 @@ export class SimulationController {
         this.generation++;
         this.service.cancel();
         this.stopWatching();
+        // DSH 面板：完整仿真的窗口（gui.exe）是宿主启动的原生进程，页面关不掉它，
+        // 让宿主去关；编译还没完成时宿主会记下取消，编完也不再启动窗口。
+        // 只在确实有宿主仿真时才发：start() 开头也会调 stop()，不能把刚要开始的编译取消掉
+        const hostedWs = this.hostedActive && isHostedPage() ? getHostedWorkspace() : undefined;
+        this.hostedActive = false;
+        if (hostedWs) {
+            void fetch(`/api/simulate/stop?ws=${encodeURIComponent(hostedWs)}`, { method: 'POST' }).catch(() => undefined);
+        }
         if (this.session) {
             this.session.stop();
             this.session = undefined;
