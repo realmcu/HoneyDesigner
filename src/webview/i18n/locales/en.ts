@@ -1495,6 +1495,7 @@ const en = {
   'No subfolders': 'No subfolders',
   'Compiling on your machine with SCons and gcc...': 'Compiling on your machine with SCons and gcc...',
   'The simulation window opened on your desktop.': 'The simulation window opened on your desktop.',
+  'The simulation window was closed.': 'The simulation window was closed.',
   'Rebuild and run again': 'Rebuild and run again',
   'The start screen is drawn by project C code, which quick preview does not run, so it stays blank.': 'The start screen is drawn by project C code, which quick preview does not run, so it stays blank.',
   'Example Projects': 'Example Projects',

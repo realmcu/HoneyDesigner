@@ -1495,6 +1495,7 @@ const zhCN = {
   'No subfolders': '没有子文件夹',
   'Compiling on your machine with SCons and gcc...': '正在用本机的 SCons 与 gcc 编译…',
   'The simulation window opened on your desktop.': '仿真窗口已在桌面打开。',
+  'The simulation window was closed.': '仿真窗口已关闭。',
   'Rebuild and run again': '重新编译并运行',
   'The start screen is drawn by project C code, which quick preview does not run, so it stays blank.': '启动界面由工程 C 代码绘制，快速预览不执行 C 代码，所以画面是空白的。',
   'Example Projects': '示例工程',

@@ -13,7 +13,7 @@ export type SimulationPhase =
      * 宿主（DSH 面板）编译完成并启动了原生窗口：画面不在页面里，
      * 只报告产物路径与进程号，让用户知道去看桌面窗口。
      */
-    | { kind: 'hosted'; executable: string; pid: number | null }
+    | { kind: 'hosted'; executable: string; pid: number | null; closed?: boolean }
     | { kind: 'error'; message: string };
 
 export interface SimulationState {
@@ -73,6 +73,13 @@ export const simulationUi = {
     /** 宿主编译成功、原生窗口已启动 */
     hosted(executable: string, pid: number | null): void {
         set({ phase: { kind: 'hosted', executable, pid }, gaps: [], blankEntry: false, open: true });
+    },
+
+    /** 桌面上的仿真窗口已经关掉（手动关闭或崩溃）：停止按钮随之复位 */
+    hostedClosed(): void {
+        if (state.phase.kind === 'hosted') {
+            set({ phase: { ...state.phase, closed: true } });
+        }
     },
 
     setGaps(gaps: PreviewGap[], blankEntry: boolean): void {

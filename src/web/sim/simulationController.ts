@@ -170,11 +170,14 @@ export class SimulationController {
                     simulationUi.hosted(String(launched.executable ?? status.executable ?? ''), typeof launched.pid === 'number' ? launched.pid : null);
                     this.log('Hosted build finished, window launched');
                     notifyState(true);
+                    // 窗口由宿主启动：不等待，后台问宿主它什么时候被关掉
+                    void this.watchHosted(query, notifyState, generation);
                     return;
                 }
                 if (status?.state === 'running') {
                     simulationUi.hosted(String(status.executable ?? ''), typeof status.pid === 'number' ? status.pid : null);
                     notifyState(true);
+                    void this.watchHosted(query, notifyState, generation);
                     return;
                 }
                 throw new Error(`宿主编译返回未知状态：${String(status?.state)}`);
@@ -185,6 +188,38 @@ export class SimulationController {
             simulationUi.fail(message);
             notifyState(false);
             throw error;
+        }
+    }
+
+    /**
+     * 完整仿真窗口在宿主桌面上运行：定时问宿主这个进程还在不在。
+     * 用户直接关掉窗口（或窗口崩溃）时，宿主那边状态变成 exited，这里把界面复位——
+     * 停止按钮消失，仿真窗口提示「已关闭」。
+     */
+    private async watchHosted(query: string, notifyState: (running: boolean) => void, generation: number): Promise<void> {
+        while (generation === this.generation) {
+            await new Promise(resolve => setTimeout(resolve, HOSTED_POLL_MS));
+            if (generation !== this.generation) {
+                return;
+            }
+            let state: string | undefined;
+            try {
+                const status = await fetch(`/api/simulate/status?${query}`, { cache: 'no-store' })
+                    .then(response => response.json() as Promise<{ state?: string }>);
+                state = status?.state;
+            } catch {
+                // 设计服务暂时不可达：下一轮再问
+                continue;
+            }
+            if (state === 'running' || state === 'building') {
+                continue;
+            }
+            if (generation === this.generation) {
+                this.hostedActive = false;
+                simulationUi.hostedClosed();
+                notifyState(false);
+            }
+            return;
         }
     }
 

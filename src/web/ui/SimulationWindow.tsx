@@ -228,7 +228,7 @@ export function SimulationWindow({ onCanvas, onStop, onRestart, onKey }: Simulat
 
                 {phase.kind === 'hosted' && (
                     <div className="web-sim-blank" role="status">
-                        <span>{t('The simulation window opened on your desktop.')}</span>
+                        <span>{phase.closed ? t('The simulation window was closed.') : t('The simulation window opened on your desktop.')}</span>
                         <span className="web-muted">
                             {phase.executable}{phase.pid ? ` · pid ${phase.pid}` : ''}
                         </span>
