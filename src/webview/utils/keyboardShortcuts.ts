@@ -49,11 +49,14 @@ export const useKeyboardShortcuts = () => {
         case 'S':
           if (isModKey) {
             e.preventDefault();
-            // 显式保存当前文档：携带其内容版本，宿主回执原样带回以推进 persistedRevision
+            // 显式保存当前文档：必须带上 webview 里的完整组件——拖拽/缩放等改动只更新了
+            // 画布内存态，宿主模型里还没有；只发空 content 时宿主会拿旧模型写盘并回「已保存」，
+            // 画布上没落盘的改动就被静默丢掉了。explicit 让宿主立即写盘，不等自动保存的静默期。
             const store = useDesignerStore.getState();
             window.vscodeAPI?.postMessage({
               command: 'save',
-              content: {},
+              content: { components: store.components },
+              explicit: true,
               docRevision: store.docRevision,
             });
             // 乐观复位本地脏标记：保存窗口内的新编辑才能再次上报 dirty（H4）

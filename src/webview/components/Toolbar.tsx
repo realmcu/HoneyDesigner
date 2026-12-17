@@ -278,9 +278,11 @@ const Toolbar: React.FC = () => {
   const itemClassName = (id: ToolbarItemId) => `toolbar-responsive-item ${isOverflowed(id) ? 'toolbar-overflowed' : ''}`;
 
   const handleSave = () => {
-    // 显式保存当前文档：携带其内容版本，宿主回执原样带回以推进 persistedRevision
+    // 显式保存当前文档：带上 webview 里的完整组件（拖拽/缩放等还没落盘的改动都在这里），
+    // 宿主按这份内容立即写盘；只发空 content 时宿主写的是它自己的旧模型，画布上
+    // 尚未同步过去的改动会被静默丢掉。携带内容版本让回执推进 persistedRevision。
     const store = useDesignerStore.getState();
-    window.vscodeAPI?.postMessage({ command: 'save', content: {}, docRevision: store.docRevision });
+    window.vscodeAPI?.postMessage({ command: 'save', content: { components: store.components }, explicit: true, docRevision: store.docRevision });
     store.markSaveRequested();
   };
 

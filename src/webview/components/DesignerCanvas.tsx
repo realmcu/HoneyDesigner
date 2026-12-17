@@ -687,6 +687,24 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
     }
   };
 
+  // 拖动控件时鼠标可能在画布外松开（左侧面板、属性栏，甚至方案面板）：
+  // 画布的 onMouseUp 收不到，拖拽就不收尾、也不触发保存，设计器一直停在
+  // 「未保存改动」——方案面板因此拒绝切换，看起来像卡死。
+  // 与 resize 一样挂 window 级 mouseup 兜底（按住期间 iframe 仍会收到外部的松开事件）。
+  const dragMouseUpRef = useRef(handleComponentMouseUp);
+  dragMouseUpRef.current = handleComponentMouseUp;
+  const componentDragActive = pendingDragComponent !== null || draggedComponent !== null;
+  useEffect(() => {
+    if (!componentDragActive) return undefined;
+    const handleUp = (event: MouseEvent) => {
+      // 画布内松手由画布的 onMouseUp 收尾（那里还要判空白点击），这里只管画布外
+      if (canvasRef.current?.contains(event.target as Node)) return;
+      dragMouseUpRef.current();
+    };
+    window.addEventListener('mouseup', handleUp);
+    return () => window.removeEventListener('mouseup', handleUp);
+  }, [componentDragActive]);
+
   // 处理键盘事件：方向键移动组件
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

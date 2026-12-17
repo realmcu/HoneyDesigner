@@ -652,8 +652,11 @@ export class MessageHandler {
     ]);
 
     /**
-     * 设计器保存：带组件的是编辑后的自动保存，合并后由 FileManager 写盘；
-     * 不带组件的是 Ctrl+S / 工具栏保存，立即写盘。
+     * 设计器保存：
+     * - 自动保存：content.components 里是画布当前组件，合并后由 FileManager 静默期写盘；
+     * - 显式保存（Ctrl+S / 工具栏）：同样带画布组件（未写盘的拖拽/缩放都在里面），
+     *   并带 explicit 标记，立即写盘、不等静默期；
+     * - 不带组件的历史调用：让 FileManager 按它自己的模型立即写盘。
      * 写盘结果经 onDidSaveDesign 回到 _onDesignSaved。
      */
     private async handleSave(message: any): Promise<void> {
@@ -661,8 +664,12 @@ export class MessageHandler {
         // 本次请求要落盘的内容版本，随回执原样带回给 webview 推进 persistedRevision
         const docRevision = typeof message?.docRevision === 'number' ? message.docRevision : undefined;
         if (Array.isArray(components)) {
-            logger.debug(`[MessageHandler] 收到自动保存，组件数量: ${components.length}`);
+            logger.debug(`[MessageHandler] 收到${message?.explicit === true ? '显式' : '自动'}保存，组件数量: ${components.length}`);
             this._fileManager.queueDesignSave(components, docRevision);
+            if (message?.explicit === true) {
+                // 队列项已带上这次的内容：saveNow 把 explicit 置位并立即 flush，不会丢组件
+                await this._fileManager.saveNow(docRevision);
+            }
             return;
         }
         logger.debug('[MessageHandler] 收到显式保存请求');
