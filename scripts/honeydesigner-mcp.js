@@ -253,6 +253,87 @@ const TOOLS = [
         description: 'Stop the running simulator.',
         inputSchema: { type: 'object', properties: {} },
     },
+    {
+        name: 'sim_state',
+        description:
+            'Read the live widget tree from the running simulator: current view, screen size, draw frame counter, ' +
+            'stability flag, and every widget with id, type, absolute screen rect, parent-relative rect, hidden/active, ' +
+            'opacity and text. Optional id returns matching subtrees; depth limits levels; visibleOnly drops hidden ones. ' +
+            'Use after run_simulation (or when the user already has the simulator open) to check what the running UI really shows ' +
+            'instead of inferring from HML.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string', description: 'Only return widgets whose id matches this name.' },
+                depth: { type: 'number', description: 'Maximum levels below the returned nodes; omit for the whole tree.' },
+                visibleOnly: { type: 'boolean', description: 'Skip hidden widgets and their subtrees.' },
+            },
+        },
+    },
+    {
+        name: 'sim_tap',
+        description:
+            'Tap a widget in the running simulator by id (center of its absolute rect) or by x/y screen coordinates. ' +
+            'Sends touch down/up through the same path as real touch input, waits for the screen to settle, and returns ' +
+            'the target, settle info, current view and the widget-tree diff (added/removed/changed) caused by the tap. ' +
+            'Use it to verify navigation, callbacks and layout changes in a real run.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string', description: 'Widget id to tap.' },
+                x: { type: 'number', description: 'Screen x coordinate (with y), used when id is omitted.' },
+                y: { type: 'number', description: 'Screen y coordinate (with x), used when id is omitted.' },
+                holdMs: { type: 'number', description: 'Optional hold duration between touch down and up, in ms.' },
+            },
+        },
+    },
+    {
+        name: 'sim_drag',
+        description:
+            'Drag in the running simulator from one point (widget id or x/y) to another and wait for the screen to settle. ' +
+            'Returns the target, settle info, current view and the widget-tree diff. Use it to verify sliders, lists, swipes ' +
+            'and swipe-to-switch views.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                fromId: { type: 'string', description: 'Widget id to start from (its center).' },
+                fromX: { type: 'number', description: 'Start x (with fromY) when fromId is omitted.' },
+                fromY: { type: 'number', description: 'Start y (with fromX) when fromId is omitted.' },
+                toId: { type: 'string', description: 'Widget id to end on (its center).' },
+                toX: { type: 'number', description: 'End x (with toY) when toId is omitted.' },
+                toY: { type: 'number', description: 'End y (with toX) when toId is omitted.' },
+                durationMs: { type: 'number', description: 'Drag duration in ms. Default 200.' },
+            },
+        },
+    },
+    {
+        name: 'sim_wait',
+        description:
+            'Wait in the running simulator: a fixed number of milliseconds, or until the screen stops changing (settle) ' +
+            'with a timeout. Use settle to let animations or timers finish before reading state or taking a screenshot.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                ms: { type: 'number', description: 'Fixed wait in milliseconds.' },
+                settle: { type: 'boolean', description: 'Wait until the screen stops redrawing.' },
+                timeoutMs: { type: 'number', description: 'Timeout for settle in ms. Default 2000.' },
+            },
+        },
+    },
+    {
+        name: 'sim_screenshot',
+        description:
+            'Capture the running simulator frame (whole screen, one widget by id, or an x,y,w,h rect) and save it as a PNG ' +
+            'under the project (.honeygui/sim/). Returns the file path, width and height. Prefer sim_state for layout/logic checks; ' +
+            'use a screenshot when pixels matter: custom drawing, images, fonts, styles, effects.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string', description: 'Capture only the on-screen rect of this widget.' },
+                rect: { type: 'string', description: 'Capture only this rect, formatted as x,y,w,h.' },
+            },
+        },
+    },
 ];
 
 function send(message) {
@@ -550,6 +631,184 @@ async function callBuildStatus(args) {
     }
 }
 
+/** 仿真运行时检查：从扩展端点拿完整控件树快照 */
+async function fetchSimState() {
+    const response = await get('/api/simulation/inspect/state');
+    const json = response.json || {};
+    if (json.success === false || !json.data) {
+        throw Object.assign(new Error((json.error && json.error.message) || 'simulator state unavailable'), { payload: json });
+    }
+    return json.data;
+}
+
+/** 树拍平成 key → 节点，用于对比动作前后的变化（与 DSH 插件侧同规则） */
+function snapshotIndex(snapshot) {
+    const map = new Map();
+    const rootNode = snapshot && snapshot.root;
+    if (!rootNode || typeof rootNode !== 'object') return map;
+    const counts = new Map();
+    const walk = (node, nodePath) => {
+        if (!node || typeof node !== 'object') return;
+        const id = typeof node.id === 'string' ? node.id : '';
+        const base = id ? `id:${id}` : `path:${nodePath}`;
+        const seen = counts.get(base) || 0;
+        counts.set(base, seen + 1);
+        const key = seen === 0 ? base : `${base}#${seen}`;
+        map.set(key, { node });
+        const children = Array.isArray(node.children) ? node.children : [];
+        children.forEach((child, index) => walk(child, nodePath ? `${nodePath}.${index}` : String(index)));
+    };
+    walk(rootNode, '');
+    return map;
+}
+
+function summaryOfNode(entry) {
+    const node = entry.node || {};
+    const rect = Array.isArray(node.rect) ? node.rect.map(Number) : [0, 0, 0, 0];
+    return {
+        id: String(node.id || ''),
+        type: String(node.type || ''),
+        rect,
+        text: String(node.text || ''),
+    };
+}
+
+function diffSnapshots(before, after, limit = 40) {
+    const a = snapshotIndex(before);
+    const b = snapshotIndex(after);
+    const added = [];
+    const removed = [];
+    const changed = [];
+    for (const [key, entry] of b) {
+        if (!a.has(key) && added.length < limit) added.push(summaryOfNode(entry));
+    }
+    for (const [key, entry] of a) {
+        if (!b.has(key)) {
+            if (removed.length < limit) removed.push(summaryOfNode(entry));
+            continue;
+        }
+        const na = entry.node;
+        const nb = b.get(key).node;
+        const fields = [
+            ['rect', JSON.stringify(na.rect || []), JSON.stringify(nb.rect || [])],
+            ['hidden', String(na.hidden === true), String(nb.hidden === true)],
+            ['active', String(na.active === true), String(nb.active === true)],
+            ['text', String(na.text || ''), String(nb.text || '')],
+            ['opacity', String(na.opacity === undefined ? '' : na.opacity), String(nb.opacity === undefined ? '' : nb.opacity)],
+        ];
+        for (const [field, p, q] of fields) {
+            if (p !== q && changed.length < limit) {
+                changed.push({ id: String(na.id || ''), field, before: p, after: q });
+            }
+        }
+    }
+    return { added, removed, changed };
+}
+
+async function callSimState(args) {
+    const params = new URLSearchParams();
+    if (args && args.id) params.set('id', String(args.id));
+    if (args && Number.isFinite(args.depth) && args.depth >= 0) params.set('depth', String(Math.floor(args.depth)));
+    if (args && args.visibleOnly === true) params.set('visibleOnly', '1');
+    const route = `/api/simulation/inspect/state${params.toString() ? `?${params.toString()}` : ''}`;
+    try {
+        return toolResult((await get(route)).json);
+    } catch (error) {
+        return unreachable(error);
+    }
+}
+
+/** 动作类工具：state(前) → 注入动作 → state(后) → 算 diff */
+async function callSimGesture(route, payload) {
+    try {
+        const before = await fetchSimState();
+        const action = await post(route, payload);
+        if (!action.json || action.json.success === false) {
+            return toolResult(action.json || { success: false, error: { code: 'SIM_ACTION_FAILED', message: 'simulator rejected the gesture' } });
+        }
+        const after = await fetchSimState();
+        const result = action.json.data || {};
+        const diff = diffSnapshots(before, after);
+        return toolResult({
+            success: true,
+            data: {
+                viewBefore: String(before.view || ''),
+                viewAfter: String(after.view || ''),
+                viewChanged: String(before.view || '') !== String(after.view || ''),
+                targetId: String((result.target && result.target.id) || ''),
+                targetHit: String((result.target && result.target.hit) || ''),
+                targetCenter: Array.isArray(result.target && result.target.center)
+                    ? result.target.center.map(Number)
+                    : [0, 0],
+                settledStable: Boolean(result.settled && result.settled.stable === true),
+                settledFrames: Number((result.settled && result.settled.frames) || 0),
+                settledMs: Number((result.settled && result.settled.ms) || 0),
+                settledFps: Number((result.settled && result.settled.fps) || 0),
+                ...diff,
+            },
+        });
+    } catch (error) {
+        if (error && error.payload) return toolResult(error.payload);
+        return unreachable(error);
+    }
+}
+
+async function callSimTap(args) {
+    const payload = {};
+    if (args && args.id) payload.id = String(args.id);
+    const hasXY = args && Number.isFinite(args.x) && Number.isFinite(args.y);
+    if (hasXY) {
+        payload.x = Math.round(args.x);
+        payload.y = Math.round(args.y);
+    }
+    if (!payload.id && !hasXY) {
+        throw new Error('sim_tap needs id, or both x and y');
+    }
+    if (args && Number.isFinite(args.holdMs)) payload.holdMs = Math.round(args.holdMs);
+    return callSimGesture('/api/simulation/inspect/tap', payload);
+}
+
+async function callSimDrag(args) {
+    const payload = {};
+    if (args && args.fromId) payload.from = { id: String(args.fromId) };
+    else if (args && Number.isFinite(args.fromX) && Number.isFinite(args.fromY)) {
+        payload.from = { x: Math.round(args.fromX), y: Math.round(args.fromY) };
+    } else {
+        throw new Error('sim_drag needs fromId, or both fromX and fromY');
+    }
+    if (args && args.toId) payload.to = { id: String(args.toId) };
+    else if (args && Number.isFinite(args.toX) && Number.isFinite(args.toY)) {
+        payload.to = { x: Math.round(args.toX), y: Math.round(args.toY) };
+    } else {
+        throw new Error('sim_drag needs toId, or both toX and toY');
+    }
+    if (args && Number.isFinite(args.durationMs)) payload.durationMs = Math.max(1, Math.round(args.durationMs));
+    return callSimGesture('/api/simulation/inspect/drag', payload);
+}
+
+async function callSimWait(args) {
+    const payload = args && args.settle === true
+        ? { settle: true, timeoutMs: Number.isFinite(args.timeoutMs) ? Math.max(1, Math.round(args.timeoutMs)) : 2000 }
+        : { ms: args && Number.isFinite(args.ms) ? Math.max(0, Math.round(args.ms)) : 0 };
+    try {
+        return toolResult((await post('/api/simulation/inspect/wait', payload)).json);
+    } catch (error) {
+        return unreachable(error);
+    }
+}
+
+async function callSimScreenshot(args) {
+    const params = new URLSearchParams();
+    if (args && args.id) params.set('id', String(args.id));
+    if (args && args.rect) params.set('rect', String(args.rect));
+    const route = `/api/simulation/inspect/screenshot${params.toString() ? `?${params.toString()}` : ''}`;
+    try {
+        return toolResult((await get(route)).json);
+    } catch (error) {
+        return unreachable(error);
+    }
+}
+
 async function callTool(name, args) {
     // 构建走后台任务，不能按普通端点转发
     if (name === 'build') {
@@ -563,6 +822,21 @@ async function callTool(name, args) {
     }
     if (name === 'get_component_info') {
         return callGetComponentInfo(args);
+    }
+    if (name === 'sim_state') {
+        return callSimState(args);
+    }
+    if (name === 'sim_tap') {
+        return callSimTap(args);
+    }
+    if (name === 'sim_drag') {
+        return callSimDrag(args);
+    }
+    if (name === 'sim_wait') {
+        return callSimWait(args);
+    }
+    if (name === 'sim_screenshot') {
+        return callSimScreenshot(args);
     }
 
     const route = ROUTES[name];

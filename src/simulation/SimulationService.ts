@@ -45,6 +45,18 @@ export class SimulationService {
     }
 
     /**
+     * 正在运行的仿真器的 build 目录（仿真检查服务把端口写在这里的 hd_inspect.port）。
+     * 没有仿真在运行时返回 undefined。
+     */
+    public static getRunningBuildDir(): string | undefined {
+        const service = SimulationService.instance;
+        if (!service || !service.isRunning || !service.runner) {
+            return undefined;
+        }
+        return service.runner.getBuildDir();
+    }
+
+    /**
      * 注册命令
      */
     registerCommands(): void {

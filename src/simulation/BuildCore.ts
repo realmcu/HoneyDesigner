@@ -317,6 +317,16 @@ export class BuildCore {
             this.logger.log(vscode.l10n.t('main.c copied'));
         }
 
+        // Runtime inspect module: source ships with lib/sim/inspect (not part of the
+        // win32_sim scaffold), copied over on every build so existing build directories
+        // pick up changes too. The scaffold's own SConscript globs *.c in this
+        // directory, so the copied file is compiled without touching the SConscript.
+        const inspectSource = path.join(this.libSimPath, 'inspect', 'hd_inspect.c');
+        const inspectDest = path.join(this.buildDir, 'hd_inspect.c');
+        if (fs.existsSync(inspectSource)) {
+            fs.copyFileSync(inspectSource, inspectDest);
+        }
+
         // 创建 SConscript（编译 main.c 和 app_romfs.c）
         const sconscriptPath = path.join(this.buildDir, 'SConscript');
         if (!fs.existsSync(sconscriptPath)) {

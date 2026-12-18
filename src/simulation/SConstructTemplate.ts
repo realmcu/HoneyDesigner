@@ -45,7 +45,7 @@ sdl2_libdir = '${libSim}/SDL2-2.26.0-STATIC/lib'`;
 
     const libs = platform === 'linux'
         ? `env.AppendUnique(LIBS=['gui', 'SDL2', 'GL', 'pthread', 'm', 'dl', 'stdc++'])`
-        : `env.AppendUnique(LIBS=['mingw32', 'gui', 'SDL2main', 'SDL2', 'opengl32', 'gdi32', 'user32', 'winmm', 'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8', 'm'])`;
+        : `env.AppendUnique(LIBS=['mingw32', 'gui', 'SDL2main', 'SDL2', 'opengl32', 'gdi32', 'user32', 'winmm', 'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8', 'm', 'ws2_32'])`;
 
     return (
 `import os

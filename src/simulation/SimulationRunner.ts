@@ -85,6 +85,11 @@ export class SimulationRunner {
         return parseCompilerDiagnostics(this.buildLog, this.projectRoot);
     }
 
+    /** 仿真器所在的 build 目录：已准备过构建时取构建管理器的，否则按工程根推算 */
+    getBuildDir(): string {
+        return this.buildManager ? this.buildManager.getBuildDir() : path.join(this.projectRoot, 'build');
+    }
+
     /**
      * 设置事件监听器
      */
@@ -443,6 +448,13 @@ export class SimulationRunner {
             await this.stop();
         }
 
+        // 清掉上一次的检查端口文件：新进程起来后会重新写，避免读到旧端口
+        try {
+            fs.rmSync(path.join(buildDir, 'hd_inspect.port'), { force: true });
+        } catch {
+            // 文件不存在或删不掉都无所谓
+        }
+
         // 创建一个 Shell Task 来运行仿真器
         const task = new vscode.Task(
             { type: 'shell' },
@@ -452,7 +464,8 @@ export class SimulationRunner {
             new vscode.ShellExecution(exePath, {
                 cwd: buildDir,
                 env: {
-                    SDL_STDIO_REDIRECT: '0'
+                    SDL_STDIO_REDIRECT: '0',
+                    HONEYGUI_INSPECT_PORT: '0'
                 }
             }),
             [] // 不需要 problem matcher
@@ -541,6 +554,12 @@ export class SimulationRunner {
             await this.stop();
         }
 
+        try {
+            fs.rmSync(path.join(buildDir, 'hd_inspect.port'), { force: true });
+        } catch {
+            // 文件不存在或删不掉都无所谓
+        }
+
         const config: vscode.DebugConfiguration = {
             type: 'cppdbg',
             request: 'launch',
@@ -550,7 +569,10 @@ export class SimulationRunner {
             MIMode: 'gdb',
             miDebuggerPath,
             externalConsole: false,
-            environment: [{ name: 'SDL_STDIO_REDIRECT', value: '0' }],
+            environment: [
+                { name: 'SDL_STDIO_REDIRECT', value: '0' },
+                { name: 'HONEYGUI_INSPECT_PORT', value: '0' }
+            ],
             setupCommands: [
                 { description: 'Enable pretty-printing', text: '-enable-pretty-printing', ignoreFailures: true }
             ]

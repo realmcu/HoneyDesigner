@@ -1,5 +1,7 @@
 import * as http from 'http';
+import * as fs from 'fs';
 import * as path from 'path';
+import * as zlib from 'zlib';
 import * as vscode from 'vscode';
 import { locateComponent } from './ComponentLocator';
 import { HmlValidationService, ValidationResult } from './HmlValidationService';
@@ -12,6 +14,7 @@ import { ProjectUtils } from '../utils/ProjectUtils';
 import type { I18nCatalog } from '../project-i18n/types';
 import { DesignerPanel } from '../designer/DesignerPanel';
 import type { SelectionSnapshot } from '../shared/selectionContract';
+import { SimulationService } from '../simulation/SimulationService';
 
 /**
  * 端点配置接口
@@ -426,6 +429,23 @@ export class ExtensionApiService implements vscode.Disposable {
         }
         if (method === 'POST' && url === '/api/simulation/stop') {
             return this.handleSimulationStop(req, res);
+        }
+
+        // 运行时检查（hd_inspect.c：读控件树 / 注入触摸 / 截图）
+        if (method === 'GET' && url.startsWith('/api/simulation/inspect/state')) {
+            return this.handleSimInspectState(req, res);
+        }
+        if (method === 'POST' && url === '/api/simulation/inspect/tap') {
+            return this.handleSimInspectGesture(req, res, '/tap');
+        }
+        if (method === 'POST' && url === '/api/simulation/inspect/drag') {
+            return this.handleSimInspectGesture(req, res, '/drag');
+        }
+        if (method === 'POST' && url === '/api/simulation/inspect/wait') {
+            return this.handleSimInspectGesture(req, res, '/wait');
+        }
+        if (method === 'GET' && url.startsWith('/api/simulation/inspect/screenshot')) {
+            return this.handleSimInspectScreenshot(req, res);
         }
 
         // 工具
@@ -1009,6 +1029,270 @@ export class ExtensionApiService implements vscode.Disposable {
      */
     private async handleSimulationStop(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
         await this.executeCommand('honeygui.simulation.stop', res);
+    }
+
+    // ==================== 运行时检查（hd_inspect）====================
+
+    /**
+     * 正在运行的仿真器的 build 目录。取自仿真服务记下的运行器，
+     * 多根工作区或工程不在工作区根目录时也能找对位置；没有仿真在运行时为 undefined。
+     */
+    private simBuildDir(): string | undefined {
+        return SimulationService.getRunningBuildDir();
+    }
+
+    /** 截图存放的工程目录：build 目录的上一级 */
+    private simProjectRoot(): string | undefined {
+        const buildDir = this.simBuildDir();
+        return buildDir ? path.dirname(buildDir) : undefined;
+    }
+
+    /** 读仿真检查服务的端口文件（仿真启动时写到 build/hd_inspect.port），短暂等待文件出现 */
+    private async waitSimInspectPort(timeoutMs = 1500): Promise<number | undefined> {
+        const buildDir = this.simBuildDir();
+        if (!buildDir) {
+            return undefined;
+        }
+        const portFile = path.join(buildDir, 'hd_inspect.port');
+        const deadline = Date.now() + timeoutMs;
+        for (;;) {
+            try {
+                const port = Number(fs.readFileSync(portFile, 'utf-8').trim());
+                if (Number.isInteger(port) && port > 0 && port < 65536) {
+                    return port;
+                }
+            } catch {
+                // 文件还没写出来
+            }
+            if (Date.now() >= deadline) {
+                return undefined;
+            }
+            await new Promise(resolve => setTimeout(resolve, 150));
+        }
+    }
+
+    /** 向仿真检查服务（127.0.0.1:<port>）发 HTTP 请求 */
+    private simInspectRequest(
+        method: string,
+        urlPath: string,
+        payload?: any
+    ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+        return new Promise((resolve, reject) => {
+            void this.waitSimInspectPort().then(port => {
+                if (!port) {
+                    const error: any = new Error('Simulator is not running or its inspect server is not ready');
+                    error.code = 'SIM_NOT_RUNNING';
+                    reject(error);
+                    return;
+                }
+                const data = payload === undefined ? null : Buffer.from(JSON.stringify(payload), 'utf-8');
+                const request = http.request({
+                    host: '127.0.0.1',
+                    port,
+                    path: urlPath,
+                    method,
+                    headers: data
+                        ? { 'Content-Type': 'application/json', 'Content-Length': String(data.length) }
+                        : {},
+                    timeout: 20000,
+                }, response => {
+                    const chunks: Buffer[] = [];
+                    response.on('data', chunk => chunks.push(chunk));
+                    response.on('end', () => resolve({
+                        status: response.statusCode ?? 0,
+                        headers: response.headers,
+                        body: Buffer.concat(chunks),
+                    }));
+                });
+                request.on('timeout', () => request.destroy(new Error('Simulator inspect request timed out')));
+                request.on('error', reject);
+                if (data) {
+                    request.write(data);
+                }
+                request.end();
+            }, reject);
+        });
+    }
+
+    /** 把仿真检查服务的原始响应统一包成 { success, data | error } */
+    private sendSimInspectResult(
+        res: http.ServerResponse,
+        result: { status: number; body: Buffer }
+    ): void {
+        const text = result.body.toString('utf-8');
+        let data: any;
+        try {
+            data = JSON.parse(text);
+        } catch {
+            data = undefined;
+        }
+        res.setHeader('Content-Type', 'application/json');
+        if (result.status !== 200 || !data || data.error) {
+            res.statusCode = result.status === 200 ? 502 : result.status;
+            res.end(JSON.stringify({
+                success: false,
+                error: {
+                    code: (data && data.error && data.error.code) || `SIM_HTTP_${result.status}`,
+                    message: (data && data.error && data.error.message) || text.slice(0, 200),
+                },
+            }));
+            return;
+        }
+        res.statusCode = 200;
+        res.end(JSON.stringify({ success: true, data }));
+    }
+
+    /** 仿真检查请求失败（没在运行 / 连不上）时回错 */
+    private sendSimInspectError(res: http.ServerResponse, error: any): void {
+        const notRunning = error && error.code === 'SIM_NOT_RUNNING';
+        res.statusCode = notRunning ? 503 : 502;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+            success: false,
+            error: {
+                code: notRunning ? 'SIM_NOT_RUNNING' : 'SIM_UNREACHABLE',
+                message: error instanceof Error ? error.message : String(error),
+            },
+        }));
+    }
+
+    /**
+     * GET /api/simulation/inspect/state?id=&depth=&visibleOnly=
+     * 转发到仿真检查服务的 /state，返回运行时控件树快照。
+     */
+    private async handleSimInspectState(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        const url = new URL(req.url || '/', 'http://127.0.0.1');
+        const query = new URLSearchParams();
+        for (const key of ['id', 'depth', 'visibleOnly']) {
+            const value = url.searchParams.get(key);
+            if (value !== null && value !== '') {
+                query.set(key, value);
+            }
+        }
+        try {
+            const result = await this.simInspectRequest('GET', `/state${query.toString() ? `?${query.toString()}` : ''}`);
+            this.sendSimInspectResult(res, result);
+        } catch (error) {
+            this.sendSimInspectError(res, error);
+        }
+    }
+
+    /**
+     * POST /api/simulation/inspect/{tap|drag|wait}
+     * 转发到仿真检查服务的同名接口（注入触摸 / 等待稳定）。
+     */
+    private async handleSimInspectGesture(req: http.IncomingMessage, res: http.ServerResponse, simPath: string): Promise<void> {
+        let body: any = {};
+        try {
+            body = await this.readBody(req);
+        } catch {
+            body = {};
+        }
+        try {
+            const result = await this.simInspectRequest('POST', simPath, body);
+            this.sendSimInspectResult(res, result);
+        } catch (error) {
+            this.sendSimInspectError(res, error);
+        }
+    }
+
+    /** 最小 PNG 编码：逐行 filter=0 + zlib 压缩（RGBA8888 输入） */
+    private encodePngForInspect(width: number, height: number, rgba: Buffer): Buffer {
+        const table = new Int32Array(256);
+        for (let n = 0; n < 256; n++) {
+            let c = n;
+            for (let k = 0; k < 8; k++) {
+                c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[n] = c;
+        }
+        const crc32 = (buffer: Buffer): number => {
+            let c = 0xFFFFFFFF;
+            for (let i = 0; i < buffer.length; i++) {
+                c = table[(c ^ buffer[i]) & 0xFF] ^ (c >>> 8);
+            }
+            return (c ^ 0xFFFFFFFF) >>> 0;
+        };
+        const chunk = (type: string, data: Buffer): Buffer => {
+            const typeBuf = Buffer.from(type, 'ascii');
+            const length = Buffer.alloc(4);
+            length.writeUInt32BE(data.length, 0);
+            const crc = Buffer.alloc(4);
+            crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+            return Buffer.concat([length, typeBuf, data, crc]);
+        };
+        const stride = width * 4;
+        const raw = Buffer.alloc((stride + 1) * height);
+        for (let y = 0; y < height; y++) {
+            raw[y * (stride + 1)] = 0;
+            rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+        }
+        const ihdr = Buffer.alloc(13);
+        ihdr.writeUInt32BE(width, 0);
+        ihdr.writeUInt32BE(height, 4);
+        ihdr[8] = 8;
+        ihdr[9] = 6;
+        const signature = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        return Buffer.concat([
+            signature,
+            chunk('IHDR', ihdr),
+            chunk('IDAT', zlib.deflateSync(raw)),
+            chunk('IEND', Buffer.alloc(0)),
+        ]);
+    }
+
+    /**
+     * GET /api/simulation/inspect/screenshot?id=|rect=
+     * 抓取仿真画面、编码成 PNG 存到 <project>/.honeygui/sim/，返回文件路径。
+     */
+    private async handleSimInspectScreenshot(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+        const url = new URL(req.url || '/', 'http://127.0.0.1');
+        const query = new URLSearchParams();
+        for (const key of ['id', 'rect']) {
+            const value = url.searchParams.get(key);
+            if (value !== null && value !== '') {
+                query.set(key, value);
+            }
+        }
+        try {
+            const result = await this.simInspectRequest('GET', `/screenshot${query.toString() ? `?${query.toString()}` : ''}`);
+            const contentType = String(result.headers['content-type'] || '');
+            if (result.status !== 200 || !contentType.startsWith('application/octet-stream')) {
+                this.sendSimInspectResult(res, result);
+                return;
+            }
+            const width = Number(result.headers['x-width'] || 0);
+            const height = Number(result.headers['x-height'] || 0);
+            if (!(width > 0 && height > 0) || result.body.length < width * height * 4) {
+                res.statusCode = 502;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({
+                    success: false,
+                    error: { code: 'BAD_FRAME', message: 'Incomplete frame data from the simulator' },
+                }));
+                return;
+            }
+            const root = this.simProjectRoot();
+            if (!root) {
+                res.statusCode = 503;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({
+                    success: false,
+                    error: { code: 'SIM_NOT_RUNNING', message: 'The simulator stopped before the screenshot was saved' },
+                }));
+                return;
+            }
+            const png = this.encodePngForInspect(width, height, result.body);
+            const outDir = path.join(root, '.honeygui', 'sim');
+            fs.mkdirSync(outDir, { recursive: true });
+            const file = path.join(outDir, `shot-${Date.now()}.png`);
+            fs.writeFileSync(file, png);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ success: true, data: { path: file, width, height } }));
+        } catch (error) {
+            this.sendSimInspectError(res, error);
+        }
     }
 
     // ==================== 工具 ====================
