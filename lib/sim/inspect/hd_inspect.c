@@ -1574,10 +1574,9 @@ static bool cond_wait_ms(pthread_cond_t *cv, pthread_mutex_t *mu, int ms)
 static void parse_query_into(const char *path, hd_req_t *req)
 {
     char val[128];
-    if (query_get(path, "id", val, sizeof(val)))
+    if (query_get(path, "id", req->id, sizeof(req->id)))
     {
         req->has_id = true;
-        snprintf(req->id, sizeof(req->id), "%s", val);
     }
     if (query_get(path, "depth", val, sizeof(val)))
     {
@@ -1604,13 +1603,11 @@ static void parse_query_into(const char *path, hd_req_t *req)
 
 static void parse_body_into(const char *body, hd_req_t *req)
 {
-    char str[HD_MAX_ID];
     int num = 0;
 
-    if (json_get_string(body, "id", str, sizeof(str)))
+    if (json_get_string(body, "id", req->id, sizeof(req->id)))
     {
         req->has_id = true;
-        snprintf(req->id, sizeof(req->id), "%s", str);
     }
     int x = 0, y = 0;
     bool has_x = json_get_int(body, "x", &x);
@@ -1649,10 +1646,9 @@ static void parse_body_into(const char *body, hd_req_t *req)
     if (json_get_object(body, "from", sub, sizeof(sub)))
     {
         req->from_set = true;
-        if (json_get_string(sub, "id", str, sizeof(str)))
+        if (json_get_string(sub, "id", req->from_id, sizeof(req->from_id)))
         {
             req->from_has_id = true;
-            snprintf(req->from_id, sizeof(req->from_id), "%s", str);
         }
         int sx = 0, sy = 0;
         if (json_get_int(sub, "x", &sx) && json_get_int(sub, "y", &sy))
@@ -1665,10 +1661,9 @@ static void parse_body_into(const char *body, hd_req_t *req)
     if (json_get_object(body, "to", sub, sizeof(sub)))
     {
         req->to_set = true;
-        if (json_get_string(sub, "id", str, sizeof(str)))
+        if (json_get_string(sub, "id", req->to_id, sizeof(req->to_id)))
         {
             req->to_has_id = true;
-            snprintf(req->to_id, sizeof(req->to_id), "%s", str);
         }
         int sx = 0, sy = 0;
         if (json_get_int(sub, "x", &sx) && json_get_int(sub, "y", &sy))
