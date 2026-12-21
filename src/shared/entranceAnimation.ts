@@ -68,6 +68,12 @@ export interface EntrancePiece {
   y: number;
   width: number;
   height: number;
+  /**
+   * 设计时隐藏的组件（工程 C 代码运行时会切换显示的选中层、辉光、点击等状态层）。
+   * 它们不单独成卡片，但落在可见卡片里时并入该卡片，避免留在入场容器外、
+   * 显示时盖在卡片内容上面。
+   */
+  hidden?: boolean;
 }
 
 /** 一组一起运动的组件（一张卡片） */
@@ -310,7 +316,7 @@ export function collectEntrancePieces<T extends EntranceSource>(
 
   for (const id of view.children ?? []) {
     const child = lookup(id);
-    if (!child || child.visible === false || rules.skip?.(child)) {
+    if (!child || rules.skip?.(child)) {
       continue;
     }
     const x = num(child.position.x);
@@ -351,7 +357,10 @@ export function collectEntrancePieces<T extends EntranceSource>(
       }
     }
 
-    result.push({ piece: { id: child.id, x, y, width, height }, component: child });
+    result.push({
+      piece: { id: child.id, x, y, width, height, hidden: child.visible === false },
+      component: child,
+    });
   }
   return result;
 }
@@ -368,15 +377,26 @@ function contains(outer: EntrancePiece, inner: EntrancePiece): boolean {
  */
 export function groupEntrancePieces(pieces: EntrancePiece[], direction: EntranceDirection): EntrancePiece[][] {
   const area = (p: EntrancePiece) => p.width * p.height;
+  const order = new Map(pieces.map((p, i) => [p.id, i]));
   const ownerOf = new Map<string, string>();
+  const visible = pieces.filter(piece => !piece.hidden);
 
   for (const piece of pieces) {
     let owner: EntrancePiece | undefined;
-    for (const other of pieces) {
-      if (other === piece || area(other) <= area(piece) || !contains(other, piece)) {
+    // 隐藏的组件不能当卡片底板（组长），只并入包住它的可见卡片
+    for (const other of visible) {
+      if (other === piece || !contains(other, piece)) {
         continue;
       }
-      if (!owner || area(other) < area(owner)) {
+      const outer = area(other);
+      const inner = area(piece);
+      // Same-size layers sharing one box (selection highlight, glow, dim overlay)
+      // belong to the card that comes first; otherwise they become their own group
+      // and end up painted above the card content.
+      if (outer < inner || (outer === inner && (order.get(other.id) ?? 0) >= (order.get(piece.id) ?? 0))) {
+        continue;
+      }
+      if (!owner || outer < area(owner)) {
         owner = other;
       }
     }
@@ -398,6 +418,10 @@ export function groupEntrancePieces(pieces: EntrancePiece[], direction: Entrance
 
   const groups = new Map<string, EntrancePiece[]>();
   for (const piece of pieces) {
+    // 没落进任何可见卡片的隐藏组件不参与入场，保持原样留在页面下
+    if (piece.hidden && !ownerOf.has(piece.id)) {
+      continue;
+    }
     const root = rootOf(piece.id);
     if (!groups.has(root)) {
       groups.set(root, []);

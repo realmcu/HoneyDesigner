@@ -73,7 +73,8 @@ export function computeViewEntrance(
 
   const groupOf = new Map<string, number>();
   plan.groups.forEach((g, index) => g.ids.forEach(id => groupOf.set(id, index)));
-  const members = collected.map(({ piece, component, list }) => {
+  // 没并入任何卡片的隐藏组件不在 plan.groups 里，也不该进成员表
+  const members = collected.filter(({ component }) => groupOf.has(component.id)).map(({ piece, component, list }) => {
     const group = groupOf.get(component.id) ?? 0;
     const g = plan.groups[group];
     return {

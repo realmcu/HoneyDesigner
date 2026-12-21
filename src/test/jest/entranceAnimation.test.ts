@@ -353,6 +353,25 @@ describe('HoneyGUI view entrance', () => {
     expect(entrance.groups.has('card2')).toBe(true);
   });
 
+  it('keeps same-size layers and hidden state overlays inside their card', () => {
+    const view = makeComponent('panel', 'hg_view', 0, 0, 410, 502, {
+      data: { entranceAnim: 'fromBottom' },
+      children: ['bg', 'sel', 'glow', 'hit'],
+    });
+    const bg = makeComponent('bg', 'hg_rect', 20, 40, 200, 100, { parent: 'panel' });
+    // 选中层：与底板同框、设计时隐藏、运行时由 C 代码切换显示
+    const sel = makeComponent('sel', 'hg_rect', 20, 40, 200, 100, { parent: 'panel', visible: false });
+    const glow = makeComponent('glow', 'hg_image', 20, 40, 200, 100, { parent: 'panel' });
+    const hit = makeComponent('hit', 'hg_rect', 20, 40, 200, 100, { parent: 'panel', visible: false });
+    const componentMap = new Map<string, Component>([view, bg, sel, glow, hit].map(c => [c.id, c]));
+
+    const entrance = generateHoneyGuiViewEntrance(view, componentMap)!;
+    expect([...entrance.groups.keys()]).toEqual(['bg', 'sel', 'glow', 'hit']);
+    for (const id of ['sel', 'glow', 'hit']) {
+      expect(entrance.groups.get(id)).toEqual({ handle: 'panel_entrance_g0', ox: 20, oy: 40 });
+    }
+  });
+
   it('warns when there are more cards than the engine animates', () => {
     const ids = Array.from({ length: 18 }, (_, i) => `tile${i}`);
     const view = makeComponent('grid', 'hg_view', 0, 0, 480, 960, { data: { entranceAnim: 'fromCenter' }, children: ids });
