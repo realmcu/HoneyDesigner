@@ -66,7 +66,19 @@ export const ArcWidget: React.FC<WidgetProps> = ({ component, style, handlers, c
 
   // 端点样式：SDK 默认使用圆角封端
   const strokeLinecap = 'round';
-  
+
+  // 描边以 radius 为中心线，外半圈描边和圆角端帽会伸出 [radius - stroke/2, radius + stroke/2]。
+  // 包围盒不够大时（如 radius = width/2），SVG/Canvas 会在盒边界把描边裁平，与 SDK 渲染不一致
+  // （SDK 的 gui_arc 按 radius + line_width 自己算绘制范围，不裁在组件盒上）。
+  // 因此渐变 canvas 按需要向外扩出一圈透明区域，纯色 SVG 则放开 overflow。
+  const outerRadius = radius + strokeWidth / 2;
+  const pad = Math.max(
+    0,
+    Math.ceil(outerRadius - Math.min(cx, width - cx, cy, height - cy)) + 1
+  );
+  const canvasBoxWidth = width + pad * 2;
+  const canvasBoxHeight = height + pad * 2;
+
   // Canvas ref for gradient rendering
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   
@@ -119,23 +131,27 @@ export const ArcWidget: React.FC<WidgetProps> = ({ component, style, handlers, c
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     
-    // 设置高分辨率
+    // 设置高分辨率（画布比组件盒每边多 pad，避免外半圈描边被裁掉）
     const dpr = window.devicePixelRatio || 1;
-    const canvasWidth = Math.ceil(width * dpr);
-    const canvasHeight = Math.ceil(height * dpr);
-    
+    const canvasWidth = Math.ceil(canvasBoxWidth * dpr);
+    const canvasHeight = Math.ceil(canvasBoxHeight * dpr);
+
     // 重新设置 canvas 尺寸（这会自动清空画布）
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
-    
+
     // 确保画布完全透明
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    
+
     // 如果不使用渐变或没有足够的色标，不绘制任何内容
     if (!useGradient || gradientStops.length < 2) return;
-    
+
     // 缩放上下文以匹配设备像素比
     ctx.scale(dpr, dpr);
+
+    // 画布坐标 = 组件盒坐标 + pad
+    const drawCx = cx + pad;
+    const drawCy = cy + pad;
     
     // 计算实际绘制的角度范围
     // 注意：angleSpan 已经在组件顶部计算好了
@@ -167,20 +183,20 @@ export const ArcWidget: React.FC<WidgetProps> = ({ component, style, handlers, c
       const nextRad = Math.min(nextArcAngle + 0.5, startAngle + drawAngleSpan) * Math.PI / 180;
       
       ctx.beginPath();
-      ctx.arc(cx, cy, radius, currentRad, nextRad);
+      ctx.arc(drawCx, drawCy, radius, currentRad, nextRad);
       ctx.strokeStyle = segmentColor;
       ctx.stroke();
     }
-    
+
     // 绘制端点封端
     const capRadius = strokeWidth / 2;
-    
+
     if (isFullCircle) {
       // 完整圆弧：只在终点位置添加封端（终点在绘制结束的位置）
       // 完整圆弧绘制从 startAngle 到 startAngle + 360，终点在最后绘制的位置
       const actualEndRad = (startAngle + drawAngleSpan - 0.5) * Math.PI / 180; // 稍微往回一点，确保在圆弧上
-      const endCapX = cx + radius * Math.cos(actualEndRad);
-      const endCapY = cy + radius * Math.sin(actualEndRad);
+      const endCapX = drawCx + radius * Math.cos(actualEndRad);
+      const endCapY = drawCy + radius * Math.sin(actualEndRad);
       ctx.beginPath();
       ctx.arc(endCapX, endCapY, capRadius, 0, Math.PI * 2);
       ctx.fillStyle = getColorAtPosition(1, gradientStops); // 使用终点颜色
@@ -189,26 +205,26 @@ export const ArcWidget: React.FC<WidgetProps> = ({ component, style, handlers, c
     } else {
       // 非完整圆弧：起点和终点都添加封端
       // 起点封端
-      const startCapX = cx + radius * Math.cos(startRad);
-      const startCapY = cy + radius * Math.sin(startRad);
+      const startCapX = drawCx + radius * Math.cos(startRad);
+      const startCapY = drawCy + radius * Math.sin(startRad);
       ctx.beginPath();
       ctx.arc(startCapX, startCapY, capRadius, 0, Math.PI * 2);
       ctx.fillStyle = getColorAtPosition(0, gradientStops);
       ctx.globalAlpha = opacity;
       ctx.fill();
-      
+
       // 终点封端
       const actualEndRad = (startAngle + drawAngleSpan) * Math.PI / 180;
-      const endCapX = cx + radius * Math.cos(actualEndRad);
-      const endCapY = cy + radius * Math.sin(actualEndRad);
+      const endCapX = drawCx + radius * Math.cos(actualEndRad);
+      const endCapY = drawCy + radius * Math.sin(actualEndRad);
       ctx.beginPath();
       ctx.arc(endCapX, endCapY, capRadius, 0, Math.PI * 2);
       ctx.fillStyle = getColorAtPosition(1, gradientStops);
       ctx.globalAlpha = opacity;
       ctx.fill();
     }
-    
-  }, [width, height, cx, cy, radius, strokeWidth, startAngle, endAngle, angleSpan, startRad, isFullCircle, gradientStops, useGradient, opacity, getColorAtPosition]);
+
+  }, [width, height, cx, cy, radius, strokeWidth, startAngle, endAngle, angleSpan, startRad, isFullCircle, gradientStops, useGradient, opacity, getColorAtPosition, pad, canvasBoxWidth, canvasBoxHeight]);
 
   return (
     <div style={{ ...style, overflow: 'visible' }} {...handlers}>
@@ -220,15 +236,22 @@ export const ArcWidget: React.FC<WidgetProps> = ({ component, style, handlers, c
           ref={canvasRef}
           style={{
             display: 'block',
-            width: `${width}px`,
-            height: `${height}px`,
+            position: 'absolute',
+            left: `${-pad}px`,
+            top: `${-pad}px`,
+            width: `${canvasBoxWidth}px`,
+            height: `${canvasBoxHeight}px`,
             background: 'transparent',
             pointerEvents: 'none',
           }}
         />
       ) : (
-        // 使用 SVG 绘制纯色弧形
-        <svg width={width} height={height} style={{ display: 'block', pointerEvents: 'none' }}>
+        // 使用 SVG 绘制纯色弧形：overflow: visible 让伸出包围盒的外半圈描边完整显示
+        <svg
+          width={width}
+          height={height}
+          style={{ display: 'block', overflow: 'visible', pointerEvents: 'none' }}
+        >
           <path
             d={pathD}
             fill="none"
