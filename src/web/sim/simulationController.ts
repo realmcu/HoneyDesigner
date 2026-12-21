@@ -25,10 +25,14 @@ const RELOAD_BUDGET_BYTES = 3 * 1024 * 1024;
 
 /**
  * 是否运行在提供了 `/api/simulate` 的宿主里（DSH 面板）。
- * 判据就是页面 URL 带 `ws=`：那是宿主把工程目录交给设计器的方式。
- * 纯静态托管（GitHub Pages）没有这个参数，也没有后端，继续走浏览器内 WASM 编译。
+ * 页面 URL 带 `ws=`，或者当前工程是宿主托管的 remote 工程（在面板里从启动页打开工程时，
+ * iframe 的 URL 可能还是最初的 `?embed=1`，没有 ws 参数）。纯静态托管（GitHub Pages）
+ * 两者都没有，继续走浏览器内 WASM 编译。
  */
 function isHostedPage(): boolean {
+    if (getHostedWorkspace()) {
+        return true;
+    }
     try {
         return new URLSearchParams(globalThis.location?.search ?? '').has('ws');
     } catch {
