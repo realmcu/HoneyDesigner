@@ -131,6 +131,7 @@
   "Deep Clean": "Deep Clean",
   "Clean completed": "Clean completed",
   "Deep clean completed": "Deep clean completed",
+  "Clean failed: {0}": "Clean failed: {0}",
   "Simulation started successfully": "Simulation started successfully",
   "Simulation exited abnormally, exit code: {0}": "Simulation exited abnormally, exit code: {0}",
   "Select project to compile": "Select project to compile",

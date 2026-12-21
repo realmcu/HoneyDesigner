@@ -9,7 +9,7 @@ import * as vscode from '../shims/vscode';
 import * as fs from '../shims/fs';
 import { DesignerPanel } from '../../designer/DesignerPanel';
 import { BrowserWebviewPanel } from './browserWebviewPanel';
-import { setWorkspaceFolder, setHostedWorkspace, getHostedWorkspace } from './webEnvironment';
+import { setWorkspaceFolder, setHostedWorkspace, getHostedWorkspace, getWorkspaceFolder } from './webEnvironment';
 import { SimulationController, SimulationFlow } from '../sim/simulationController';
 import type { SimulationMode } from '../sim/simulationService';
 
@@ -18,7 +18,6 @@ DesignerPanel.setEnvironment('web');
 
 /** 需要本机工具链（SCons / Python / 串口）的命令，浏览器版给出说明而不是静默失败 */
 const DESKTOP_ONLY_COMMANDS = [
-    'honeygui.simulation.clean',
     'honeygui.simulation.debug',
     'honeygui.uartDownload',
     'honeygui.uartDownload.quick',
@@ -26,6 +25,46 @@ const DESKTOP_ONLY_COMMANDS = [
     'honeygui.log.menu',
     'honeygui.log.parseFile',
 ];
+
+/**
+ * 清理工程生成物（页面的内存文件系统）：与桌面版 SimulationRunner.clean 同一套规则。
+ * 普通清理删 build/ 和 src/ui；深度清理再删 src 下生成物，保留 user/、callbacks/ 与入口文件。
+ */
+function cleanProjectInBrowser(projectRoot: string, deep: boolean): string[] {
+    const removed: string[] = [];
+    const remove = (target: string, label: string) => {
+        if (!fs.existsSync(target)) {
+            return;
+        }
+        fs.rmSync(target, { recursive: true, force: true });
+        removed.push(label);
+    };
+    remove(path.posix.join(projectRoot, 'build'), 'build');
+    const srcDir = path.posix.join(projectRoot, 'src');
+    if (deep) {
+        let entryFile = 'HoneyGUIEntry.c';
+        try {
+            const config = JSON.parse(fs.readFileSync(path.posix.join(projectRoot, 'project.json'), 'utf8') as string);
+            if (typeof config.name === 'string' && config.name) {
+                entryFile = `${config.name}Entry.c`;
+            }
+        } catch {
+            // project.json 缺失或损坏时用默认入口文件名
+        }
+        const preserveDirs = ['user', 'callbacks'];
+        if (fs.existsSync(srcDir)) {
+            for (const name of fs.readdirSync(srcDir) as string[]) {
+                if (preserveDirs.includes(name) || name === entryFile) {
+                    continue;
+                }
+                remove(path.posix.join(srcDir, name), `src/${name}`);
+            }
+        }
+    } else {
+        remove(path.posix.join(srcDir, 'ui'), 'src/ui');
+    }
+    return removed;
+}
 
 /** 宿主转换资源的回执（见 dsh-honeygui-designer 的 POST /api/convert） */
 interface HostedConvertResult {
@@ -132,6 +171,52 @@ function registerBrowserCommands(): void {
             );
         } finally {
             void activePanel?.webview.postMessage({ command: 'operationComplete', operation: 'honeygui.convertResource' });
+        }
+    });
+    // 清理生成物：普通清理 / 深度清理。DSH 面板里由宿主删磁盘上的 build/ 与生成物，
+    // 页面内存文件系统同步删一份；纯浏览器工程只删内存文件系统（ProjectSync 会写回持久层）。
+    vscode.commands.registerCommand('honeygui.simulation.clean', async () => {
+        let cleaned = false;
+        try {
+            const choice = await vscode.window.showInformationMessage(
+                vscode.l10n.t('Select cleanup method'),
+                { modal: true },
+                vscode.l10n.t('Normal Clean'),
+                vscode.l10n.t('Deep Clean')
+            );
+            if (!choice) {
+                return;
+            }
+            const deep = choice === vscode.l10n.t('Deep Clean');
+            await beforeHostedCommand?.();
+            const ws = getHostedWorkspace();
+            if (ws) {
+                const response = await fetch(`/api/clean?ws=${encodeURIComponent(ws)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ deep }),
+                });
+                const result = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` })) as HostedConvertResult;
+                if (!result?.ok) {
+                    const reason = typeof result?.error === 'string' ? result.error : result?.error?.message;
+                    await vscode.window.showErrorMessage(vscode.l10n.t('Clean failed: {0}', reason || 'unknown error'));
+                    return;
+                }
+            }
+            const root = getWorkspaceFolder();
+            if (root) {
+                cleanProjectInBrowser(root, deep);
+            }
+            cleaned = true;
+            await vscode.window.showInformationMessage(deep ? vscode.l10n.t('Deep clean completed') : vscode.l10n.t('Clean completed'));
+        } catch (error) {
+            await vscode.window.showErrorMessage(
+                vscode.l10n.t('Clean failed: {0}', error instanceof Error ? error.message : String(error))
+            );
+        } finally {
+            if (cleaned || activePanel) {
+                void activePanel?.webview.postMessage({ command: 'operationComplete', operation: 'honeygui.simulation.clean' });
+            }
         }
     });
     // 编译仿真：命令参数里带着工具栏勾选的阶段（见 Toolbar.handleSimulation）

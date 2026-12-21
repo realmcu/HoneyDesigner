@@ -131,6 +131,7 @@
   "Deep Clean": "深度清理",
   "Clean completed": "清理完成",
   "Deep clean completed": "深度清理完成",
+  "Clean failed: {0}": "清理失败：{0}",
   "Simulation started successfully": "编译仿真已成功启动",
   "Simulation exited abnormally, exit code: {0}": "编译仿真异常退出，退出码: {0}",
   "Select project to compile": "选择要编译的项目",
