@@ -3241,10 +3241,16 @@ Return('objs')
             // 不再在此处自动添加，由前端创建时处理
             
             // 提取 characterSets 属性（JSON 数组）
-            const charSetsMatch = tagContent.match(/characterSets\s*=\s*["']([^"']+)["']/);
+            // 属性可能用单引号包着含双引号的 JSON（characterSets='[{"type":...}]'），
+            // 必须按同种引号配对匹配；用 [^"']+ 会在 JSON 里的第一个双引号处截断。
+            const charSetsMatch = tagContent.match(/characterSets\s*=\s*(?:"([^"]*)"|'([^']*)')/);
             if (charSetsMatch) {
                 try {
-                    const charSets = JSON.parse(charSetsMatch[1].replace(/&quot;/g, '"'));
+                    const charSetsRaw = (charSetsMatch[1] ?? charSetsMatch[2] ?? '')
+                        .replace(/&quot;/g, '"')
+                        .replace(/&#39;|&apos;/g, "'")
+                        .replace(/&amp;/g, '&');
+                    const charSets = JSON.parse(charSetsRaw);
                     if (Array.isArray(charSets)) {
                         config.characterSets = charSets;
                     }
