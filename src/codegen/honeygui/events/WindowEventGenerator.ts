@@ -93,15 +93,12 @@ export class WindowEventGenerator implements EventCodeGenerator {
     
     component.eventConfigs.forEach(eventConfig => {
       // Collect onMessage callback function names
-      if (eventConfig.type === 'onMessage' && eventConfig.message) {
-        // Use handler property if available
-        if (eventConfig.handler) {
-          functions.push(eventConfig.handler);
-        } else {
-          // All other cases: use auto-generated callback name
+      if (eventConfig.type === 'onMessage') {
+        if (eventConfig.message) {
           functions.push(getMessageCallbackName(component, eventConfig, msgIndex));
+          msgIndex++;
         }
-        msgIndex++;
+        // callFunction targets use the message signature and are declared in auto_generated_bindings.h
         return;
       }
 
