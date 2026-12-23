@@ -85,12 +85,23 @@ function flagValue(name: string): string | undefined {
 }
 
 /**
- * 仿真工具链（lib/sim）位置：`--lib-sim` 优先，其次 `HONEYGUI_LIB_SIM`，最后按仓库布局推。
- * 打包进 DSH 插件后布局变了，所以必须能由调用方指定。
+ * 仿真工具链（lib/sim）位置：`--lib-sim` 优先，其次 `HONEYGUI_LIB_SIM`，
+ * 最后从产物所在目录逐级向上找（out/ 与 dist/generate-tool/ 的层级不同）。
  */
 function resolveLibSimPath(): string {
     const explicit = flagValue('--lib-sim') ?? process.env.HONEYGUI_LIB_SIM;
-    return path.resolve(explicit ?? path.join(__dirname, '..', '..', '..', 'lib', 'sim'));
+    if (explicit) {
+        return path.resolve(explicit);
+    }
+    for (let dir = __dirname; ; dir = path.dirname(dir)) {
+        const candidate = path.join(dir, 'lib', 'sim');
+        if (fs.existsSync(path.join(candidate, 'win32_sim'))) {
+            return candidate;
+        }
+        if (path.dirname(dir) === dir) {
+            return path.resolve(__dirname, '..', 'lib', 'sim');
+        }
+    }
 }
 
 /** BuildCore 的日志接口；--quiet 时只保留错误 */
@@ -332,6 +343,19 @@ async function main(): Promise<void> {
     /** 编译：走与 VS Code 仿真相同的 BuildCore + SCons 链路 */
     const doBuild = hasFlag('--build');
 
+    if (doBuild) {
+        if (targetEngine !== 'honeygui') {
+            fail('--build 目前只支持 honeygui 引擎（LVGL 走 lvgl-pc 的 CMake 工程）');
+        }
+        if (!doAssets) {
+            fail('--build 需要先转换资源：去掉 --no-romfs 再试');
+        }
+        const libSim = resolveLibSimPath();
+        if (!fs.existsSync(path.join(libSim, 'win32_sim'))) {
+            fail(`找不到仿真脚手架 ${path.join(libSim, 'win32_sim')}；用 --lib-sim 指定 lib/sim 目录`);
+        }
+    }
+
     // 每次只做一步，进度按实际执行的步骤编号
     const steps = 1 + (doCode ? 1 : 0) + (doAssets ? 1 : 0) + (doBuild ? 1 : 0);
     let step = 0;
@@ -393,6 +417,10 @@ async function main(): Promise<void> {
         // setupBuildDir 只是给编译用的脚手架（win32_sim / main.c / SConscript），
         // convertAssets 自己会建 build/ 与 build/assets，不编译就不必复制这些。
         const core = new BuildCore(projectRoot, resolveLibSimPath(), config, new CliLogger(quiet));
+        if (doBuild) {
+            // 必须先于资源转换：build/ 不完整时 setupBuildDir 会清空整个目录
+            await core.setupBuildDir();
+        }
         await core.convertAssets();
         report.assets = { durationMs: Date.now() - assetsStarted, artifacts: collectArtifacts(projectRoot) };
         emit(`  完成, ${Date.now() - assetsStarted} ms`);
@@ -400,22 +428,11 @@ async function main(): Promise<void> {
     }
 
     if (doBuild) {
-        if (targetEngine !== 'honeygui') {
-            fail('--build 目前只支持 honeygui 引擎（LVGL 走 lvgl-pc 的 CMake 工程）');
-        }
-        if (!doAssets) {
-            fail('--build 需要先转换资源：去掉 --no-romfs 再试');
-        }
         const buildStarted = Date.now();
         emit(`[${++step}/${steps}] 编译（scons）...`);
-        const libSim = resolveLibSimPath();
-        if (!fs.existsSync(path.join(libSim, 'win32_sim'))) {
-            fail(`找不到仿真脚手架 ${path.join(libSim, 'win32_sim')}；用 --lib-sim 指定 lib/sim 目录`);
-        }
-        const core = new BuildCore(projectRoot, libSim, config, new CliLogger(quiet));
+        const core = new BuildCore(projectRoot, resolveLibSimPath(), config, new CliLogger(quiet));
         let compileError: unknown;
         try {
-            await core.setupBuildDir();
             await core.copyGeneratedCode();
             await core.compile();
         } catch (error) {
