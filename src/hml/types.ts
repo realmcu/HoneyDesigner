@@ -236,6 +236,8 @@ export interface RawHmlChild {
   kind: 'comment' | 'element';
   /** 原始 XML 文本（含缩进前的正文，序列化时按所在层级补齐缩进） */
   xml: string;
+  /** 原本位于 <events> 末尾；组件仍有事件时写回 <events> 内，否则写在组件下 */
+  inEvents?: boolean;
 }
 
 /**
@@ -282,6 +284,8 @@ export interface View {
 export interface Document {
   meta: Meta;
   view: View;
+  /** <hml> 之前的文件头注释，原样写回 */
+  headerComments?: RawHmlChild[];
   /** hml 根元素下的注释、view 之外的未知元素，原样写回 */
   rawChildren?: RawHmlChild[];
 }

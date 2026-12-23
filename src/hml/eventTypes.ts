@@ -1,6 +1,7 @@
 /**
  * Event-Action 系统类型定义
  */
+import type { RawHmlChild } from './types';
 
 // ============ 事件类型 ============
 
@@ -61,6 +62,10 @@ export interface Action {
     timerIndex?: number;     // 定时器索引（如果有多个定时器）
     action: 'start' | 'stop'; // 每个定时器的动作
   }>;
+  /** 设计器不认识的属性，保存时原样写回 */
+  extraAttributes?: Record<string, string>;
+  /** 位于本动作之前的注释 / 未知标签，保存时写回原位 */
+  leadingRaw?: RawHmlChild[];
 }
 
 // ============ 事件配置 ============
@@ -72,6 +77,12 @@ export interface EventConfig {
   actions: Action[];
   checkReleaseArea?: boolean; // 抬起区域检测（仅 onTouchUp 事件）
   keyName?: string;          // 按键名（仅 onKeyShortPress 和 onKeyLongPress 事件需要）
+  /** 设计器不认识的属性，保存时原样写回 */
+  extraAttributes?: Record<string, string>;
+  /** 位于本事件之前的注释 / 未知标签，保存时写回原位 */
+  leadingRaw?: RawHmlChild[];
+  /** 本事件内最后一个动作之后的注释 / 未知标签 */
+  trailingRaw?: RawHmlChild[];
 }
 
 // ============ 组件支持的事件映射 ============

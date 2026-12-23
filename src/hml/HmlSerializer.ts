@@ -141,6 +141,7 @@ export class HmlSerializer {
         }
 
         let hmlContent = '<?xml version="1.0" encoding="UTF-8"?>' + '\n';
+        hmlContent += this._serializeRawChildren(document.headerComments, 0);
         hmlContent += '<hml>' + '\n';
 
         // 序列化meta部分
@@ -388,6 +389,7 @@ export class HmlSerializer {
                 componentContent += indent + '    <events>' + '\n';
                 component.eventConfigs!.forEach(eventConfig => {
                     const eventIndent = indent + '        ';
+                    componentContent += this._serializeRawChildren(eventConfig.leadingRaw, indentLevel + 2);
                     let eventAttrs = 'type="' + eventConfig.type + '"';
                     if (eventConfig.type === 'onMessage' && eventConfig.message) {
                         eventAttrs += ' message="' + this._escapeXmlValue(eventConfig.message) + '"';
@@ -404,10 +406,14 @@ export class HmlSerializer {
                         eventAttrs += ' keyName="' + this._escapeXmlValue(eventConfig.keyName) + '"';
                     }
 
-                    if (eventConfig.actions && eventConfig.actions.length > 0) {
+                    eventAttrs += this._serializeExtraAttributes(eventConfig.extraAttributes);
+
+                    const hasActions = eventConfig.actions && eventConfig.actions.length > 0;
+                    if (hasActions || (eventConfig.trailingRaw && eventConfig.trailingRaw.length > 0)) {
                         componentContent += eventIndent + '<event ' + eventAttrs + '>\n';
-                        eventConfig.actions.forEach(action => {
+                        (eventConfig.actions || []).forEach(action => {
                             const actionIndent = eventIndent + '    ';
+                            componentContent += this._serializeRawChildren(action.leadingRaw, indentLevel + 3);
                             let actionAttrs = 'type="' + action.type + '"';
                             if (action.target) actionAttrs += ' target="' + this._escapeXmlValue(action.target) + '"';
                             if (action.message) actionAttrs += ' message="' + this._escapeXmlValue(action.message) + '"';
@@ -420,13 +426,17 @@ export class HmlSerializer {
                             if (action.type === 'controlTimer' && action.timerTargets && action.timerTargets.length > 0) {
                                 actionAttrs += ' timerTargets="' + this._escapeXmlValue(JSON.stringify(action.timerTargets)) + '"';
                             }
+                            actionAttrs += this._serializeExtraAttributes(action.extraAttributes);
                             componentContent += actionIndent + '<action ' + actionAttrs + ' />\n';
                         });
+                        componentContent += this._serializeRawChildren(eventConfig.trailingRaw, indentLevel + 3);
                         componentContent += eventIndent + '</event>\n';
                     } else {
                         componentContent += eventIndent + '<event ' + eventAttrs + ' />\n';
                     }
                 });
+                componentContent += this._serializeRawChildren(
+                    component.rawChildren?.filter(child => child.inEvents), indentLevel + 2);
                 componentContent += indent + '    </events>' + '\n';
             }
 
@@ -476,7 +486,9 @@ export class HmlSerializer {
             }
 
             // 注释 / 未知子标签原样写回
-            componentContent += this._serializeRawChildren(component.rawChildren, indentLevel + 1);
+            componentContent += this._serializeRawChildren(
+                hasEventConfigs ? component.rawChildren?.filter(child => !child.inEvents) : component.rawChildren,
+                indentLevel + 1);
 
             componentContent += indent + '</' + component.type + '>' + '\n';
         } else {
@@ -496,6 +508,13 @@ export class HmlSerializer {
         }
         const indent = ' '.repeat(indentLevel * 4);
         return children.map(child => indent + child.xml + '\n').join('');
+    }
+
+    /** 写回 <event> / <action> 上设计器不认识的属性 */
+    private _serializeExtraAttributes(attributes: Record<string, string> | undefined): string {
+        return Object.entries(attributes ?? {})
+            .map(([name, value]) => ' ' + name + '="' + this._escapeXmlValue(value) + '"')
+            .join('');
     }
 
     /**

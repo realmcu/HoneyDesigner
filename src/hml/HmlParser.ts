@@ -157,7 +157,19 @@ export class HmlParser {
         .map((item: any) => this._rawChildFromOrdered(item))
         .filter((child: RawHmlChild | undefined): child is RawHmlChild => child !== undefined);
 
-      return rawChildren.length > 0 ? { meta, view, rawChildren } : { meta, view };
+      const rootIndex = parsedOrdered.findIndex((item: any) => item.hml);
+      const headerComments = parsedOrdered
+        .slice(0, rootIndex)
+        .filter((item: any) => this._orderedTagName(item) === '#comment')
+        .map((item: any) => this._rawChildFromOrdered(item))
+        .filter((child: RawHmlChild | undefined): child is RawHmlChild => child !== undefined);
+
+      return {
+        meta,
+        view,
+        ...(headerComments.length > 0 ? { headerComments } : {}),
+        ...(rawChildren.length > 0 ? { rawChildren } : {}),
+      };
     } catch (error) {
       throw new Error(`HML parsing failed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -576,7 +588,7 @@ export class HmlParser {
     }
 
     // 解析事件配置
-    const eventConfigs = this._parseEventConfigsOrdered(children);
+    const { eventConfigs, trailingRaw } = this._parseEventConfigsOrdered(children);
 
     // 创建组件
     const component: Component = {
@@ -604,6 +616,7 @@ export class HmlParser {
     // 递归解析子组件（保持顺序）；子标签里的注释与未知标签原样保留
     const rawChildren: RawHmlChild[] = [];
     component.children = this._parseChildrenOrdered(children, componentMap, componentId, rawChildren);
+    rawChildren.push(...trailingRaw);
     if (rawChildren.length > 0) {
       component.rawChildren = rawChildren;
     }
@@ -689,33 +702,69 @@ export class HmlParser {
     return rawChildren;
   }
 
+  /** <event> / <action> 中由设计器管理的属性，其余的存入 extraAttributes */
+  private static readonly EVENT_ATTRIBUTES: ReadonlySet<string> = new Set([
+    'type', 'message', 'handler', 'checkReleaseArea', 'keyName',
+  ]);
+  private static readonly ACTION_ATTRIBUTES: ReadonlySet<string> = new Set([
+    'type', 'target', 'message', 'functionName', 'switchOutStyle', 'switchInStyle', 'timerTargets',
+  ]);
+
+  private _collectExtraAttributes(
+    attributes: Record<string, any>,
+    knownAttributes: ReadonlySet<string>,
+  ): Record<string, string> | undefined {
+    const extra = Object.entries(attributes)
+      .filter(([name]) => !knownAttributes.has(name))
+      .map(([name, value]) => [name, String(value)]);
+    return extra.length > 0 ? Object.fromEntries(extra) : undefined;
+  }
+
   /**
-   * 解析事件配置（保持顺序版本）
+   * 解析事件配置（保持顺序版本）。
+   * 注释与未知标签挂在其后的事件 / 动作上；<events> 末尾的放在 trailingRaw 中返回。
    */
-  private _parseEventConfigsOrdered(children: any[]): EventConfig[] | undefined {
-    if (!Array.isArray(children)) return undefined;
+  private _parseEventConfigsOrdered(
+    children: any[],
+  ): { eventConfigs: EventConfig[] | undefined; trailingRaw: RawHmlChild[] } {
+    const none = { eventConfigs: undefined, trailingRaw: [] };
+    if (!Array.isArray(children)) return none;
 
     // 找到 events 元素
     const eventsElement = children.find((item: any) => item.events);
-    if (!eventsElement || !eventsElement.events) return undefined;
+    if (!eventsElement || !eventsElement.events) return none;
 
     const eventConfigs: EventConfig[] = [];
     const eventElements = eventsElement.events;
 
-    if (!Array.isArray(eventElements)) return undefined;
+    if (!Array.isArray(eventElements)) return none;
+
+    let pendingRaw: RawHmlChild[] = [];
 
     eventElements.forEach((eventEl: any) => {
-      if (!eventEl.event) return;
-
       const rawAttrs = eventEl[':@'] || {};
       const attrs = this._normalizeAttributes(rawAttrs);
       const eventType = attrs.type as EventType;
-      if (!eventType) return;
+      if (!eventEl.event || !eventType) {
+        const raw = this._rawChildFromOrdered(eventEl);
+        if (raw) pendingRaw.push(raw);
+        return;
+      }
 
       const eventConfig: EventConfig = {
         type: eventType,
         actions: [],
       };
+
+      if (pendingRaw.length > 0) {
+        eventConfig.leadingRaw = pendingRaw;
+        pendingRaw = [];
+      }
+
+      const extraAttributes = this._collectExtraAttributes(attrs, HmlParser.EVENT_ATTRIBUTES);
+      if (extraAttributes) {
+        eventConfig.extraAttributes = extraAttributes;
+      }
 
       if (eventType === 'onMessage' && attrs.message) {
         eventConfig.message = attrs.message;
@@ -738,14 +787,30 @@ export class HmlParser {
       // 解析动作
       const actionElements = eventEl.event;
       if (Array.isArray(actionElements)) {
+        let pendingActionRaw: RawHmlChild[] = [];
+
         actionElements.forEach((actionEl: any) => {
-          if (!actionEl.action) return;
-          
+          if (!actionEl.action) {
+            const raw = this._rawChildFromOrdered(actionEl);
+            if (raw) pendingActionRaw.push(raw);
+            return;
+          }
+
           const rawActionAttrs = actionEl[':@'] || {};
           const actionAttrs = this._normalizeAttributes(rawActionAttrs);
           const action: Action = {
             type: actionAttrs.type as ActionType,
           };
+
+          if (pendingActionRaw.length > 0) {
+            action.leadingRaw = pendingActionRaw;
+            pendingActionRaw = [];
+          }
+
+          const extraActionAttributes = this._collectExtraAttributes(actionAttrs, HmlParser.ACTION_ATTRIBUTES);
+          if (extraActionAttributes) {
+            action.extraAttributes = extraActionAttributes;
+          }
 
           if (actionAttrs.target) action.target = actionAttrs.target;
           if (actionAttrs.message) action.message = actionAttrs.message;
@@ -764,12 +829,19 @@ export class HmlParser {
 
           eventConfig.actions.push(action);
         });
+
+        if (pendingActionRaw.length > 0) {
+          eventConfig.trailingRaw = pendingActionRaw;
+        }
       }
 
       eventConfigs.push(eventConfig);
     });
 
-    return eventConfigs.length > 0 ? eventConfigs : undefined;
+    return {
+      eventConfigs: eventConfigs.length > 0 ? eventConfigs : undefined,
+      trailingRaw: pendingRaw.map(raw => ({ ...raw, inEvents: true })),
+    };
   }
 
   /**

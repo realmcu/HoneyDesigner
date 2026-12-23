@@ -347,7 +347,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({ component, onUpdate })
         <div className="action-header">
           <select
             value={action.type}
-            onChange={(e) => handleActionUpdate(eventIndex, actionIndex, { type: e.target.value as ActionType })}
+            onChange={(e) => handleActionUpdate(eventIndex, actionIndex, { type: e.target.value as ActionType, extraAttributes: undefined })}
             className="action-type-select"
           >
             <option value="switchView" 
