@@ -75,11 +75,16 @@ typedef struct gui_dispdev
     void (*lcd_init)(void);
     void (*lcd_power_on)(void);
     void (*lcd_power_off)(void);
+    void (*lcd_set_brightness)(uint8_t percent);
     void (*lcd_draw_sync)(void);
     uint8_t *lcd_gram;
     uint32_t frame_count;
     bool draw_fb_measure_enable;
     bool cache_need_clean;
+    /* Sections without dirty regions are skipped, so the first and last ones
+     * drawn in a frame are not always section 0 and section_total - 1. */
+    bool section_first;
+    bool section_last;
 } gui_dispdev_t;
 /* gui_dispdev struct define end */
 
