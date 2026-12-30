@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { Component } from '../types';
 import { getAbsolutePosition } from '../utils/componentUtils';
 import { ResizeHandles, ResizeDirection } from './ResizeHandles';
+import {
+  getModel3DBoundsSnapshot,
+  subscribeModel3DBounds,
+} from '../utils/model3DBounds';
 
 /** 画布上可直接拖拽手柄修改尺寸的组件类型，与 DesignerCanvas 保持一致 */
 const RESIZABLE_TYPES: Component['type'][] = ['hg_label', 'hg_rect', 'hg_circle', 'hg_arc', 'hg_progress'];
@@ -38,6 +42,12 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
   dragging,
   onResizeStart,
 }) => {
+  const model3DBounds = useSyncExternalStore(
+    subscribeModel3DBounds,
+    getModel3DBoundsSnapshot,
+    getModel3DBoundsSnapshot,
+  );
+
   if (dragging) {
     return null;
   }
@@ -59,6 +69,14 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
         }
 
         const abs = getAbsolutePosition(comp, components);
+        const modelBounds = comp.type === 'hg_3d' ? model3DBounds.get(comp.id) : undefined;
+        // 3D 控件的布局矩形是整个 WebGL 视口；选中框和移动手柄改用实际投影的模型范围。
+        const bounds = modelBounds || {
+          x: 0,
+          y: 0,
+          width: comp.position.width,
+          height: comp.position.height,
+        };
         const isPrimary = id === handleOwnerId;
         const showHandles = isPrimary
           && RESIZABLE_TYPES.includes(comp.type)
@@ -69,20 +87,20 @@ export const SelectionOverlay: React.FC<SelectionOverlayProps> = ({
             <div
               className={`selection-overlay-box${comp.locked ? ' locked' : ''}${isPrimary ? '' : ' secondary'}`}
               style={{
-                left: abs.x,
-                top: abs.y,
-                width: comp.position.width,
-                height: comp.position.height,
+                left: abs.x + bounds.x,
+                top: abs.y + bounds.y,
+                width: bounds.width,
+                height: bounds.height,
               }}
             />
             {showHandles && (
               <div
                 className="selection-overlay-handles"
                 style={{
-                  left: abs.x,
-                  top: abs.y,
-                  width: comp.position.width,
-                  height: comp.position.height,
+                  left: abs.x + bounds.x,
+                  top: abs.y + bounds.y,
+                  width: bounds.width,
+                  height: bounds.height,
                 }}
               >
                 <ResizeHandles

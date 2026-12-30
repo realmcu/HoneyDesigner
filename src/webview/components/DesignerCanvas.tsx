@@ -1,8 +1,9 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { useDesignerStore } from '../store';
 import { beginHistoryGesture, endHistoryGesture } from '../store/history';
 import { Component } from '../types';
 import { useCanvasZoom } from '../hooks/useCanvasZoom';
+import { use3DTransformShortcuts } from '../hooks/use3DTransformShortcuts';
 import { useCanvasDrag } from '../hooks/useCanvasDrag';
 import { useContextMenu } from '../hooks/useContextMenu';
 import { useComponentResize } from '../hooks/useComponentResize';
@@ -20,6 +21,10 @@ import { resolveClickTarget } from '../utils/canvasSelection';
 import { fromCanvasEvent, getCanvasCoordinates } from '../utils/canvasCoordinates';
 import { isBlankClick, type BlankPress } from '../utils/blankClick';
 import { SelectionOverlay } from './SelectionOverlay';
+import {
+  getModel3DBoundsSnapshot,
+  subscribeModel3DBounds,
+} from '../utils/model3DBounds';
 import { t } from '../i18n';
 import './DesignerCanvas.css';
 
@@ -46,6 +51,40 @@ function isLazyWidget(widget: unknown): boolean {
     (widget as { $$typeof?: symbol }).$$typeof === REACT_LAZY_TYPE
   );
 }
+
+interface ComponentMoveHandleProps {
+  component: Component;
+  components: Component[];
+  onMoveStart: (e: React.MouseEvent, componentId: string) => void;
+}
+
+/**
+ * 单独的移动手柄订阅者：3D 模型旋转/缩放时只重绘手柄，不让整个画布跟着逐帧重渲染。
+ * 3D 控件的手柄跟随投影后的模型包围框，其余控件仍跟随布局矩形。
+ */
+const ComponentMoveHandle: React.FC<ComponentMoveHandleProps> = ({ component, components, onMoveStart }) => {
+  const model3DBounds = useSyncExternalStore(
+    subscribeModel3DBounds,
+    getModel3DBoundsSnapshot,
+    getModel3DBoundsSnapshot,
+  );
+  const absPos = getAbsolutePosition(component, components);
+  const bounds = (component.type === 'hg_3d' ? model3DBounds.get(component.id) : undefined) || {
+    x: 0,
+    y: 0,
+    width: component.position.width,
+    height: component.position.height,
+  };
+  return (
+    <MoveHandle
+      componentId={component.id}
+      absX={absPos.x + bounds.x}
+      absY={absPos.y + bounds.y}
+      width={bounds.width}
+      onMoveStart={onMoveStart}
+    />
+  );
+};
 
 const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDrop, onDragOver, onCanvasDoubleClick }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,6 +141,7 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
   
   // 使用画布缩放 Hook
   useCanvasZoom(containerRef, zoom, setZoom, canvasOffset, setCanvasOffset);
+  const active3DTransform = use3DTransformShortcuts();
   
   // 使用画布拖拽 Hook
   const {
@@ -878,8 +918,18 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
     );
   };
 
+  const selectedIdsForHint = selectedComponent
+    ? [selectedComponent, ...selectedComponents.filter(id => id !== selectedComponent)]
+    : [...selectedComponents];
+  const uniqueSelectedIdsForHint = [...new Set(selectedIdsForHint)];
+  const selected3DForHint = uniqueSelectedIdsForHint.length === 1
+    ? components.find(c => c.id === uniqueSelectedIdsForHint[0])
+    : undefined;
+  const show3DTransformHint = selected3DForHint?.type === 'hg_3d' && !selected3DForHint.locked;
+
   // 扩展画布区域，使其成为可滚动的大型画布
   return (
+    <div className="designer-canvas-shell">
     <div 
       ref={containerRef}
       className="designer-canvas-container"
@@ -1015,14 +1065,11 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
             return uniqueIds.map(id => {
               const comp = components.find(c => c.id === id);
               if (!comp || comp.locked || comp.type === 'hg_list_item' || draggedComponent) return null;
-              const absPos = getAbsolutePosition(comp, components);
               return (
-                <MoveHandle
+                <ComponentMoveHandle
                   key={`move-${comp.id}`}
-                  componentId={comp.id}
-                  absX={absPos.x}
-                  absY={absPos.y}
-                  width={comp.position.width}
+                  component={comp}
+                  components={components}
                   onMoveStart={handleMoveStart}
                 />
               );
@@ -1118,6 +1165,32 @@ const DesignerCanvas: React.FC<DesignerCanvasProps> = ({ onComponentSelect, onDr
           </div>
         </div>
       )}
+    </div>
+    {(active3DTransform || show3DTransformHint) && (
+      <div
+        className={`canvas-3d-transform-hud${active3DTransform ? ' active' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
+        {active3DTransform ? (
+          <>
+            <div className="canvas-3d-transform-hud-title">
+              {active3DTransform.mode === 'rotate' ? t('Rotate mode') : t('Scale mode')}
+            </div>
+            <div className="canvas-3d-transform-hud-values">
+              {active3DTransform.mode === 'rotate'
+                ? `X ${active3DTransform.rotationX.toFixed(1)}°  Y ${active3DTransform.rotationY.toFixed(1)}°`
+                : `× ${active3DTransform.scale.toFixed(3)}`}
+            </div>
+            <div className="canvas-3d-transform-hud-help">
+              {t('Move mouse to adjust · Click or Enter to confirm · Esc or right-click to cancel')}
+            </div>
+          </>
+        ) : (
+          <div className="canvas-3d-transform-hud-hint">{t('R Rotate · S Scale')}</div>
+        )}
+      </div>
+    )}
     </div>
   );
 };
