@@ -35,7 +35,7 @@
 | | `hg_lottie` | ✅ | ✅ | Lottie 动画 |
 | | `hg_video` | ✅ | ❌ | 本地视频 |
 | | `hg_streaming` | ✅ | ❌ | 视频流（jpeg / msv1 / raw / h264） |
-| | `hg_3d` | ✅ | ❌ | 3D 模型（可设相机） |
+| | `hg_3d` | ✅ | ❌ | 3D 模型（可设相机、视角）；内置立方体/平面/球体/圆柱/圆锥图元，支持点光照与材质预设 |
 | 输入 | `hg_input` `hg_checkbox` `hg_radio` `hg_switch` `hg_slider` `hg_progressbar` | ❌ | ✅ | 表单输入，**只有 LVGL 有**；HG 上要用图片按钮或 `hg_rect` 两态按钮模拟 |
 
 **不存在、不要写**：`hg_canvas`（两种引擎都没实现）、`hg_container`、`hg_grid`、`hg_tab`、`hg_dialog`。

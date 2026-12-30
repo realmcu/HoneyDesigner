@@ -1200,16 +1200,32 @@ LVGL 项目改用 `hg_progressbar`。它是叶子控件，不是容器，也不�
 | 属性 | 类型 | 默认值 | 说明 |
 |-----------|------|---------|-------------|
 | `modelPath` | string | — | 以 `assets/` 开头的模型文件路径 |
+| `modelSource` | enum | `asset` | `asset` = 通过 `modelPath` 使用外部模型；`primitive` = 内置程序化 3D 图元（无需模型文件） |
+| `primitiveType` | enum | `cube` | 内置形状：`cube` / `plane` / `sphere` / `cylinder` / `cone` |
+| `primitiveWidth` / `primitiveHeight` | number | 1.6（平面宽高均为 2.4） | 图元宽度 / 高度；圆柱、圆锥高度默认 1.8 |
+| `primitiveDepth` | number | 1.6 | 立方体深度 |
+| `primitiveRadius` | number | 0.9（圆柱 0.8） | 球体 / 圆柱 / 圆锥半径 |
+| `primitiveSegments` | number | 32 | 球体 / 圆柱 / 圆锥径向分段数（3–64）；8 及以下按棱面着色 |
+| `primitiveRings` | number | 16 | 球体纬向环数（2–64） |
+| `primitiveColor` | color | 按形状 | 基础颜色；默认：立方体 `#1E6BFF`、平面 `#14D8CC`、球体 `#FF2D87`、圆柱 `#FF7A1A`、圆锥 `#12D65A` |
+| `primitiveEmissive` | number | 0 | 自发光强度（0–1），叠加到环境光上；1.0 时没有明暗 |
+| `primitiveMaterial` | enum | `plastic` | 材质预设：`matte`（哑光）/ `plastic`（塑料）/ `metal`（金属），决定环境光、漫反射、高光、锐度 |
+| `primitiveLighting` | boolean | true | 图元逐像素点光源光照；`false` 退回按面平面着色 |
 | `drawType` | enum | L3_DRAW_FRONT_AND_SORT | `L3_DRAW_FRONT_ONLY` / `L3_DRAW_FRONT_AND_BACK` / `L3_DRAW_FRONT_AND_SORT` |
 | `worldX` / `worldY` / `worldZ` | number | 0 / 0 / 30 | 世界坐标位置 |
 | `rotationX` / `rotationY` / `rotationZ` | number | 0 | 旋转（角度） |
 | `scale` | number | 5 | 模型缩放 |
 | `cameraPosX` / `cameraPosY` / `cameraPosZ` | number | 0 | 相机位置 |
 | `cameraLookX` / `cameraLookY` / `cameraLookZ` | number | 0 / 0 / 1 | 相机注视目标 |
+| `cameraFov` | number | 90（新建图元 35） | 垂直视角（度），范围 10–170；代码生成时换算成 Lite3D 参数 |
 
 - **默认尺寸**：400×400
 - **C API (HoneyGUI)**: `gui_lite3d_create`
 - **C API (LVGL)**: `lv_gltf_create`（unsupported——不生成）
+
+当 `modelSource="primitive"` 时，构建阶段会根据这些参数生成描述符 `generated3d/prim_<hash>.bin`，此时忽略 `modelPath`。内置图元目前要求项目未配置 `resourceGroups`（分组资源 ROMFS 挂载尚未包含根 `/generated3d` 路径）。
+
+`primitiveLighting="true"`（默认）时，生成代码会调用 `l3_set_point_light()`，按材质预设传入光照参数，光源位于物体左上前方（视图空间，随 `worldX` / `worldY` / `worldZ` 定位）。圆锥尖端朝上，侧面为平滑法线；球体、圆柱、圆锥在 `primitiveSegments` ≤ 8 时改为棱面着色。
 
 ---
 
@@ -1662,4 +1678,3 @@ HML 解析器将 XML 属性归类到以下几组：
 
 ### 事件属性
 任何以 `on` 为前缀的属性（数据白名单中的属性除外，如 `onCallback`、`offCallback`）。
-

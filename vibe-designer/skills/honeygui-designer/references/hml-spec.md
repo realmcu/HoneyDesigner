@@ -1267,16 +1267,32 @@ Renders a 3D model with camera and transform control.
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `modelPath` | string | — | Model file path starting with `assets/` |
+| `modelSource` | enum | `asset` | `asset` = external model via `modelPath`; `primitive` = built-in procedural 3D primitive (no model file needed) |
+| `primitiveType` | enum | `cube` | Built-in shape: `cube` / `plane` / `sphere` / `cylinder` / `cone` |
+| `primitiveWidth` / `primitiveHeight` | number | 1.6 (plane 2.4 for both) | Primitive width / height; cylinder and cone height defaults to 1.8 |
+| `primitiveDepth` | number | 1.6 | Cube depth |
+| `primitiveRadius` | number | 0.9 (cylinder 0.8) | Sphere / cylinder / cone radius |
+| `primitiveSegments` | number | 32 | Sphere / cylinder / cone radial segment count (3–64); 8 or fewer uses faceted flat shading |
+| `primitiveRings` | number | 16 | Sphere latitude ring count (2–64) |
+| `primitiveColor` | color | per shape | Base color; defaults: cube `#1E6BFF`, plane `#14D8CC`, sphere `#FF2D87`, cylinder `#FF7A1A`, cone `#12D65A` |
+| `primitiveEmissive` | number | 0 | Emissive intensity (0–1), added to ambient light; 1.0 removes all shading |
+| `primitiveMaterial` | enum | `plastic` | Material preset: `matte` / `plastic` / `metal` (ambient, diffuse, specular, shininess) |
+| `primitiveLighting` | boolean | true | Per-pixel point lighting for primitives; `false` falls back to flat per-face shading |
 | `drawType` | enum | L3_DRAW_FRONT_AND_SORT | `L3_DRAW_FRONT_ONLY` / `L3_DRAW_FRONT_AND_BACK` / `L3_DRAW_FRONT_AND_SORT` |
 | `worldX` / `worldY` / `worldZ` | number | 0 / 0 / 30 | World position |
 | `rotationX` / `rotationY` / `rotationZ` | number | 0 | Rotation (degrees) |
 | `scale` | number | 5 | Model scale |
 | `cameraPosX` / `cameraPosY` / `cameraPosZ` | number | 0 | Camera position |
 | `cameraLookX` / `cameraLookY` / `cameraLookZ` | number | 0 / 0 / 1 | Camera look-at target |
+| `cameraFov` | number | 90 (new primitives 35) | Vertical field of view in degrees (10–170); code generation converts it to the Lite3D parameter |
 
 - **Default size**: 400×400
 - **C API (HoneyGUI)**: `gui_lite3d_create`
 - **C API (LVGL)**: `lv_gltf_create` (unsupported — not generated)
+
+When `modelSource="primitive"`, the descriptor (`generated3d/prim_<hash>.bin`) is generated at build time from these parameters; `modelPath` is ignored. Built-in primitives require a project without `resourceGroups` (grouped resource ROMFS mounts do not include the root `/generated3d` path yet).
+
+With `primitiveLighting="true"` (default) the generator calls `l3_set_point_light()` with the material preset values and a light at the upper-left front of the object; the light position follows `worldX` / `worldY` / `worldZ`, so it is specified in view space. Cones stand upright (apex up) with smooth side normals; spheres, cylinders and cones switch to faceted flat shading at `primitiveSegments` ≤ 8.
 
 ---
 
