@@ -1,16 +1,54 @@
-﻿import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ComponentType, ComponentDefinition, PropertyDefinition } from '../types';
 import { t } from '../i18n';
 import { PARTICLE_EFFECT_TYPES } from '../constants/particleEffects';
 import { GEOMETRY_SHADOW_DIRECTIONS } from '../../shared/geometryEffects';
+import {
+  createPrimitive3DData,
+  isPrimitive3DMode,
+  normalizePrimitive3DType,
+  PRIMITIVE_3D_CAMERA_FOV,
+  PRIMITIVE_3D_DEFAULTS,
+  PRIMITIVE_3D_MATERIALS,
+  PRIMITIVE_3D_TYPES,
+  type Primitive3DType,
+} from '../../shared/primitive3d';
 import { useDesignerStore } from '../store';
 import ComponentIcon, { ComponentIconName } from './icons/ComponentIcon';
 import './ComponentLibrary.css';
 
 interface ComponentLibraryProps {
   onComponentDragStart: (type: ComponentType) => void;
-  onCreateComponent?: (type: ComponentType) => void;
+  onCreateComponent?: (type: ComponentType, preset?: any) => void;
 }
+
+const PRIMITIVE_3D_LABELS: Record<Primitive3DType, string> = {
+  cube: 'Cube',
+  plane: 'Plane',
+  sphere: 'Sphere',
+  cylinder: 'Cylinder',
+  cone: 'Cone',
+};
+
+export const PRIMITIVE_3D_ICON_NAMES: Record<Primitive3DType, ComponentIconName> = {
+  cube: 'model-3d',
+  plane: 'primitive-plane',
+  sphere: 'primitive-sphere',
+  cylinder: 'primitive-cylinder',
+  cone: 'primitive-cone',
+};
+
+const primitivePresets = PRIMITIVE_3D_TYPES.map(type => ({
+  type,
+  label: PRIMITIVE_3D_LABELS[type],
+  icon: PRIMITIVE_3D_ICON_NAMES[type],
+  preset: {
+    ...createPrimitive3DData(type),
+    cameraFov: PRIMITIVE_3D_CAMERA_FOV,
+    rotationX: 20,
+    rotationY: 30,
+  },
+}));
 
 /** 文本控件的纵向对齐可选值，BOTTOM 对应 HoneyGUI TEXT_MODE 的 BOT_* / MULTI_BOT_* */
 export const V_ALIGN_OPTIONS = ['TOP', 'MID', 'BOTTOM'];
@@ -469,20 +507,33 @@ const componentDefinitions: ComponentDefinition[] = [
     defaultSize: { width: 400, height: 400 },
     properties: [
       { name: 'modelPath', label: 'Model Path', type: 'string', group: 'data' },
+      { name: 'modelSource', label: 'Model Source', type: 'select', defaultValue: 'asset', options: ['asset', 'primitive'], group: 'data' },
+      { name: 'primitiveType', label: 'Primitive Type', type: 'select', defaultValue: 'cube', options: ['cube', 'plane', 'sphere', 'cylinder', 'cone'], group: 'data' },
+      { name: 'primitiveWidth', label: 'Width', type: 'number', defaultValue: 1.6, group: 'data' },
+      { name: 'primitiveHeight', label: 'Height', type: 'number', defaultValue: 1.6, group: 'data' },
+      { name: 'primitiveDepth', label: 'Depth', type: 'number', defaultValue: 1.6, group: 'data' },
+      { name: 'primitiveRadius', label: 'Radius', type: 'number', defaultValue: 0.9, group: 'data' },
+      { name: 'primitiveSegments', label: 'Segments', type: 'number', defaultValue: PRIMITIVE_3D_DEFAULTS.sphere.segments, group: 'data' },
+      { name: 'primitiveRings', label: 'Rings', type: 'number', defaultValue: PRIMITIVE_3D_DEFAULTS.sphere.rings, group: 'data' },
+      { name: 'primitiveColor', label: 'Color', type: 'color', defaultValue: PRIMITIVE_3D_DEFAULTS.cube.color, group: 'data' },
+      { name: 'primitiveEmissive', label: 'Emissive', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'primitiveMaterial', label: 'Material', type: 'select', defaultValue: PRIMITIVE_3D_DEFAULTS.cube.material, options: [...PRIMITIVE_3D_MATERIALS], group: 'data' },
+      { name: 'primitiveLighting', label: 'Lighting', type: 'boolean', defaultValue: true, group: 'data' },
       { name: 'drawType', label: 'Draw Type', type: 'select', defaultValue: 'L3_DRAW_FRONT_AND_SORT', options: ['L3_DRAW_FRONT_ONLY', 'L3_DRAW_FRONT_AND_BACK', 'L3_DRAW_FRONT_AND_SORT'], group: 'data' },
-      { name: 'worldX', label: 'World X', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'worldY', label: 'World Y', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'worldZ', label: 'World Z', type: 'number', defaultValue: 30, group: 'style' },
-      { name: 'rotationX', label: 'Rotation X', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'rotationY', label: 'Rotation Y', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'rotationZ', label: 'Rotation Z', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'scale', label: 'Scale', type: 'number', defaultValue: 5, group: 'style' },
-      { name: 'cameraPosX', label: 'Camera X', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'cameraPosY', label: 'Camera Y', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'cameraPosZ', label: 'Camera Z', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'cameraLookX', label: 'Look At X', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'cameraLookY', label: 'Look At Y', type: 'number', defaultValue: 0, group: 'style' },
-      { name: 'cameraLookZ', label: 'Look At Z', type: 'number', defaultValue: 1, group: 'style' },
+      { name: 'worldX', label: 'World X', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'worldY', label: 'World Y', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'worldZ', label: 'World Z', type: 'number', defaultValue: 30, group: 'data' },
+      { name: 'rotationX', label: 'Rotation X', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'rotationY', label: 'Rotation Y', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'rotationZ', label: 'Rotation Z', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'scale', label: 'Scale', type: 'number', defaultValue: 5, group: 'data' },
+      { name: 'cameraPosX', label: 'Camera X', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'cameraPosY', label: 'Camera Y', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'cameraPosZ', label: 'Camera Z', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'cameraLookX', label: 'Look At X', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'cameraLookY', label: 'Look At Y', type: 'number', defaultValue: 0, group: 'data' },
+      { name: 'cameraLookZ', label: 'Look At Z', type: 'number', defaultValue: 1, group: 'data' },
+      { name: 'cameraFov', label: 'Camera FOV', type: 'number', defaultValue: 90, group: 'data' },
     ],
   },
   {
@@ -676,6 +727,17 @@ const componentIconMap: Record<string, ComponentIconName> = componentDefinitions
 // 添加不在组件库中显示但需要图标的组件
 componentIconMap['hg_list_item'] = 'list-item';
 
+/** 3D 组件按当前图元类型取图标，其余组件继续按类型映射 */
+export function getComponentIconName(component: { type: string; data?: Record<string, any> }): ComponentIconName {
+  if (component.type === 'hg_3d' && isPrimitive3DMode(component.data)) {
+    const primitiveType = normalizePrimitive3DType(component.data?.primitiveType);
+    if (primitiveType) {
+      return PRIMITIVE_3D_ICON_NAMES[primitiveType];
+    }
+  }
+  return componentIconMap[component.type];
+}
+
 const ComponentLibrary: React.FC<ComponentLibraryProps> = ({ onComponentDragStart, onCreateComponent }) => {
   const projectConfig = useDesignerStore(state => state.projectConfig);
   const targetEngine = projectConfig?.targetEngine || 'honeygui';
@@ -703,8 +765,11 @@ const ComponentLibrary: React.FC<ComponentLibraryProps> = ({ onComponentDragStar
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [contextMenu.visible]);
 
-  const handleDragStart = (e: React.DragEvent, type: ComponentType) => {
+  const handleDragStart = (e: React.DragEvent, type: ComponentType, preset?: any) => {
     e.dataTransfer.setData('component-type', type);
+    if (preset) {
+      e.dataTransfer.setData('component-preset', JSON.stringify(preset));
+    }
     onComponentDragStart(type);
   };
 
@@ -794,6 +859,22 @@ const ComponentLibrary: React.FC<ComponentLibraryProps> = ({ onComponentDragStar
                       </div>
                       <div className="component-name">{t(component.name as any)}</div>
                     </div>
+                    ))}
+                  {category.name === 'Multimedia' && components.some(c => c.type === 'hg_3d') &&
+                    primitivePresets.map(preset => (
+                      <div
+                        key={`primitive-${preset.type}`}
+                        className="component-item"
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, 'hg_3d', preset.preset)}
+                        onClick={() => onCreateComponent?.('hg_3d', preset.preset)}
+                        title={t(preset.label as any)}
+                      >
+                        <div className="component-icon">
+                          <ComponentIcon name={preset.icon} size={24} />
+                        </div>
+                        <div className="component-name">{t(preset.label as any)}</div>
+                      </div>
                     ))}
                 </div>
               )}

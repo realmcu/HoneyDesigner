@@ -683,6 +683,15 @@ const App: React.FC<AppProps> = ({ embed = false }) => {
       if (DEBUG_DROP) console.log('[拖放] 没有组件类型，退出');
       return;
     }
+    let componentPreset: Record<string, any> | undefined;
+    const componentPresetRaw = e.dataTransfer.getData('component-preset');
+    if (componentPresetRaw) {
+      try {
+        componentPreset = JSON.parse(componentPresetRaw);
+      } catch (error) {
+        console.warn('[拖放] 忽略无效的 component-preset:', error);
+      }
+    }
 
     const componentDef = componentDefinitions.find(def => def.type === componentType);
     if (!componentDef) {
@@ -900,6 +909,10 @@ const App: React.FC<AppProps> = ({ embed = false }) => {
       .forEach(prop => {
         defaultData[prop.name] = prop.defaultValue;
       });
+
+    if (componentPreset) {
+      Object.assign(defaultData, componentPreset);
+    }
 
     // 创建新组件对象
     const newComponent: Component = {

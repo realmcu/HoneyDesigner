@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useDesignerStore } from '../store';
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, Unlock, AlertTriangle } from 'lucide-react';
-import { componentIconMap } from './ComponentLibrary';
+import { getComponentIconName } from './ComponentLibrary';
 import ComponentIcon from './icons/ComponentIcon';
 import { findComponentsWithBrokenRefs } from '../utils/componentUtils';
 import { t } from '../i18n';
@@ -348,8 +348,7 @@ const ComponentTreeNode: React.FC<ComponentTreeNodeProps> = ({ componentId, leve
 
   // 获取组件图标名（缺失时由 ComponentIcon 回落到占位图标）
   const getComponentIcon = () => {
-    // 使用组件库中定义的图标
-    return componentIconMap[component.type];
+    return getComponentIconName(component);
   };
 
   // 获取组件显示名称（使用 id，与属性面板 Name 字段一致）
@@ -782,7 +781,7 @@ const ComponentTree: React.FC<{ onContextMenu?: (e: React.MouseEvent, componentI
                 const p = components.find(c => c.id === pid);
                 pid = p?.parent || null;
               }
-              const icon = componentIconMap[comp.type];
+              const icon = getComponentIconName(comp);
               return (
                 <div
                   key={parentId}

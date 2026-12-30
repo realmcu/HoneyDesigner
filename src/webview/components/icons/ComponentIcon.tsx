@@ -146,6 +146,36 @@ const LottieIcon: IconComponent = (props) => (
   </svg>
 );
 
+/** 3D 基础图元：平面、球体、圆柱、圆锥各自使用对应轮廓，避免全部复用立方体图标 */
+const PrimitivePlaneIcon: IconComponent = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M3.5 17 9 7h11.5l-5.5 10Z" />
+  </svg>
+);
+
+const PrimitiveSphereIcon: IconComponent = (props) => (
+  <svg {...svgProps(props)}>
+    <circle cx="12" cy="12" r="9" />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <path d="M3 12h18" />
+  </svg>
+);
+
+const PrimitiveCylinderIcon: IconComponent = (props) => (
+  <svg {...svgProps(props)}>
+    <ellipse cx="12" cy="6.5" rx="7" ry="2.8" />
+    <path d="M5 6.5v11c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-11" />
+  </svg>
+);
+
+const PrimitiveConeIcon: IconComponent = (props) => (
+  <svg {...svgProps(props)}>
+    <path d="M12 3 4.5 17.5" />
+    <path d="M12 3 19.5 17.5" />
+    <ellipse cx="12" cy="17.5" rx="7.5" ry="3" />
+  </svg>
+);
+
 /** 双态按钮变体：圆角矩形右半填充，表达 on / off 两态 */
 const DualStateIcon: IconComponent = (props) => (
   <svg {...svgProps(props)}>
@@ -175,6 +205,10 @@ const ICONS: Record<ComponentIconName, IconComponent> = {
   'streaming': RadioIcon,
   'gif': ImagePlayIcon,
   'model-3d': BoxIcon,
+  'primitive-plane': PrimitivePlaneIcon,
+  'primitive-sphere': PrimitiveSphereIcon,
+  'primitive-cylinder': PrimitiveCylinderIcon,
+  'primitive-cone': PrimitiveConeIcon,
   'arc': ArcIcon,
   'circle': CircleIcon,
   'rect': RectangleHorizontalIcon,
