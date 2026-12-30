@@ -11,7 +11,11 @@ export class GLTFConverter {
     convert(gltfPath: string, binPath: string, txtPath: string, outputDir?: string): void {
         const parser = new GLTFParser();
         const model = parser.parse(gltfPath, outputDir);
+        this.writeModel(model, binPath, txtPath);
+    }
 
+    /** Write an already parsed / procedurally built model as a g3m descriptor. */
+    writeModel(model: GLTFModel, binPath: string, txtPath?: string): void {
         // 创建 data blob
         const blob = new DataBlob();
 
@@ -113,7 +117,9 @@ export class GLTFConverter {
         }
 
         fs.writeFileSync(binPath, output);
-        this.binaryToTxtArray(output, txtPath);
+        if (txtPath) {
+            this.binaryToTxtArray(output, txtPath);
+        }
     }
 
     private packHeader(model: GLTFModel, offsets: any, dataBlobSize: number): Buffer {

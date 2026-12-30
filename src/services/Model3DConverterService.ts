@@ -2,6 +2,12 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { OBJConverter } from '../../tools/model-converter/obj-converter';
 import { GLTFConverter } from '../../tools/model-converter/gltf-converter';
+import type { GLTFModel } from '../../tools/model-converter/gltf-parser';
+import {
+    buildPrimitive3DGeometry,
+    getPrimitive3DSpec,
+    parsePrimitive3DColor,
+} from '../shared/primitive3d';
 
 export interface Model3DConvertResult {
     success: boolean;
@@ -83,6 +89,65 @@ export class Model3DConverterService {
             return { success: true, inputPath, outputPath };
         } catch (error: any) {
             return { success: false, inputPath, outputPath, error: error.message };
+        }
+    }
+
+    /**
+     * Build a g3m descriptor for a built-in 3D primitive without an external
+     * .obj / .gltf source file. Vertices use HoneyGUI's raw coordinate
+     * convention (Y down, default-facing side -Z); the Three.js preview applies
+     * the same axis mapping as external models.
+     */
+    async convertPrimitive(data: Record<string, unknown>, outputPath: string): Promise<Model3DConvertResult> {
+        try {
+            const spec = getPrimitive3DSpec(data);
+            const geometry = buildPrimitive3DGeometry(spec);
+            const triangles = geometry.triangles.map((triangle) => ({
+                vertices: triangle.vertices.map((vertex) => ({
+                    pos: vertex.pos,
+                    normal: vertex.normal,
+                    texcoord: vertex.texcoord,
+                    joints: [0, 0, 0, 0],
+                    weights: [0, 0, 0, 0],
+                })) as [
+                    { pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number }; texcoord: { x: number; y: number }; joints: number[]; weights: number[] },
+                    { pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number }; texcoord: { x: number; y: number }; joints: number[]; weights: number[] },
+                    { pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number }; texcoord: { x: number; y: number }; joints: number[]; weights: number[] },
+                ],
+            }));
+            if (triangles.length === 0) {
+                return { success: false, inputPath: `primitive:${spec.type}`, outputPath, error: 'Primitive produced no geometry' };
+            }
+
+            const model: GLTFModel = {
+                sceneRootIndices: [0],
+                nodes: [{
+                    translation: [0, 0, 0],
+                    rotation: [0, 0, 0, 1],
+                    scale: [1, 1, 1],
+                    meshIndex: 0,
+                    parentIndex: -1,
+                    childrenIndices: [],
+                    skinIndex: -1,
+                }],
+                meshes: [{ primitives: [{ materialIndex: 0, triangles }] }],
+                materials: [{
+                    baseColor: parsePrimitive3DColor(spec.color),
+                    textureData: null,
+                    emissive: spec.emissive,
+                }],
+                skins: [],
+                animations: [],
+            };
+
+            const outputDir = path.dirname(outputPath);
+            if (!fs.existsSync(outputDir)) {
+                fs.mkdirSync(outputDir, { recursive: true });
+            }
+            this.gltfConverter.writeModel(model, outputPath);
+            return { success: true, inputPath: `primitive:${spec.type}`, outputPath };
+        } catch (error: any) {
+            return { success: false, inputPath: 'primitive', outputPath, error: error.message };
         }
     }
 

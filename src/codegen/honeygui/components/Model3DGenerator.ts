@@ -4,17 +4,50 @@
 import { Component } from '../../../hml/types';
 import { ComponentCodeGenerator, GeneratorContext } from './ComponentGenerator';
 import { cLiteral } from '../../cLiteral';
+import {
+  get3DCameraFov,
+  getPrimitive3DLightState,
+  getPrimitive3DVfsPath,
+  isPrimitive3DMode,
+  toLite3DEngineFov,
+} from '../../../shared/primitive3d';
 
 export class Model3DGenerator implements ComponentCodeGenerator {
+
+  /**
+   * 内置图元的材质光照声明（模型级点光源）。关闭光照时不生成，引擎退回平面着色。
+   */
+  private generateLightDeclaration(component: Component): string {
+    if (!isPrimitive3DMode(component.data)) {
+      return '';
+    }
+    const light = getPrimitive3DLightState(component.data);
+    if (!light.enabled) {
+      return '';
+    }
+    const f = (value: number) => `${value.toFixed(3)}f`;
+    const [lx, ly, lz] = light.position;
+    let code = `// ${component.name} material lighting (${light.material})\n`;
+    code += `static const l3_point_light_t ${component.id}_light = {\n`;
+    code += `    .enabled = true,\n`;
+    code += `    .ambient = ${f(light.ambient)},\n`;
+    code += `    .diffuse = ${f(light.diffuse)},\n`;
+    code += `    .specular = ${f(light.specular)},\n`;
+    code += `    .shininess = ${f(light.shininess)},\n`;
+    code += `    .position = {${f(lx)}, ${f(ly)}, ${f(lz)}},\n`;
+    code += `};\n\n`;
+    return code;
+  }
 
   /**
    * Generate global transform callback and animation update callback
    */
   generateCallbacks(component: Component): string {
+    const isPrimitive = isPrimitive3DMode(component.data);
     const modelPath = component.data?.modelPath || '';
     const ext = modelPath.split('.').pop()?.toLowerCase();
     
-    if (ext !== 'obj' && ext !== 'gltf') {
+    if (!isPrimitive && ext !== 'obj' && ext !== 'gltf') {
       return '';
     }
 
@@ -50,12 +83,13 @@ export class Model3DGenerator implements ComponentCodeGenerator {
       
       // Generate update callback
       code += `static void ${updateCallbackName}(void *param) {\n`;
-      code += `    (void)param;\n`;
-      
       if (touchRotationEnabled) {
-        code += `    touch_info_t *tp = tp_get_info();\n\n`;
-        code += `    if (tp->pressed || tp->pressing) {\n`;
-        
+        // 定时器回调的 param 即 gui_lite3d_t*；触摸旋转只在控件当前屏幕区域内生效，
+        // 区域由模型的屏幕矩形决定（随父容器位置/尺寸移动），避免多个 3D 控件触摸区域重叠。
+        code += `    touch_info_t *tp = tp_get_info();\n`;
+        code += `    l3_model_base_t *model = ((gui_lite3d_t *)param)->model;\n\n`;
+        code += `    if (model != NULL && (tp->pressed || tp->pressing) && l3_model_on_click(model, tp->x, tp->y)) {\n`;
+
         // Generate axis-specific code, ensure correct float format
         const sensitivity = touchRotationSensitivity.toFixed(1);
         if (touchRotationAxis === 'x') {
@@ -65,8 +99,10 @@ export class Model3DGenerator implements ComponentCodeGenerator {
         } else if (touchRotationAxis === 'z') {
           code += `        ${component.id}_rot_angle += tp->deltaX / ${sensitivity}f;\n`;
         }
-        
+
         code += `    }\n`;
+      } else {
+        code += `    (void)param;\n`;
       }
       
       if (autoRotationEnabled) {
@@ -78,8 +114,11 @@ export class Model3DGenerator implements ComponentCodeGenerator {
     }
     
     // Generate global transform callback
+    // Lite3D 的 d = tan(fov / 2)，真实视角需换算成引擎参数（180 - fov）
+    const engineFov = toLite3DEngineFov(get3DCameraFov(component.data));
+    code = this.generateLightDeclaration(component) + code;
     code += `static void ${callbackName}(l3_model_base_t *this) {\n`;
-    code += `    l3_camera_UVN_initialize(&this->camera, l3_4d_point(${cameraPosX}, ${cameraPosY}, ${cameraPosZ}), l3_4d_point(${cameraLookX}, ${cameraLookY}, ${cameraLookZ}), 1, 32767, 90, this->viewPortWidth, this->viewPortHeight);\n`;
+    code += `    l3_camera_UVN_initialize(&this->camera, l3_4d_point(${cameraPosX}, ${cameraPosY}, ${cameraPosZ}), l3_4d_point(${cameraLookX}, ${cameraLookY}, ${cameraLookZ}), 1, 32767, ${engineFov}, this->viewPortWidth, this->viewPortHeight);\n`;
     
     // Get static rotation angles
     const staticRotationX = (component.data?.rotationX as number) ?? 0;
@@ -113,6 +152,7 @@ export class Model3DGenerator implements ComponentCodeGenerator {
     const parentRef = context.getParentRef(component);
     const { x, y, width, height } = component.position;
 
+    const isPrimitive = isPrimitive3DMode(component.data);
     const modelPath = component.data?.modelPath || '';
     const drawType = component.data?.drawType || 'L3_DRAW_FRONT_AND_SORT';
     const ext = modelPath.split('.').pop()?.toLowerCase();
@@ -125,21 +165,30 @@ export class Model3DGenerator implements ComponentCodeGenerator {
 
     let code = '';
 
-    if (ext === 'obj' || ext === 'gltf') {
+    if (isPrimitive || ext === 'obj' || ext === 'gltf') {
       const callbackName = `${component.id}_global_cb`;
       const updateCallbackName = `${component.id}_update_animation`;
 
-      // Convert model file path to bin file path
-      const pathParts = vfsPath.split('/');
-      const fileName = pathParts[pathParts.length - 1];
-      const baseName = fileName.replace(/\.(obj|gltf)$/i, '');
-      const dirPath = pathParts.slice(0, -1).join('/');
+      let binPath: string;
+      if (isPrimitive) {
+        // Built-in primitive descriptors are generated from HML at build time.
+        binPath = getPrimitive3DVfsPath(component.data);
+      } else {
+        // Convert model file path to bin file path
+        const pathParts = vfsPath.split('/');
+        const fileName = pathParts[pathParts.length - 1];
+        const baseName = fileName.replace(/\.(obj|gltf)$/i, '');
+        const dirPath = pathParts.slice(0, -1).join('/');
 
-      const binFileName = ext === 'obj' ? `desc_${baseName}.bin` : `gltf_desc_${baseName}.bin`;
-      const binPath = dirPath ? `${dirPath}/${binFileName}` : `/${binFileName}`;
+        const binFileName = ext === 'obj' ? `desc_${baseName}.bin` : `gltf_desc_${baseName}.bin`;
+        binPath = dirPath ? `${dirPath}/${binFileName}` : `/${binFileName}`;
+      }
 
       code += `${indentStr}l3_model_base_t *${component.id}_model = l3_create_model_fs("${binPath}", ${drawType}, ${x}, ${y}, ${width}, ${height});\n`;
       code += `${indentStr}if (${component.id}_model) {\n`;
+      if (isPrimitive && getPrimitive3DLightState(component.data).enabled) {
+        code += `${indentStr}    l3_set_point_light(${component.id}_model, &${component.id}_light);\n`;
+      }
       code += `${indentStr}    l3_set_global_transform(${component.id}_model, (l3_global_transform_cb)${callbackName});\n`;
       code += `${indentStr}    gui_lite3d_t *${component.id} = gui_lite3d_create(${parentRef}, ${cLiteral(component.name)}, ${component.id}_model, 0, 0, ${width}, ${height});\n`;
       

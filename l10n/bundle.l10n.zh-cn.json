@@ -735,5 +735,8 @@
   "Your version is saved as {0}.": "你的版本已另存为 {0}。",
   "Your version could not be copied aside; it is only kept in the designer.": "你的版本无法另存，只保留在设计器里。",
   "Overwrite With Mine": "用我的版本覆盖",
-  "Load External Version": "加载外部版本"
+  "Load External Version": "加载外部版本",
+  "Built-in 3D primitives are not supported in projects with resource groups yet. Use a project without resource groups or use an external 3D model.": "内置 3D 图元暂不支持资源分组项目，请使用无分组项目或改为外部 3D 模型。",
+  "Failed to generate 3D primitive descriptor: {0}": "生成 3D 图元描述符失败：{0}",
+  "Generated built-in 3D primitive descriptor: {0}": "已生成内置 3D 图元描述符：{0}"
 }

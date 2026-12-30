@@ -24,6 +24,8 @@ import { VERSION as FONT_CONVERTER_VERSION } from '../../tools/font-converter/sr
 import { imageFileHasAlpha } from '../utils/imageAlpha';
 import { loadProjectI18nCatalog } from '../project-i18n/files';
 import { summarizeI18nAutoCharsetForKeys } from '../project-i18n/autoCharset';
+import { HmlController } from '../hml/HmlController';
+import { getPrimitive3DRelativePath, isPrimitive3DMode } from '../shared/primitive3d';
 
 /**
  * romfs 打包前需要清理的文件规则
@@ -406,6 +408,10 @@ Return('objs')
             }
         }
 
+        // 内置 3D 图元没有外部源文件，需要根据 HML 参数在构建时生成描述符。
+        // 必须在打包 ROMFS 之前完成，否则 app_romfs.c/.bin 不包含新文件。
+        await this.generatePrimitive3DDescriptors(outputDir);
+
         // 清理非运行时文件（规则见 ROMFS_CLEANUP_PATTERNS）
         this.cleanupNonRuntimeFiles(outputDir);
 
@@ -415,6 +421,69 @@ Return('objs')
 
         if (options.packRomfs !== false) {
             await this.packRomfs(selected);
+        }
+    }
+
+    /**
+     * 扫描项目 HML，为使用内置图元（modelSource="primitive"）的 hg_3d
+     * 生成 g3m 描述符，按内容 hash 去重写入 build/assets/generated3d。
+     */
+    private async generatePrimitive3DDescriptors(outputDir: string): Promise<void> {
+        const uiDir = path.join(this.projectRoot, 'ui');
+        if (!fs.existsSync(uiDir)) {
+            return;
+        }
+
+        const hmlFiles: string[] = [];
+        const walk = (dir: string): void => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const fullPath = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    walk(fullPath);
+                } else if (entry.name.toLowerCase().endsWith('.hml')) {
+                    hmlFiles.push(fullPath);
+                }
+            }
+        };
+        walk(uiDir);
+        if (hmlFiles.length === 0) {
+            return;
+        }
+
+        const primitiveData: Record<string, unknown>[] = [];
+        const controller = new HmlController();
+        for (const file of hmlFiles) {
+            const document = await controller.loadFile(file);
+            // HmlParser 返回平铺的组件列表（包含所有嵌套组件）。
+            for (const component of document.view.components ?? []) {
+                const data = component.data;
+                if (component.type === 'hg_3d' && data && isPrimitive3DMode(data)) {
+                    primitiveData.push(data);
+                }
+            }
+        }
+        if (primitiveData.length === 0) {
+            return;
+        }
+
+        if (this.hasResourceGroups()) {
+            throw new Error(vscode.l10n.t('Built-in 3D primitives are not supported in projects with resource groups yet. Use a project without resource groups or use an external 3D model.'));
+        }
+
+        const generatedPaths = new Set<string>();
+        const converter = new Model3DConverterService();
+        for (const data of primitiveData) {
+            const relativePath = getPrimitive3DRelativePath(data);
+            if (generatedPaths.has(relativePath)) {
+                continue;
+            }
+            generatedPaths.add(relativePath);
+            const outputPath = path.join(outputDir, relativePath);
+            const result = await converter.convertPrimitive(data, outputPath);
+            if (!result.success) {
+                throw new Error(vscode.l10n.t('Failed to generate 3D primitive descriptor: {0}', result.error || relativePath));
+            }
+            this.logger.log(vscode.l10n.t('Generated built-in 3D primitive descriptor: {0}', relativePath));
         }
     }
 

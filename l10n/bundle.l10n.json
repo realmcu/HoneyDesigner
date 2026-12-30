@@ -735,5 +735,8 @@
   "Your version is saved as {0}.": "Your version is saved as {0}.",
   "Your version could not be copied aside; it is only kept in the designer.": "Your version could not be copied aside; it is only kept in the designer.",
   "Overwrite With Mine": "Overwrite With Mine",
-  "Load External Version": "Load External Version"
+  "Load External Version": "Load External Version",
+  "Built-in 3D primitives are not supported in projects with resource groups yet. Use a project without resource groups or use an external 3D model.": "Built-in 3D primitives are not supported in projects with resource groups yet. Use a project without resource groups or use an external 3D model.",
+  "Failed to generate 3D primitive descriptor: {0}": "Failed to generate 3D primitive descriptor: {0}",
+  "Generated built-in 3D primitive descriptor: {0}": "Generated built-in 3D primitive descriptor: {0}"
 }
