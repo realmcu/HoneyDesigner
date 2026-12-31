@@ -72,6 +72,7 @@ export class EntryFileGenerator {
 #include "gui_view.h"
 #include "gui_components_init.h"
 #include "gui_vfs.h"
+// #include "gui_message.h" /* Uncomment together with gui_set_keep_active_time() in app_init */
 
 /* @protected start entry_includes */
 // Add user includes here
@@ -89,6 +90,12 @@ ${versionBlock.verifyCalls}
     /* @protected start app_init_pre */
     // Add user initialization code here (runs before the main view is created)
     /* @protected end app_init_pre */
+
+    /* Optional switches, commented out by default; uncomment when needed:
+     * gui_set_keep_active_time(0xFFFFFFFF) keeps the GUI always active;
+     * draw_fb_measure_enable turns on framebuffer draw measurement. */
+    // gui_set_keep_active_time(0xFFFFFFFF);
+    // gui_get_dc()->draw_fb_measure_enable = true;
 
     gui_view_create(gui_obj_get_root(), "${mainViewId}", 0, 0, 0, 0);
 
