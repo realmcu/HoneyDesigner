@@ -54,6 +54,9 @@ scripts/**
 !scripts/honeydesigner-bridge.js
 docs/**
 
+# npm 包目录（honeydesigner-mcp / honeydesigner）：只在 npm 发布时打包，不随 VSIX 发布
+packages/**
+
 # 已移除功能的编译残留：源文件在 c645d99b "remove collaboration feature" 中删除，
 # 但 tsc 不会清理 out/ 下的旧 .js，导致打包时仍会被 check-dependencies 扫到（ws 依赖）
 out/src/core/CollaborationService.js

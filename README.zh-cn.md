@@ -27,6 +27,17 @@ VSCode 扩展市场搜索 **"HoneyGUI Visual Designer"** → 安装
 - 首次访问后可离线使用，也可以从地址栏安装为应用
 - 仿真、串口下载和资源转换需要使用 VS Code 插件：导出 ZIP 后用 VS Code 打开即可
 
+## 命令行
+
+不装 VS Code，用命令行把 HoneyGUI 工程生成 C 代码、转换资源并打包 romfs：
+
+```sh
+npx @realmcu/honeydesigner generate <工程目录>
+```
+
+也可以全局安装（`npm install -g @realmcu/honeydesigner`）后执行 `honeydesigner generate <工程目录>`。
+只需要 Node 18+，选项与产物见 [npm](https://www.npmjs.com/package/@realmcu/honeydesigner)。
+
 ## 快速开始
 
 | 步骤 | 操作 |

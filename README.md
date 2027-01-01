@@ -28,6 +28,17 @@ Try it in the browser without installing anything: **https://realmcu.github.io/H
 - HoneyGUI simulation runs in the browser too (quick preview needs no compile; full simulation compiles the project C code in a worker)
 - UART flashing, LVGL simulation and the standalone resource-conversion tool need the VS Code extension: export the project as ZIP and open it in VS Code
 
+## Command Line
+
+Generate C code and romfs from a HoneyGUI project without VS Code:
+
+```sh
+npx @realmcu/honeydesigner generate <project-dir>
+```
+
+Or install globally (`npm install -g @realmcu/honeydesigner`) and run `honeydesigner generate <project-dir>`.
+Needs Node 18+; see [npm](https://www.npmjs.com/package/@realmcu/honeydesigner) for options and outputs.
+
 ## Quick Start
 
 | Step | Action |

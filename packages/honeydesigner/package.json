@@ -1,0 +1,44 @@
+{
+  "name": "@realmcu/honeydesigner",
+  "version": "2.2.18",
+  "description": "HoneyDesigner CLI: generate C code and romfs from a HoneyGUI HML project without VS Code.",
+  "license": "MIT",
+  "author": "RealMCU",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/realmcu/HoneyDesigner.git",
+    "directory": "packages/honeydesigner"
+  },
+  "homepage": "https://github.com/realmcu/HoneyDesigner",
+  "bugs": {
+    "url": "https://github.com/realmcu/HoneyDesigner/issues"
+  },
+  "keywords": [
+    "honeygui",
+    "honeydesigner",
+    "hml",
+    "codegen",
+    "romfs",
+    "embedded-gui",
+    "lvgl"
+  ],
+  "bin": {
+    "honeydesigner": "bin/honeydesigner.mjs"
+  },
+  "files": [
+    "bin/honeydesigner.mjs",
+    "generate.mjs",
+    "README.md",
+    "README.txt",
+    "LICENSE"
+  ],
+  "scripts": {
+    "prepack": "node sync.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
