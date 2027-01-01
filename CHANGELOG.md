@@ -4,6 +4,25 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.22] - 2027-01-02
+
+### Added
+
+- `@realmcu/honeydesigner` 新增 `honeydesigner web`：直接在本地启动 Web 版设计器（默认 `http://127.0.0.1:39300/`，支持 `--port` / `--open`），npm 包内置浏览器版页面与完整浏览器仿真工具链，不依赖 VS Code 或 DSH 插件
+- MCP 转发层合并进 `@realmcu/honeydesigner`：新增 `honeydesigner mcp` 子命令，统一由单个 npm 包分发，不再维护独立的 `honeydesigner-mcp` 包
+
+### Fixed
+
+- 生成的 `*_ui.c` 自动为 `switchInFunctionName` / `switchOutFunctionName` 声明函数原型，消除隐式函数声明 warning，避免新编译器下变成编译错误
+- 已存在的 `src/user/*.c/.h` 不再被代码生成器改写，严格保持用户文件只生成一次
+- `honeydesigner generate --build` 编译失败时返回非 0 退出码，JSON 报告保留失败状态
+- 命令行帮助补充 `mcp` 和 `web` 子命令
+
+### Internal
+
+- npm 发布工作流增加 Web 设计器构建和浏览器仿真工具链准备步骤
+- 更新 MCP 单包接入文档与中英文 HML 规范中的视图切换回调声明说明
+
 ## [2.2.20] - 2027-01-01
 
 ### Added
