@@ -4,6 +4,38 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.20] - 2027-01-01
+
+### Added
+
+- 3D 内置图元：`hg_3d` 新增几何图元、点光源、相机 FOV 和按图层隔离的触摸旋转；浏览器版组件库与属性面板同步支持，画布上可用 R/S 旋转、缩放 3D 并显示投影边界
+- DeepSeek Harness（DSH）插件：HoneyDesigner 作为 DSH 右侧面板插件分发（独立仓库 `dsh-honeygui-designer`，npm 包 + 插件市场索引），在侧栏里编辑工程、校验 HML、生成 C、编译仿真和读取选区
+- 命令行生成工具发布为 npm 包 `@realmcu/honeydesigner`：`npx @realmcu/honeydesigner generate <工程目录>` 可在只装 Node 的机器上生成 C 代码与 romfs；无头生成器新增 `--json` 机器可读输出
+- 仿真检查：读取运行中仿真的实时状态、发送触摸手势并截图
+- AI / MCP：外部 AI 工具可读取设计器实时选区、定位组件及其资源、事件和回调；MCP 服务更名为 `honeydesigner-mcp` 并内嵌浏览器桥接
+- 设计器不再静默覆盖在外部修改过的 HML 文件，会提示冲突；点击画布空白处清空选区
+- 调试日志：通过 DebugAnalyzer 捕获并解码板端日志
+
+### Changed
+
+- 浏览器版设计器改为由宿主进程提供服务；支持 clean / deep clean；在 DSH 宿主上转换资源并清理不存在的工程
+- 隐藏 UART 下载入口
+
+### Fixed
+
+- `--build` 首次构建时保留已转换的资源
+- 修正 `onMessage` callFunction 目标重复声明
+- 保存 HML 时保留未知事件属性和注释；按更新后的规范重新生成属性名
+- 修正单引号 `characterSets` JSON 解析、圆弧描边被组件框裁剪、隐藏状态图层跑到卡片外
+- 修正仿真请求 id 解析、在画布外松开拖拽仍标记文档已修改、在 DSH 面板停止仿真时宿主仿真窗口未关闭等问题
+- 托管远程工程被误判为托管页面
+
+### Internal
+
+- 更新仿真引擎资源（Linux / Win32 / Web）
+- DSH 插件迁移到独立仓库 `dsh-honeygui-designer`
+- 新增 `packages/honeydesigner` 与 `Publish npm CLI` 工作流（npm trusted publishing / OIDC），`.vscodeignore` 排除 `packages/**`
+
 ## [2.2.18] - 2026-12-10
 
 ### Added
