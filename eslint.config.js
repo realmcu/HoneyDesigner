@@ -7,8 +7,10 @@ module.exports = [
   // Global ignore patterns (equivalent to ignorePatterns)
   {
     // lib/web-sim: Emscripten-generated simulator engine (scripts/build-web-engine.js)
+    // packages/honeydesigner/generate.mjs: npm 包 prepack 从 dist/generate-tool 拷入的构建产物
     ignores: [
       'node_modules', 'out', 'dist', '.vscode-test', '**/*.d.ts', 'lib/web-sim',
+      'packages/honeydesigner/generate.mjs',
     ],
   },
 
