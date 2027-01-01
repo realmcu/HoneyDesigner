@@ -31,10 +31,11 @@ const engineInclude = process.env.HONEYGUI_WEB_INCLUDE || path.join(root, 'lib',
 const sysrootInclude = process.env.HONEYGUI_EMSDK_SYSROOT_INCLUDE || path.join(root, 'lib', 'web-sim', 'sysroot-include');
 
 /**
- * clang 内置头文件里，C 代码会用到的只有「独立环境」那一小组（stddef / stdint / stdbool / float / limits ...）。
+ * clang 内置头文件里，C 代码会用到的只有「独立环境」那一小组（stddef / stdarg / stdint / stdbool / float / limits ...）；
+ * clang 22 起 stddef / stdarg / float 拆成了 __stddef_* / __stdarg_* / __float_* 辅助头文件，必须一起带上。
  * 其余约 200 个是各种 SIMD / GPU 内联函数头文件，单个就有几百 KB，对这个引擎的 C 代码无用。
  */
-const CLANG_BUILTIN_HEADERS = /^include\/(__stddef_.*|__float_.*|stddef|stdint|stdbool|stdarg|float|limits|iso646|inttypes|stdalign|stdnoreturn|varargs|endian|unwind|wasm_simd128)\.h$/;
+const CLANG_BUILTIN_HEADERS = /^include\/(__stddef_.*|__stdarg_.*|__float_.*|stddef|stdint|stdbool|stdarg|float|limits|iso646|inttypes|stdalign|stdnoreturn|varargs|endian|unwind|wasm_simd128)\.h$/;
 
 /** 浏览器里用不到的头文件目录：C++ 标准库、图形/窗口系统等 */
 const SKIPPED_SYSROOT_DIRS = new Set(['c++', 'SDL', 'GL', 'GLES', 'GLES2', 'GLES3', 'GLFW', 'X11', 'sanitizer', 'AL', 'EGL', 'KHR', 'html5', 'emscripten', 'fakesdl', 'xcb', 'webgl']);
