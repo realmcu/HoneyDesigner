@@ -77,9 +77,9 @@ gh run watch <run-id> --exit-status
 
 发布 workflow 会依次执行版本一致性检查、lint、完整测试、TypeScript 编译、Webview 构建、依赖审计、VSIX 打包、制品上传和 Marketplace 发布。
 
-同一个 tag 还会触发 `Publish npm CLI`（`.github/workflows/publish-npm.yml`），把
-`npm run build:generate-tool` 生成的 `@realmcu/honeydesigner` 通过 npm trusted publishing（OIDC）
-发布到 npm：
+同一个 tag 还会触发 `Publish npm package`（`.github/workflows/publish-npm.yml`），把
+`@realmcu/honeydesigner`（无头生成器 CLI + MCP 转发层 + 本地 Web 设计器）
+通过 npm trusted publishing（OIDC）发布到 npm：
 
 ```bash
 gh run list --workflow publish-npm.yml --limit 5

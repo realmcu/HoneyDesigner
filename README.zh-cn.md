@@ -38,6 +38,18 @@ npx @realmcu/honeydesigner generate <工程目录>
 也可以全局安装（`npm install -g @realmcu/honeydesigner`）后执行 `honeydesigner generate <工程目录>`。
 只需要 Node 18+，选项与产物见 [npm](https://www.npmjs.com/package/@realmcu/honeydesigner)。
 
+需要给外部 AI 工具（Claude Code、Codex、Cursor 等）接入 MCP 时：
+
+```sh
+npx @realmcu/honeydesigner mcp
+```
+
+不依赖 VS Code 或 DSH 插件，直接启动本地 Web 版设计器：
+
+```sh
+npx @realmcu/honeydesigner web
+```
+
 ## 快速开始
 
 | 步骤 | 操作 |

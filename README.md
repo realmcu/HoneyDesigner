@@ -39,6 +39,18 @@ npx @realmcu/honeydesigner generate <project-dir>
 Or install globally (`npm install -g @realmcu/honeydesigner`) and run `honeydesigner generate <project-dir>`.
 Needs Node 18+; see [npm](https://www.npmjs.com/package/@realmcu/honeydesigner) for options and outputs.
 
+Run the MCP server for external AI tools (Claude Code, Codex, Cursor, etc.):
+
+```sh
+npx @realmcu/honeydesigner mcp
+```
+
+Start the standalone web designer locally:
+
+```sh
+npx @realmcu/honeydesigner web
+```
+
 ## Quick Start
 
 | Step | Action |

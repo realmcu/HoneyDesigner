@@ -54,7 +54,7 @@ scripts/**
 !scripts/honeydesigner-bridge.js
 docs/**
 
-# npm 包目录（honeydesigner-mcp / honeydesigner）：只在 npm 发布时打包，不随 VSIX 发布
+# npm 包目录（@realmcu/honeydesigner）：只在 npm 发布时打包，不随 VSIX 发布
 packages/**
 
 # 已移除功能的编译残留：源文件在 c645d99b "remove collaboration feature" 中删除，

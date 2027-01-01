@@ -2,4 +2,6 @@
 /generate.mjs
 /README.txt
 /LICENSE
+/scripts/
+/web/
 *.tgz

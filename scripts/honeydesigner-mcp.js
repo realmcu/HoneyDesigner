@@ -19,9 +19,9 @@
  *     }
  *   }
  *
- * 只用浏览器版、没装插件时，用 npm 包（同一份脚本）：
+ * 只用浏览器版、没装插件时，用 npm 包的 `honeydesigner mcp` 子命令（同一份脚本）：
  *
- *   "honeydesigner-mcp": { "command": "npx", "args": ["-y", "honeydesigner-mcp@latest"] }
+ *   "honeydesigner-mcp": { "command": "npx", "args": ["-y", "@realmcu/honeydesigner", "mcp"] }
  *
  * 打开工程时扩展会在工程根目录写好这份 .mcp.json（见 McpConfigWriter），用户只需批准一次。
  *

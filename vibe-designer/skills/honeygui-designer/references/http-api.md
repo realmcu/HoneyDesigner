@@ -614,14 +614,14 @@ curl.exe -X POST http://localhost:38912/api/svg-to-image \
 }
 ```
 
-**只用网页版、没装插件**：用 npm 包（同一份脚本），需要 Node.js 18+：
+**只用网页版、没装插件**：用 npm 包 `@realmcu/honeydesigner` 的 `mcp` 子命令（同一份脚本），需要 Node.js 18+：
 
 ```json
 {
   "mcpServers": {
     "honeydesigner-mcp": {
       "command": "npx",
-      "args": ["-y", "honeydesigner-mcp@latest"]
+      "args": ["-y", "@realmcu/honeydesigner", "mcp"]
     }
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "@realmcu/honeydesigner",
-  "version": "2.2.18",
-  "description": "HoneyDesigner CLI: generate C code and romfs from a HoneyGUI HML project without VS Code.",
+  "version": "2.2.20",
+  "description": "HoneyDesigner CLI: generate C code and romfs from a HoneyGUI HML project without VS Code, run the MCP server for AI tools, and start the web designer locally.",
   "license": "MIT",
   "author": "RealMCU",
   "repository": {
@@ -19,6 +19,9 @@
     "hml",
     "codegen",
     "romfs",
+    "mcp",
+    "web",
+    "designer",
     "embedded-gui",
     "lvgl"
   ],
@@ -27,6 +30,10 @@
   },
   "files": [
     "bin/honeydesigner.mjs",
+    "scripts/honeydesigner-mcp.js",
+    "scripts/honeydesigner-bridge.js",
+    "scripts/honeydesigner-web.js",
+    "web",
     "generate.mjs",
     "README.md",
     "README.txt",

@@ -1,10 +1,11 @@
 # @realmcu/honeydesigner
 
-Headless command line generator for [HoneyDesigner](https://github.com/realmcu/HoneyDesigner):
-turn a HoneyGUI (HML) project into C code, convert its assets and pack romfs, without VS Code,
-`npm install` or Python. Requires Node.js 18 or later.
+Command line tools for [HoneyDesigner](https://github.com/realmcu/HoneyDesigner): a headless
+generator that turns a HoneyGUI (HML) project into C code, converts its assets and packs romfs
+without VS Code, the standalone web designer, and the MCP server for AI tools. Requires Node.js
+18 or later.
 
-## Usage
+## Code generation
 
 ```sh
 npx @realmcu/honeydesigner generate <project-dir>
@@ -31,6 +32,51 @@ Options:
 | `--lib-sim <dir>` | Simulation toolchain folder (`lib/sim` in the HoneyDesigner repository) |
 | `--quiet` | Only print errors |
 | `--json` | Print a single JSON report on stdout (progress goes to stderr) for host tools |
+
+## Web designer
+
+Start the standalone browser designer locally without VS Code or the DSH plugin:
+
+```sh
+npx @realmcu/honeydesigner web
+```
+
+It serves the bundled web designer at `http://127.0.0.1:39300/` and prints the URL. Options:
+
+| Option | Description |
+|--------|-------------|
+| `--port <port>` | Listen port (default `39300`; automatically tries the next port when busy) |
+| `--open` | Open the URL in the system default browser after startup |
+
+Projects are stored in the browser (IndexedDB), or opened directly from a local folder in
+Chrome/Edge through the File System Access API. Quick preview and full browser simulation use the
+bundled WebAssembly engine/toolchain; no VS Code extension, DSH plugin or local GCC is required.
+
+## MCP server
+
+Run the stdio MCP server for external AI tools (Claude Code, Codex, Cursor and other MCP clients):
+
+```sh
+npx @realmcu/honeydesigner mcp
+```
+
+Example MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "honeydesigner-mcp": {
+      "command": "npx",
+      "args": ["-y", "@realmcu/honeydesigner", "mcp"]
+    }
+  }
+}
+```
+
+The server reads the live selection in the VS Code or web designer and exposes HML validation,
+code generation, builds and simulation. Users of the VS Code extension do not need this: the
+extension ships the same server and writes `.mcp.json` automatically. The npm command is for the
+web designer when the extension is not installed.
 
 ## Outputs
 

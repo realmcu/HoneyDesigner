@@ -305,7 +305,11 @@ async function main(): Promise<void> {
     if (hasFlag('--help') || hasFlag('-h')) {
         const self = path.basename(process.argv[1] || 'generate-project.js');
         console.log(`用法: node ${self} [工程目录] [选项]
+       node ${self} mcp
+       node ${self} web [--port 39300] [--open]
 
+  mcp           启动 MCP 转发层（给外部 AI 工具读取设计器选区）
+  web           启动本地 Web 版设计器
   工程目录      含 project.json、ui/、assets/ 的那一层，缺省为当前目录
   --no-code     只转换资源并打包 romfs，不生成 C 代码
   --no-romfs    只生成 C 代码，不转换资源、不打包 romfs
@@ -467,7 +471,7 @@ async function main(): Promise<void> {
         for (const item of diagnostics.slice(0, 10)) {
             emit(`    ${item.severity === 'error' ? 'E' : 'W'} ${item.file ?? ''}:${item.line ?? 0} ${item.message}`);
         }
-        if (!report.build.ok && jsonMode) {
+        if (!report.build.ok) {
             report.ok = false;
         }
     }
@@ -479,6 +483,9 @@ async function main(): Promise<void> {
     emit(`generate-project: 完成，共 ${Date.now() - started} ms`);
     if (jsonMode) {
         writeReport(report);
+    }
+    if (!report.ok) {
+        process.exitCode = 1;
     }
 }
 

@@ -1,6 +1,6 @@
-name: Publish npm CLI
+name: Publish npm package
 
-# 发布 `@realmcu/honeydesigner`（HoneyDesigner 无头生成器 CLI）。
+# 发布 `@realmcu/honeydesigner`（HoneyDesigner 无头生成器 CLI + MCP 转发层 + 本地 Web 设计器）。
 # 与 VS Code 扩展共用 `vMAJOR.MINOR.PATCH` tag：推 tag 后同时发 Marketplace 和 npm。
 on:
   push:
@@ -80,6 +80,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Build web designer
+        run: npm run build:web
+
+      - name: Prepare web simulation
+        run: node scripts/prepare-web-sim.js
 
       - name: Build generate tool
         run: npm run build:generate-tool

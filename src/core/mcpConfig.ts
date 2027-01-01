@@ -6,8 +6,8 @@
  * 失效时 AI 不会报错，只会去翻旧截图、答错。所以打开工程时按当前插件路径写好，
  * 用户只需在 AI 工具里批准一次。
  *
- * 服务器名与 npm 包同名（honeydesigner-mcp），用户在 /mcp 列表里看到的、
- * 只用网页版时 `npx -y honeydesigner-mcp@latest` 配的，是同一个名字。
+ * 服务器名固定为 honeydesigner-mcp，用户在 /mcp 列表里看到的、
+ * 只用网页版时 `npx -y @realmcu/honeydesigner mcp` 配的，是同一个名字。
  *
  * 合并原则：.mcp.json 可能是用户自己写的，里面还有别的服务器。
  * - 只碰本扩展那一项，其余原样保留。
@@ -17,7 +17,7 @@
  * - 文件不是合法 JSON → 不动（不能把用户的文件改坏）。
  */
 
-/** 本扩展管理的服务器名；与 npm 包名一致 */
+/** 本扩展管理的服务器名 */
 export const MCP_SERVER_NAME = 'honeydesigner-mcp';
 
 /** 脚本在插件里的相对位置；也用来识别「这是我们写的那一项」 */
