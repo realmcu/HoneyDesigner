@@ -8,9 +8,11 @@ module.exports = [
   {
     // lib/web-sim: Emscripten-generated simulator engine (scripts/build-web-engine.js)
     // packages/honeydesigner/generate.mjs: npm 包 prepack 从 dist/generate-tool 拷入的构建产物
+    // packages/honeydesigner/web: npm 包 prepack 从 dist/web 拷入的 Web 设计器产物
     ignores: [
       'node_modules', 'out', 'dist', '.vscode-test', '**/*.d.ts', 'lib/web-sim',
       'packages/honeydesigner/generate.mjs',
+      'packages/honeydesigner/web',
     ],
   },
 
