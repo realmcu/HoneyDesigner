@@ -76,7 +76,7 @@ HML 是**一种语言，配备两个代码生成后端（引擎）**：`honeygui
 - `clickCallback`、`onCallback`、`offCallback`、`callFunction` 引用的函数通过 `extern` 声明调用，必须有函数体，否则仿真链接失败。
 - 写在 `src/user/<design>_user.c`（其他文件需要时在 `<design>_user.h` 中声明）：
   `void my_handler(void *obj, gui_event_t *e) { GUI_UNUSED(obj); GUI_UNUSED(e); }`
-- `switchInFunctionName` / `switchOutFunctionName` 的签名是 `void fn(gui_view_t *view)`（§6.1）。
+- `switchInFunctionName` / `switchOutFunctionName` 的签名是 `void fn(gui_view_t *view)`（§6.1）；生成的 `*_ui.c` 会自动声明前向原型，不再依赖 `*_user.h` 里手写声明。
 - 自己的代码写在 `src/user/`，向已有用户文件追加内容，不要覆盖。其他 C 文件会重新生成，
   但 `src/callbacks/*_callbacks.c` 中 `/* USER CODE BEGIN x */ … /* USER CODE END x */` 区域内的代码会保留（生成的 toggle 处理函数就在这里）。
 - `<design>` 是 HML 文件名去掉 `.hml`（`ui/main.hml` → `src/user/main_user.c`）。
@@ -355,6 +355,8 @@ commit `340bc18`（2026-06-15）从 `engineSupport` 重新生成的快照。
 | `entranceBounce` | number | 80 | 弹性（0–100），0 为无过冲 |
 | `entranceFade` | boolean | true | 入场时是否同时淡入 |
 | `opacity` | number | 255 | 不透明度（0–255） |
+| `switchInFunctionName` | string | — | 用户函数，在所有子组件和事件绑定创建完成后、`_switch_in()` 末尾调用。函数签名必须是 `void func_name(gui_view_t *view)`；生成的 `_ui.c` 会自动声明前向原型 |
+| `switchOutFunctionName` | string | — | 用户函数，在 `_switch_out()` 中调用。函数签名必须是 `void func_name(gui_view_t *view)`；生成的 `_ui.c` 会自动声明前向原型 |
 
 - **默认尺寸**: 350×250
 - **C API**: `GUI_VIEW_INSTANCE` 宏

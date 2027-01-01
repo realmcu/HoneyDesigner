@@ -27,6 +27,7 @@ import { computeHoneyGuiPressFeedback } from './components/PressFeedbackGenerato
 import { isIndeterminateProgressMode, progressConfig } from '../../shared/progressConfig';
 import { CallbackFileGenerator, UserFileGenerator, ProtectedAreaMerger } from './files';
 import { timerReloadArg } from './PresetTimerModel';
+import { normalizeFunctionName } from './utils';
 
 // Re-export for backward compatibility
 export { Component } from '../../hml/types';
@@ -123,16 +124,14 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
         c => c.type === 'hg_list' && c.data?.useUserNoteDesign === true
       );
 
-      const userHeaderContent = fs.existsSync(userHeaderFile)
-        ? userGenerator.ensureHeader(fs.readFileSync(userHeaderFile, 'utf-8'))
-        : userGenerator.generateHeader(designName, listComponentsWithUserNoteDesign);
-      writeFileIfChanged(userHeaderFile, userHeaderContent);
+      if (!fs.existsSync(userHeaderFile)) {
+        writeFileIfChanged(userHeaderFile, userGenerator.generateHeader(designName, listComponentsWithUserNoteDesign));
+      }
       files.push(userHeaderFile);
 
-      const userImplContent = fs.existsSync(userImplFile)
-        ? userGenerator.ensureHeader(fs.readFileSync(userImplFile, 'utf-8'))
-        : userGenerator.generateImplementation(designName, listComponentsWithUserNoteDesign);
-      writeFileIfChanged(userImplFile, userImplContent);
+      if (!fs.existsSync(userImplFile)) {
+        writeFileIfChanged(userImplFile, userGenerator.generateImplementation(designName, listComponentsWithUserNoteDesign));
+      }
       files.push(userImplFile);
 
       // Generate SConscript / CMakeLists，供把工程放进 SDK 后直接构建
@@ -416,6 +415,28 @@ export class HoneyGuiCCodeGenerator implements ICodeGenerator {
     if (timerLabels.length > 0 || hasProgressLabels) {
       code += `#include <stdio.h>\n`;
       code += `#include <string.h>\n`;
+    }
+
+    // hg_view 的 switchInFunctionName / switchOutFunctionName 在用户代码里实现，
+    // 这里先声明原型，避免隐式函数声明 warning（新编译器会把它当错误）。
+    const viewSwitchFunctions = new Set<string>();
+    this.components.forEach(comp => {
+      if (comp.type !== 'hg_view') {
+        return;
+      }
+      [comp.data?.switchInFunctionName, comp.data?.switchOutFunctionName].forEach(value => {
+        const fn = normalizeFunctionName(value);
+        if (fn) {
+          viewSwitchFunctions.add(fn);
+        }
+      });
+    });
+    if (viewSwitchFunctions.size > 0) {
+      code += `\n// View switch function declarations from HML\n`;
+      viewSwitchFunctions.forEach(fn => {
+        code += `void ${fn}(gui_view_t *view);\n`;
+      });
+      code += '\n';
     }
 
     code += `\n// Component handle definitions\n`;

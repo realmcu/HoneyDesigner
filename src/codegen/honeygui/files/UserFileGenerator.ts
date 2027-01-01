@@ -106,15 +106,4 @@ export class UserFileGenerator {
 
     return code;
   }
-
-  /** Add the standard banner without touching existing user code. */
-  ensureHeader(content: string): string {
-    if (content.startsWith(USER_FILE_BANNER)) {
-      return content;
-    }
-
-    const legacyComment = /\n?\/\*\*\n \* User-defined (?:header file|implementation)\n \* This file is generated once only, feel free to modify\n \*\/\n?/g;
-    const body = content.replace(legacyComment, '\n').replace(/^\n+/, '');
-    return `${USER_FILE_BANNER}${body}`;
-  }
 }

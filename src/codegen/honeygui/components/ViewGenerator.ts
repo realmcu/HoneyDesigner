@@ -4,7 +4,7 @@
  */
 import { Component } from '../../../hml/types';
 import { ComponentCodeGenerator, GeneratorContext } from './ComponentGenerator';
-import { convertColor } from '../utils';
+import { convertColor, normalizeFunctionName } from '../utils';
 import { timerReloadArg } from '../PresetTimerModel';
 import { generateHoneyGuiPressFeedback } from './PressFeedbackGenerator';
 import { honeyGuiSwitchOnEventStyles } from '../files/ViewTransitionGenerator';
@@ -54,7 +54,7 @@ export class ViewGenerator implements ComponentCodeGenerator {
     const press = generateHoneyGuiPressFeedback(component, context.componentMap, indentStr);
 
     // Generate switch_out callback
-    const switchOutFunc = component.data?.switchOutFunctionName as string | undefined;
+    const switchOutFunc = normalizeFunctionName(component.data?.switchOutFunctionName);
     code += `${indentStr}static void ${name}_switch_out(gui_view_t *view)\n`;
     code += `${indentStr}{\n`;
     if (switchOutFunc) {
@@ -65,7 +65,7 @@ export class ViewGenerator implements ComponentCodeGenerator {
     code += `${indentStr}}\n\n`;
     
     // Generate switch_in callback
-    const switchInFunc = component.data?.switchInFunctionName as string | undefined;
+    const switchInFunc = normalizeFunctionName(component.data?.switchInFunctionName);
     code += `${indentStr}static void ${name}_switch_in(gui_view_t *view)\n`;
     code += `${indentStr}{\n`;
 

@@ -379,8 +379,8 @@ The primary top-level container representing a full screen/page.
 | `entranceBounce` | number | 60 | Springiness (0–100); 0 settles without overshoot |
 | `entranceFade` | boolean | true | Fade in while entering |
 | `opacity` | number | 255 | Opacity (0–255) |
-| `switchInFunctionName` | string | — | User-defined function called at the end of `_switch_in()`, after all child components and event bindings are created. Must be declared in `*_user.h` with signature `void func_name(gui_view_t *view)` |
-| `switchOutFunctionName` | string | — | User-defined function called inside `_switch_out()`. Must be declared in `*_user.h` with signature `void func_name(gui_view_t *view)` |
+| `switchInFunctionName` | string | — | User-defined function called at the end of `_switch_in()`, after all child components and event bindings are created. Must be defined with signature `void func_name(gui_view_t *view)`; the generated `_ui.c` declares the prototype automatically |
+| `switchOutFunctionName` | string | — | User-defined function called inside `_switch_out()`. Must be defined with signature `void func_name(gui_view_t *view)`; the generated `_ui.c` declares the prototype automatically |
 
 - **Default size**: 350×250
 - **C API**: `GUI_VIEW_INSTANCE` macro

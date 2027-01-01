@@ -123,6 +123,21 @@ export function convertColorWithOpacity(color: string | undefined, opacity: numb
 }
 
 /**
+ * 解析 HML 里以函数名形式保存的属性值（如 switchInFunctionName）。
+ * 空值、NULL 或非法的 C 标识符返回 undefined，避免生成无效的 C 代码。
+ */
+export function normalizeFunctionName(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const name = value.trim();
+  if (!name || name === 'NULL' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    return undefined;
+  }
+  return name;
+}
+
+/**
  * 将颜色值转换为 gui_rgba() C 代码格式（梯度色专用，alpha=255）
  * @param color 颜色值
  * @returns C 代码中的颜色调用字符串
