@@ -48,8 +48,10 @@ npx @realmcu/honeydesigner mcp
 Start the standalone web designer locally:
 
 ```sh
-npx @realmcu/honeydesigner web
+npx @realmcu/honeydesigner web --workspace <project-dir>
 ```
+
+Full simulation uses local `scons` and `gcc/g++`; quick preview runs in the browser.
 
 ## Quick Start
 

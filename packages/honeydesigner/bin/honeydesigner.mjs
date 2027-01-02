@@ -9,7 +9,7 @@ if (args[0] === 'mcp') {
     await import('../scripts/honeydesigner-mcp.js');
 } else if (args[0] === 'web') {
     process.argv.splice(2, 1);
-    await import('../scripts/honeydesigner-web.js');
+    await import('../scripts/honeydesigner-web.mjs');
 } else {
     if (args[0] === 'generate') {
         process.argv.splice(2, 1);

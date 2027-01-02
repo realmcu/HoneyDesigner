@@ -85,7 +85,7 @@ jobs:
         run: npm run build:web
 
       - name: Prepare web simulation
-        run: node scripts/prepare-web-sim.js
+        run: node scripts/prepare-web-sim.js --preview-only
 
       - name: Build generate tool
         run: npm run build:generate-tool

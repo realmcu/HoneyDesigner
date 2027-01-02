@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>HoneyDesigner · 方案</title>
+<!--
+  设计模式左栏：方案管理。由设计服务 /variants-panel 提供，和 /api/variants 同源
+  （设计服务不开 CORS，DSH 页面不能直接调它）。只用浏览器内置能力，不依赖构建。
+
+  操作：保存当前设计为一版、列出所有方案（线框缩略图）、采用、删除。
+  采用前服务端自动把当前状态存成一版备份；设计器有未保存改动时拒绝采用，避免覆盖。
+  采用成功后 postMessage 通知外层插件，由插件刷新设计器 iframe。
+-->
+<style>
+  :root {
+    --bg: #15181d; --surface: #1c2027; --surface-2: #232831; --border: #2d333d;
+    --text: #e6e8eb; --text-2: #a5abb4; --text-3: #737a85;
+    --accent: #e0a83a; --accent-ink: #1b1406; --danger: #f08a80; --ok: #6fcf97;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f7f9; --surface: #fff; --surface-2: #eef0f3; --border: #dde1e6;
+      --text: #1d2127; --text-2: #4b525c; --text-3: #7a818b; --accent: #b97c10; --accent-ink: #fff; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 12px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  /* 栏宽由外层决定：所有内容都不能把它撑宽（网格子项默认 min-width:auto，会被缩略图撑开） */
+  body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  body > * { min-width: 0; }
+  header { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  header .project { color: var(--text-3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .save { padding: 10px 12px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  input { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--surface); color: var(--text); font: inherit; }
+  input:focus { outline: none; border-color: var(--accent); }
+  button { font: inherit; border-radius: 4px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+  button.danger { color: var(--danger); }
+  .hint { margin: 0; padding: 6px 12px; font-size: 11px; color: var(--text-2); }
+  .hint.warn { color: var(--accent); }
+  .hint.error { color: var(--danger); }
+  .hint.ok { color: var(--ok); }
+  /* 卡片保持自身高度、列表整体滚动：网格行默认会被压扁去适应 main 的高度，卡片内容就被裁掉了 */
+  main { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 10px 12px 16px;
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 10px; align-content: start; }
+  .card { flex-shrink: 0; }
+  .empty { color: var(--text-3); line-height: 1.7; text-align: center; padding: 24px 8px; }
+  .card { min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden;
+    cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+  .card:hover { border-color: var(--text-3); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .card.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); cursor: default; }
+  .card.switching { opacity: .6; }
+  .thumb { position: relative; width: 100%; aspect-ratio: 16 / 10; background: #0e1115; display: flex; align-items: center;
+    justify-content: center; color: var(--text-3); font-size: 11px; overflow: hidden; }
+  /* 缩略图层铺满卡片宽度：svg 不带宽高时按 viewBox（例如 480px）排版，会把整栏撑宽 */
+  .thumb > div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .thumb svg { width: 100%; height: 100%; max-width: 100%; display: block; }
+  .badge { position: absolute; top: 6px; left: 6px; z-index: 1; font-size: 10px; font-weight: 600; padding: 1px 6px;
+    border-radius: 8px; background: var(--accent); color: var(--accent-ink); }
+  .info { padding: 7px 9px 4px; min-width: 0; }
+  .title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .title strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .tag { flex: none; font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); }
+  .tag.ai { color: #8fb8ff; }
+  .tag.auto { color: var(--text-3); }
+  .note { margin: 2px 0 0; color: var(--text-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .meta { margin: 2px 0 0; color: var(--text-3); font-size: 10.5px; }
+  .actions { display: flex; justify-content: flex-end; gap: 6px; padding: 4px 9px 8px; flex-wrap: wrap; }
+  .actions button { padding: 2px 8px; font-size: 11px; }
+  .confirm { padding: 6px 9px 9px; border-top: 1px solid var(--border); }
+  .confirm p { margin: 0 0 6px; color: var(--text-2); }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+  .toolbar .primary { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .compare-bar { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface)); display: grid; gap: 7px; }
+  .compare-bar[hidden] { display: none; }
+  .compare-head { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-2); }
+  .compare-head b { color: var(--text); flex: none; }
+  .compare-head span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .compare-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .compare-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .compare-actions button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .card.previewing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .foot { padding: 6px 12px 10px; border-top: 1px solid var(--border); }
+  .foot:has(> button[hidden]) { display: none; }
+  .foot button { width: 100%; color: var(--text-2); }
+  .guide { padding: 6px 12px 8px; border-bottom: 1px solid var(--border); color: var(--text-2); }
+  .guide summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 2px 0; }
+  .guide ol { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 5px; line-height: 1.6; }
+  .guide p { margin: 4px 0 0; color: var(--text-3); font-size: 11px; line-height: 1.5; }
+  .guide b { color: var(--text); font-weight: 600; }
+  .ask { display: grid; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+  .ask-row { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+  .ask-scene { margin: 0; color: var(--text-3); font-size: 11px; line-height: 1.5; }
+  .round { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 7px 8px; border: 1px solid var(--border);
+    border-radius: 5px; background: var(--surface); }
+  .round[hidden], .round-confirm[hidden] { display: none; }
+  .round-text { margin: 0; color: var(--text-2); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+  .round-confirm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .round-confirm p { margin: 0; color: var(--text-2); font-size: 11px; }
+  .round button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ask-scene:empty { display: none; }
+  select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; }
+  .prompt { display: grid; gap: 6px; }
+  .prompt[hidden] { display: none; }
+  .prompt textarea { width: 100%; resize: vertical; padding: 6px 7px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--surface); color: var(--text); font: inherit; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>方案 <span class="tag" id="count"></span></h1>
+  <div class="project" id="project"></div>
+</header>
+<details class="guide" id="guide">
+  <summary>怎么用？</summary>
+  <ol>
+    <li><b>先存一版基线</b>：在下面填个名字（比如「原版」），点「保存当前设计为方案」。</li>
+    <li><b>让 AI 出几版</b>：选数量，方向可以不填（AI 会按当前页面的用途自己定方向），
+      点「填到对话框」，看一眼再发送。AI 每改完一版就存成一个方案，再回到基线改下一版。</li>
+    <li><b>对比、挑一版</b>：<b>点方案卡片就预览</b>，设计器会显示这一版；在几张卡片之间来回点，
+      对比真实效果。<b>预览不会替换你的设计</b>：看好了点上面「用这一版」才算数，
+      点「放弃」就回到开始对比前的样子。</li>
+  </ol>
+  <p>开始对比时，还没存过的设计会先自动存一份，放弃时就靠它恢复；自动备份只保留最近 5 个，也可以在底部一键清理。
+    方案只保存界面文件（ui/、i18n/、assets/、project.json、styles.json），存在工程的 .honeygui/variants 下。</p>
+</details>
+<section class="save">
+  <input id="name" placeholder="方案名称，例如：深色主题" maxlength="120">
+  <input id="note" placeholder="说明（可选）：这一版改了什么" maxlength="2000">
+  <div class="toolbar">
+    <button id="refresh" title="重新读取方案列表">刷新</button>
+    <button class="primary" id="save">保存当前设计为方案</button>
+  </div>
+  <div class="ask">
+    <div class="ask-row">
+      <span>让 AI 出</span>
+      <select id="ask-count" aria-label="方案数量">
+        <option value="2">2</option>
+        <option value="3" selected>3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+      </select>
+      <span>个方案</span>
+    </div>
+    <input id="ask-direction" maxlength="300" placeholder="方向（可选），例如：适合户外强光、给老人用、更省电">
+    <p class="ask-scene" id="ask-scene"></p>
+    <button id="ask-ai" title="在右边对话框里填好要求，改改再发送">填到对话框…</button>
+    <div class="round" id="round-box" hidden>
+      <p class="round-text" id="round-text"></p>
+      <button id="regen" title="让 AI 基于「原版」重新出一组，方向避开上一组">不满意，重新生成一组…</button>
+      <div class="round-confirm" id="regen-confirm" hidden>
+        <p id="regen-question"></p>
+        <button class="danger" id="regen-delete">删掉上一组，重新生成</button>
+        <button id="regen-keep">保留上一组，再生成一组</button>
+        <button id="regen-cancel">取消</button>
+      </div>
+    </div>
+  </div>
+  <div class="prompt" id="prompt-box" hidden>
+    <textarea id="prompt-text" rows="6" readonly></textarea>
+    <button id="copy-prompt">复制这段话</button>
+  </div>
+</section>
+<div class="compare-bar" id="compare-bar" hidden>
+  <div class="compare-head"><span class="compare-dot"></span><b>对比中</b><span id="compare-text"></span></div>
+  <div class="compare-actions">
+    <button class="primary" id="compare-keep">用这一版</button>
+    <button id="compare-cancel">放弃，回到原来的设计</button>
+  </div>
+</div>
+<p class="hint" id="status" role="status"></p>
+<main id="list"><div class="empty">正在加载…</div></main>
+<footer class="foot">
+  <button id="clean" hidden title="删掉自动备份（当前正在用的那份保留）；你和 AI 存的方案不受影响"></button>
+</footer>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const ws = params.get('ws') || '';
+  const q = `ws=${encodeURIComponent(ws)}`;
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status');
+  let busy = false;
+  /** 设计器是否有未保存改动（来自设计器上报给服务的选区快照） */
+  let dirty = false;
+  /** 等待确认的操作：{ kind: 'apply' | 'delete', id } */
+  let pending = null;
+  let variants = [];
+
+  $('project').textContent = ws || '（没有打开工程）';
+  $('project').title = ws;
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text || '';
+    statusEl.className = `hint${kind ? ` ${kind}` : ''}`;
+  }
+
+  /**
+   * 请求设计服务。每个请求都有超时：服务重启、连接被占满时请求可能一直挂着，
+   * 没有超时的话 busy 永远不复位，之后点什么都没反应。
+   */
+  async function api(path, init = {}, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response;
+    try {
+      response = await fetch(path, { cache: 'no-store', ...init, signal: controller.signal });
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('设计服务没有响应（可能正在重启），稍后再点一次');
+      throw new Error(`连不上设计服务：${error && error.message ? error.message : error}`);
+    } finally {
+      clearTimeout(timer);
+    }
+    let body;
+    try { body = await response.json(); } catch { throw new Error(`HTTP ${response.status}`); }
+    if (!response.ok || body.ok === false) throw new Error(body?.error?.message || body?.error || `HTTP ${response.status}`);
+    return body;
+  }
+
+  const post = (path, data) => api(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}),
+  });
+
+  // ---- 缩略图：入口 HML → 线框 SVG（按控件绝对位置画框，足够看出布局差异）----
+  const CONTAINERS = new Set(['hg_window', 'hg_dialog', 'hg_container', 'hg_list', 'hg_grid', 'hg_list_item', 'hg_tab']);
+  const IMAGES = new Set(['hg_image', 'hg_canvas', 'hg_glass', 'hg_particle', 'hg_menu_cellular', 'hg_svg', 'hg_video', 'hg_gif', 'hg_3d', 'hg_lottie']);
+  const num = (el, name) => { const v = Number(el.getAttribute(name)); return Number.isFinite(v) ? v : 0; };
+  const color = value => (/^#[0-9a-f]{3,8}$/i.test(value || '') ? value : undefined);
+  const esc = text => text.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+
+  function thumbnail(hml) {
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(hml, 'application/xml');
+    } catch { return undefined; }
+    if (doc.querySelector('parsererror')) return undefined;
+    const res = (doc.querySelector('meta > project')?.getAttribute('resolution') || '').match(/^(\d+)\s*[xX*]\s*(\d+)$/);
+    const root = doc.querySelector('view > hg_view') || doc.querySelector('hg_view');
+    const W = res ? Number(res[1]) : (root ? num(root, 'width') : 480) || 480;
+    const H = res ? Number(res[2]) : (root ? num(root, 'height') : 272) || 272;
+    const sw = Math.max(1, Math.round(W / 220));
+    const parts = [`<rect width="${W}" height="${H}" fill="${color(root?.getAttribute('backgroundColor')) || '#0e1115'}"/>`];
+    const walk = (el, ox, oy) => {
+      for (const child of el.children) {
+        const tag = child.tagName;
+        if (!tag.startsWith('hg_')) continue;
+        const x = ox + num(child, 'x');
+        const y = oy + num(child, 'y');
+        const w = num(child, 'width');
+        const h = num(child, 'height');
+        const hidden = child.getAttribute('visible') === 'false';
+        if (tag !== 'hg_view' && !hidden && w > 0 && h > 0) {
+          const r = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+          if (CONTAINERS.has(tag)) {
+            parts.push(`<rect ${r} fill="none" stroke="#4f8fb5" stroke-opacity=".7" stroke-width="${sw}"/>`);
+          } else if (IMAGES.has(tag)) {
+            parts.push(`<rect ${r} fill="#2c4757" fill-opacity=".85" stroke="#4f7d93" stroke-width="${sw}"/>`);
+          } else {
+            const button = tag === 'hg_button';
+            const fill = color(child.getAttribute('backgroundColor')) || (button ? 'rgba(224,168,58,.2)' : 'rgba(255,255,255,.06)');
+            const rx = Math.min(w, h) * 0.12;
+            parts.push(`<rect ${r} rx="${rx}" fill="${fill}" stroke="${button ? '#d9a441' : '#58616e'}" stroke-opacity=".85" stroke-width="${sw}"/>`);
+            const text = (child.getAttribute('text') || '').trim();
+            if (text) {
+              const size = Math.max(8, Math.min(num(child, 'fontSize') || 16, h * 0.7, w * 0.2));
+              const shown = text.length > 14 ? `${text.slice(0, 13)}…` : text;
+              const fg = color(child.getAttribute('color')) || '#e6e8eb';
+              parts.push(`<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" font-size="${size}" fill="${fg}" font-family="sans-serif">${esc(shown)}</text>`);
+            }
+          }
+        }
+        // 子控件坐标相对父控件：按父控件的绝对位置继续往下累加
+        walk(child, x, y);
+      }
+    };
+    const view = doc.querySelector('hml > view') || doc.documentElement;
+    walk(view, 0, 0);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${parts.join('')}</svg>`;
+  }
+
+  const thumbs = new Map();
+  async function loadThumb(id, el) {
+    if (thumbs.has(id)) { el.innerHTML = thumbs.get(id) || '无预览'; return; }
+    try {
+      const body = await api(`/api/variants/hml?${q}&id=${encodeURIComponent(id)}`);
+      const svg = thumbnail(body.content) || '';
+      thumbs.set(id, svg);
+      el.innerHTML = svg || '无预览';
+    } catch {
+      thumbs.set(id, '');
+      el.textContent = '无预览';
+    }
+  }
+
+  const SOURCE = { ai: 'AI', manual: '手动', auto: '自动备份' };
+  const fmtTime = t => { try { return new Date(t).toLocaleString(); } catch { return ''; } };
+  const fmtBytes = b => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`);
+
+  let guideTouched = false;
+  $('guide').addEventListener('toggle', () => { guideTouched = true; });
+
+  function render() {
+    $('count').textContent = variants.length ? String(variants.length) : '';
+    // 还没有方案时默认展开用法说明；用户自己展开/收起过就不再改
+    if (!guideTouched) $('guide').open = variants.length === 0;
+    $('save').disabled = busy || dirty || !ws || !!compare;
+    $('save').title = compare ? '对比中不能保存新方案，先选「用这一版」或「放弃」'
+      : dirty ? '设计器里有未保存的改动，先保存（Ctrl+S）再存方案' : '';
+    if (!compare) $('compare-bar').hidden = true;
+    renderRound();
+    const list = $('list');
+    if (!ws) { list.innerHTML = '<div class="empty">设计器里还没打开工程。</div>'; return; }
+    if (variants.length === 0) {
+      list.innerHTML = '<div class="empty">还没有方案。<br>按上面「怎么用？」的三步来：<br>先存一版基线，再点「让 AI 做 3 版」。</div>';
+      return;
+    }
+    list.textContent = '';
+    const backups = variants.filter(v => v.source === 'auto').length;
+    $('clean').hidden = backups === 0 || !!compare;
+    $('clean').textContent = `清理自动备份（${backups}）`;
+    // 对比条：在对比中时一直显示，直到用户明确选「用这一版」或「放弃」
+    const bar = $('compare-bar');
+    bar.hidden = !compare;
+    if (compare) {
+      const showing = variants.find(v => v.id === compare.previewId);
+      const start = variants.find(v => v.id === compare.startId);
+      $('compare-text').textContent = showing && showing.id !== compare.startId
+        ? `正在预览「${showing.name}」`
+        : '点下面的方案卡片预览';
+      $('compare-keep').disabled = busy || !showing || showing.id === compare.startId;
+      $('compare-keep').textContent = showing && showing.id !== compare.startId ? `用「${showing.name}」` : '用这一版';
+      $('compare-cancel').disabled = busy;
+      $('compare-cancel').title = start ? `回到开始对比前的设计（${start.name}）` : '回到开始对比前的设计';
+    }
+    for (const v of variants) {
+      const card = document.createElement('article');
+      // 对比中：正在预览的那张高亮；不在对比时：和当前设计一样的那张高亮
+      const showing = compare ? compare.previewId === v.id : v.current;
+      const isStart = compare && compare.startId === v.id;
+      card.className = `card${showing ? (compare ? ' previewing' : ' current') : ''}${switching === v.id ? ' switching' : ''}`;
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.title = showing ? '设计器里现在显示的就是这一版' : `预览「${v.name}」：设计器会显示这一版，确认前不会替换你的设计`;
+      // 点卡片就预览：在几张卡片之间来回点，看设计器里的真实效果；确认之前随时能放弃
+      const activate = () => { if (!showing && !(pending && pending.id === v.id)) void switchTo(v); };
+      card.onclick = event => { if (!event.target.closest('button')) activate(); };
+      card.onkeydown = event => {
+        if ((event.key === 'Enter' || event.key === ' ') && event.target === card) { event.preventDefault(); activate(); }
+      };
+
+      const thumb = document.createElement('div');
+      thumb.className = 'thumb';
+      const art = document.createElement('div');
+      art.textContent = '…';
+      thumb.appendChild(art);
+      const badgeText = switching === v.id ? '打开中…'
+        : compare ? (showing ? '预览中' : isStart ? '原来的' : '')
+          : (v.current ? '当前' : '');
+      if (badgeText) {
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        if (isStart && !showing) badge.style.background = 'var(--surface-2)';
+        if (isStart && !showing) badge.style.color = 'var(--text-2)';
+        badge.textContent = badgeText;
+        thumb.appendChild(badge);
+      }
+      card.appendChild(thumb);
+      void loadThumb(v.id, art);
+
+      const info = document.createElement('div');
+      info.className = 'info';
+      info.innerHTML = `<div class="title"><strong></strong><span class="tag ${esc(v.source)}"></span></div>`
+        + `${v.note ? '<p class="note"></p>' : ''}<p class="meta"></p>`;
+      info.querySelector('strong').textContent = v.name;
+      info.querySelector('strong').title = v.name;
+      info.querySelector('.tag').textContent = SOURCE[v.source] || v.source;
+      if (v.note) { info.querySelector('.note').textContent = v.note; info.querySelector('.note').title = v.note; }
+      info.querySelector('.meta').textContent = `${fmtTime(v.createdAt)} · ${v.files} 个文件 · ${fmtBytes(v.bytes)}`;
+      card.appendChild(info);
+
+      if (pending && pending.id === v.id && pending.kind === 'delete') {
+        // 只有删除要确认；切换随时能切回来，不用确认
+        const box = document.createElement('div');
+        box.className = 'confirm';
+        const text = document.createElement('p');
+        text.textContent = `删除方案「${v.name}」？只删快照，不影响工程文件。`;
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        actions.style.padding = '0';
+        const cancel = document.createElement('button');
+        cancel.textContent = '取消';
+        cancel.onclick = () => { pending = null; render(); };
+        const ok = document.createElement('button');
+        ok.className = 'danger';
+        ok.textContent = busy ? '正在删除…' : '删除';
+        ok.disabled = busy;
+        ok.onclick = () => deleteVariant(v);
+        actions.append(cancel, ok);
+        box.append(text, actions);
+        card.appendChild(box);
+      } else if (pending && pending.id === v.id && pending.kind === 'discard') {
+        // 设计器有未保存改动：切走会丢掉它们，明确问一次，不让切换变成死路
+        const box = document.createElement('div');
+        box.className = 'confirm';
+        const text = document.createElement('p');
+        text.textContent = `设计器里有未保存的改动。预览「${v.name}」会丢弃这些改动；想保留就先在设计器里保存（Ctrl+S）。`;
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        actions.style.padding = '0';
+        const cancel = document.createElement('button');
+        cancel.textContent = '取消';
+        cancel.onclick = () => {
+          pending = null;
+          setStatus('已取消切换。设计器里的改动还在，保存（Ctrl+S）后就能继续对比。');
+          render();
+        };
+        const ok = document.createElement('button');
+        ok.className = 'primary';
+        ok.textContent = busy ? '正在打开…' : '丢弃改动并预览';
+        ok.disabled = busy;
+        ok.onclick = () => { pending = null; void switchTo(v, { force: true }); };
+        actions.append(cancel, ok);
+        box.append(text, actions);
+        card.appendChild(box);
+      } else {
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const del = document.createElement('button');
+        del.textContent = '删除';
+        // 对比中：正在预览的和对比起点不能删（结束对比要用到它们），其他的随时可以删
+        const locked = !!compare && (showing || isStart);
+        del.disabled = busy || locked;
+        if (locked) del.title = showing ? '正在预览这一版，先选「用这一版」或「放弃」再删' : '这是对比前的设计，放弃对比要回到它，先结束对比再删';
+        del.onclick = () => { pending = { kind: 'delete', id: v.id }; render(); };
+        actions.append(del);
+        card.appendChild(actions);
+      }
+      list.appendChild(card);
+    }
+  }
+
+  async function load() {
+    if (!ws) { render(); return; }
+    try {
+      const body = await api(`/api/variants?${q}`);
+      variants = body.variants || [];
+      compare = body.compare || null;
+      // 已删除的方案不再占缓存
+      for (const id of [...thumbs.keys()]) if (!variants.some(v => v.id === id)) thumbs.delete(id);
+      render();
+    } catch (error) {
+      setStatus(`读取方案失败：${error.message}`, 'error');
+      render();
+    }
+  }
+
+  async function refreshDirty() {
+    if (!ws) return;
+    try {
+      // 读不到就按「没有未保存改动」处理，不能因为这一步卡住切换
+      const body = await api(`/api/selection?${q}`, {}, 3000);
+      const next = body.selection ? body.selection.dirty === true : false;
+      if (next !== dirty) {
+        dirty = next;
+        setStatus(dirty ? '设计器里有未保存的改动：先保存（Ctrl+S）再继续；点其他方案卡片会先问是否丢弃这些改动。' : '', dirty ? 'warn' : '');
+        render();
+      }
+    } catch {
+      // 读不到选区不影响列表
+    }
+  }
+
+  async function saveCurrent() {
+    if (busy || dirty) return;
+    busy = true; render();
+    setStatus('正在保存…');
+    try {
+      const body = await post(`/api/variants?${q}`, { name: $('name').value.trim(), note: $('note').value.trim(), source: 'manual' });
+      $('name').value = ''; $('note').value = '';
+      setStatus(`已保存方案「${body.variant.name}」`, 'ok');
+      await load();
+    } catch (error) {
+      setStatus(`保存失败：${error.message}`, 'error');
+    } finally {
+      busy = false; render();
+    }
+  }
+
+  /** 正在切换到的方案 id（卡片上显示「切换中…」） */
+  let switching = null;
+
+  /** 当前对比状态（服务端给）：{ startId, previewId } 或 null */
+  let compare = null;
+
+  /** 让外层插件重载设计器：ui/ 下的文件被整体替换了 */
+  function reloadDesigner(id) {
+    try { parent.postMessage({ type: 'honeygui:variant-applied', ws, id }, '*'); } catch { /* 不在面板里 */ }
+  }
+
+  /**
+   * 点卡片：预览这个方案。不在对比中时先开始对比（记下起点，起点没存过会自动存一份），
+   * 之后怎么点都只是预览，工程最终用哪一版要等用户点「用这一版」或「放弃」。
+   */
+  async function switchTo(v, options = {}) {
+    if (busy) {
+      setStatus('上一个操作还没完成，稍等一下再点。', 'warn');
+      return;
+    }
+    // 先占住 busy 再做检查：检查期间的连续点击不会排队成好几次切换
+    busy = true; switching = v.id; pending = null; render();
+    setStatus(`正在打开「${v.name}」…`);
+    await refreshDirty();
+    if (dirty && !options.force) {
+      // 设计器有未保存改动：不直接拒绝（那样点哪张卡都没反应，像卡死），
+      // 也不默默丢弃——在这张卡片上问一次，用户确认后强制预览
+      busy = false; switching = null; pending = { kind: 'discard', id: v.id }; render();
+      setStatus('设计器里有未保存的改动：在要预览的卡片上确认是否丢弃改动，或先保存（Ctrl+S）再切换。', 'warn');
+      return;
+    }
+    try {
+      const body = await post(`/api/variants/compare/preview?${q}`, { id: v.id });
+      compare = body.compare;
+      setStatus(`正在预览「${v.name}」。对比完点上面「用这一版」，或「放弃」回到原来的设计。`, 'ok');
+      reloadDesigner(v.id);
+      await load();
+    } catch (error) {
+      setStatus(`打开失败：${error.message}`, 'error');
+    } finally {
+      busy = false; switching = null; render();
+    }
+  }
+
+  /** 结束对比：keep = 用正在预览的这一版；否则回到开始对比前的设计 */
+  async function finishCompare(keep) {
+    if (busy || !compare) return;
+    busy = true; render();
+    try {
+      const body = await post(`/api/variants/compare/${keep ? 'keep' : 'cancel'}?${q}`, {});
+      compare = null;
+      if (keep) {
+        setStatus(`已用「${body.kept ? body.kept.name : '这一版'}」`, 'ok');
+      } else {
+        setStatus('已放弃对比，回到原来的设计', 'ok');
+        reloadDesigner(body.restored ? body.restored.id : '');
+      }
+      await load();
+    } catch (error) {
+      setStatus(`操作失败：${error.message}`, 'error');
+    } finally {
+      busy = false; render();
+    }
+  }
+
+  async function cleanBackups() {
+    if (busy) return;
+    const backups = variants.filter(v => v.source === 'auto' && !v.current);
+    if (backups.length === 0) { setStatus('没有可以清理的自动备份（当前正在用的那份会保留）'); return; }
+    busy = true; render();
+    try {
+      const body = await post(`/api/variants/clean?${q}`, {});
+      setStatus(`已清理 ${body.deleted.length} 个自动备份`, 'ok');
+      await load();
+    } catch (error) {
+      setStatus(`清理失败：${error.message}`, 'error');
+    } finally {
+      busy = false; render();
+    }
+  }
+
+  async function deleteVariant(v) {
+    if (busy) return;
+    busy = true; render();
+    try {
+      await post(`/api/variants/delete?${q}`, { id: v.id });
+      pending = null;
+      setStatus(`已删除「${v.name}」`);
+      await load();
+    } catch (error) {
+      setStatus(`删除失败：${error.message}`, 'error');
+    } finally {
+      busy = false; render();
+    }
+  }
+
+  /** 让 AI 出 3 版：请外层插件把这句话填进右边对话框（不自动发送，用户可以先改） */
+  // ---- 「让 AI 出几版」的要求：按工程实际情况生成，不同场景给不同的方向提示 ----
+  // 用户自己的话，不出现工具名：AI 按工具说明自己决定调哪个。
+
+  /**
+   * 设备场景：按工程名、入口文件名与界面文字里的关键词猜。只是给 AI 的方向提示，
+   * 猜不中就不提场景，让 AI 自己看页面判断。用户填了方向时以用户为准。
+   */
+  // 两套关键词：
+  //   name —— 只在工程名 / 目录名 / 入口文件名里找，按子串匹配（这些名字常把词连写，
+  //           像 mywatchapp、dashboarddemo），只放够独特、不会误伤的词；
+  //   body —— 在界面的 id 与文字里找，英文按「整词」匹配（前后不是字母），避免 bottom 命中 bot、
+  //           balance 命中 anc。电量、消息、音乐这类各场景都有的词不算，免得把手表认成耳机。
+  const word = list => new RegExp(`(?<![a-z])(?:${list})(?![a-z])`, 'gi');
+  const SCENES = [
+    { id: 'watch', label: '智能手表', name: /watch|手表|腕表|表盘/gi,
+      body: [word('watch|smartwatch|watchface|dial|heart ?rate|heartrate|steps?|spo2'), /手表|腕表|表盘|心率|步数|血氧/g],
+      hint: '屏幕小、多为圆形或小方屏，一眼可读、单手点按；可以在信息密度、表盘布局、深浅配色、省电（大面积纯黑）之间拉开差异' },
+    { id: 'dashboard', label: '车载/仪表盘', name: /dashboard|cluster|speedometer|仪表|车载/gi,
+      body: [word('dashboard|cluster|gauge|speedometer|speed|kmh|rpm|vehicle|driving|odometer'), /仪表|车速|转速|车载|驾驶|里程/g],
+      hint: '驾驶中扫一眼就要看懂，关键读数要大、对比要强，警示信息要醒目；可以在仪表布局（双表 / 单表 / 条形）、日夜配色、信息分层上拉开差异' },
+    { id: 'earbuds', label: '耳机/音频设备', name: /earbud|earphone|headphone|headset|耳机|充电盒/gi,
+      body: [word('earbuds?|earphones?|headphones?|headset|tws|anc|noise ?cancel\\w*|transparency'), /耳机|降噪|通透|充电盒/g],
+      hint: '多是充电盒小屏或配套界面，核心是电量、连接、降噪 / 模式切换；可以在信息取舍、图标化程度、配色上拉开差异' },
+    { id: 'chatbot', label: '聊天机器人', name: /chatbot|chat|robot|机器人|聊天|助手/gi,
+      body: [word('chat|chatbot|bot|robot|assistant|conversation'), /机器人|聊天|对话|助手/g],
+      hint: '重点是对话气泡、表情或形象、语音状态反馈；可以在形象风格（拟人 / 抽象 / 纯文字）、气泡样式、情绪表达上拉开差异' },
+    { id: 'ebadge', label: '电子胸牌/墨水屏', name: /badge|eink|e-ink|e_ink|epaper|e-paper|e_paper|nametag|胸牌|工牌|墨水屏|电子纸/gi,
+      body: [word('badge|ebadge|eink|e ?ink|epaper|e ?paper|nametag'), /胸牌|工牌|名牌|墨水屏|电子纸/g],
+      hint: '多为墨水屏或低刷新率屏，颜色很少、不适合动画和渐变，要远距离可读；可以在排版、字号层级、黑白 / 三色配色上拉开差异' },
+  ];
+  /** 工程名 / 目录名里的命中比界面文字里的可靠得多，权重放大 */
+  const NAME_WEIGHT = 5;
+  /** 驼峰与下划线拆开：heartRate_icon → heart Rate icon，整词匹配才认得出 */
+  const splitWords = text => text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ');
+  function sceneScore(scene, nameText, bodyText) {
+    let score = (nameText.match(scene.name) || []).length * NAME_WEIGHT;
+    for (const pattern of scene.body) {
+      score += (splitWords(bodyText).match(pattern) || []).length;
+    }
+    return score;
+  }
+
+  /** 当前工程的概况：分辨率、像素格式、入口页、猜到的场景（读不到就留空） */
+  let projectInfo = null;
+  async function loadProjectInfo() {
+    if (!ws) return null;
+    const info = { name: '', resolution: '', pixelMode: '', entry: '', scene: null };
+    // 目录名只取最后一段，免得上级目录名干扰
+    let nameText = ws.split(/[\\/]+/).filter(Boolean).pop() || '';
+    let bodyText = '';
+    try {
+      const body = await api(`/api/file?${q}&path=project.json`);
+      const config = JSON.parse(decodeURIComponent(escape(atob(body.base64))));
+      info.name = String(config.name || '');
+      info.resolution = String(config.resolution || '');
+      info.pixelMode = String(config.pixelMode || '');
+      info.entry = String(config.mainHmlFile || '');
+      nameText += ` ${info.name} ${info.entry.replace(/^ui\//, '')} ${config.appId || ''}`;
+      bodyText += ` ${config.description || ''}`;
+      if (info.entry) {
+        try {
+          const hml = await api(`/api/file?${q}&path=${encodeURIComponent(info.entry)}`);
+          const text = decodeURIComponent(escape(atob(hml.base64)));
+          // 只取 id 与可见文字，足够猜场景，也避免把整份 HML 塞进匹配
+          const ids = [...text.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]).join(' ');
+          const words = [...text.matchAll(/\btext="([^"]+)"/g)].map(m => m[1]).join(' ');
+          bodyText += ` ${ids} ${words}`;
+        } catch {
+          // 入口文件读不到就只看工程名
+        }
+      }
+    } catch {
+      // project.json 读不到：只按目录名猜
+    }
+    // 得分最高的场景；最高分要明显领先（不能和第二名打平），否则不提场景，让 AI 自己判断
+    const ranked = SCENES.map(scene => ({ scene, score: sceneScore(scene, nameText, bodyText) }))
+      .sort((a, b) => b.score - a.score);
+    const [first, second] = ranked;
+    info.scene = first.score >= 2 && first.score > (second ? second.score : 0) ? first.scene : null;
+    projectInfo = info;
+    renderSceneHint();
+    return info;
+  }
+
+  function renderSceneHint() {
+    const el = $('ask-scene');
+    if (!projectInfo) { el.textContent = ''; return; }
+    const size = projectInfo.resolution ? ` · ${projectInfo.resolution.replace(/x/i, '×')}` : '';
+    el.textContent = projectInfo.scene
+      ? `看起来是${projectInfo.scene.label}界面${size}，AI 会按这个场景出方案；不对就在上面写明方向`
+      : `没认出设备类型${size}，AI 会先看页面用途再定方向；也可以在上面写明`;
+  }
+
+  // ---- 一轮：每次让 AI 出一组方案算一轮，记下发出要求的时间 ----
+  // AI 之后存的 source 为 ai 的方案就是这一轮的（「原版」基线除外）。不需要 AI 配合打标记。
+  const ROUND_KEY = `honeygui.variants.round:${ws}`;
+  function readRound() {
+    try {
+      const value = JSON.parse(localStorage.getItem(ROUND_KEY) || 'null');
+      return value && Number(value.startedAt) > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  function writeRound(round) {
+    try {
+      if (round) localStorage.setItem(ROUND_KEY, JSON.stringify(round));
+      else localStorage.removeItem(ROUND_KEY);
+    } catch {
+      // 存不下：「重新生成」只是不知道上一组是哪些
+    }
+  }
+  /** 上一轮 AI 生成的方案（不含基线「原版」） */
+  function roundVariants() {
+    const round = readRound();
+    if (!round) return [];
+    return variants.filter(v => v.source === 'ai' && v.createdAt >= round.startedAt && v.name !== '原版');
+  }
+  /** 当前的基线：名字叫「原版」的方案，最新的那个 */
+  function baselineVariant() {
+    return variants.find(v => v.name === '原版') || null;
+  }
+
+  function renderRound() {
+    const box = $('round-box');
+    const done = roundVariants();
+    if (done.length === 0) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    $('round-text').textContent = `上一轮 AI 生成了 ${done.length} 个：${done.map(v => v.name).join('、')}`;
+    $('regen').disabled = busy || !!compare;
+    $('regen').title = compare ? '对比中，先选「用这一版」或「放弃」' : '让 AI 基于「原版」重新出一组，方向避开上一组';
+  }
+
+  /** 组出发给 AI 的要求；avoid 是上一轮的方案，重新生成时让 AI 避开这些方向 */
+  function buildPrompt(avoid = []) {
+    const count = Number($('ask-count').value) || 3;
+    const direction = $('ask-direction').value.trim();
+    const info = projectInfo || {};
+    const baseline = baselineVariant();
+    const facts = [];
+    if (info.resolution) facts.push(`屏幕 ${info.resolution.replace(/x/i, '×')}`);
+    if (info.pixelMode) facts.push(`像素格式 ${info.pixelMode}`);
+    if (info.entry) facts.push(`入口页 ${info.entry}`);
+    const lines = [];
+    // 重新生成：基线已经存过了，直接回到它；第一次：先把当前设计存成基线
+    if (avoid.length > 0 && baseline) {
+      lines.push('上一组方案我不满意，重新出一组。先回到方案「原版」。');
+    } else {
+      lines.push('先把当前设计存成一个方案，叫「原版」，作为基线。');
+    }
+    let ask = `然后基于原版改出 ${count} 个方向明显不同的方案`;
+    if (direction) {
+      ask += `，方向：${direction}`;
+    } else if (info.scene) {
+      ask += `。这是${info.scene.label}的界面（${info.scene.hint}），请按这个场景自己定 ${count} 个方向`;
+    } else {
+      ask += '。先看当前页面是做什么用的、给什么设备用，再按这个用途自己定方向';
+    }
+    lines.push(`${ask}${facts.length ? `（${facts.join('，')}）` : ''}。`);
+    if (avoid.length > 0) {
+      const described = avoid.map(v => (v.note ? `「${v.name}」（${v.note.slice(0, 60)}）` : `「${v.name}」`)).join('、');
+      lines.push(`上一组是 ${described}，这次要换明显不同的方向，不要和它们相似。`);
+    }
+    lines.push('每个方案保持原有功能和页面跳转不变，只改布局、配色、字号和视觉风格，不要超出屏幕尺寸；'
+      + '每改完一版都存成一个方案，名字写出方向，并写清这一版改了什么；改下一版之前先回到「原版」。');
+    lines.push(`全部做完后回到「原版」，用一两句话对比这 ${count} 个方案的区别，让我挑。`);
+    return lines.join('\n');
+  }
+  /** 填不进对话框时：把这段话显示出来，可以一键复制再粘贴到右边 */
+  let lastPrompt = '';
+  function showPrompt(reason) {
+    $('prompt-text').value = lastPrompt || buildPrompt();
+    $('prompt-box').hidden = false;
+    setStatus(`${reason ? `${reason}。` : ''}复制下面这段话，粘贴到右边对话框再发送。`, 'warn');
+  }
+
+  let composeTimer;
+  /**
+   * 把要求填进右边对话框，并记下这一轮从现在开始（之后 AI 存的方案算这一轮）。
+   * @param {Array} avoid 重新生成时，上一轮的方案
+   */
+  async function askAi(avoid = []) {
+    $('prompt-box').hidden = true;
+    clearTimeout(composeTimer);
+    if (!projectInfo) await loadProjectInfo();
+    lastPrompt = buildPrompt(avoid);
+    writeRound({ startedAt: Date.now() });
+    // 等插件回话：旧版插件没有这个功能，不会回复
+    // 插件那边每种填法都会等编辑器更新（最多约 1.2 秒），这里留足余量
+    composeTimer = setTimeout(() => showPrompt('没能自动填入（插件可能还是旧版本，在插件页关掉再打开即可）'), 3000);
+    try {
+      parent.postMessage({ type: 'honeygui:compose', text: lastPrompt }, '*');
+    } catch {
+      clearTimeout(composeTimer);
+      showPrompt('没能自动填入');
+    }
+  }
+  $('ask-ai').onclick = () => askAi();
+
+  // 重新生成一组：先问上一组怎么处理
+  $('regen').onclick = () => {
+    const previous = roundVariants();
+    if (previous.length === 0) { void askAi(); return; }
+    $('regen-question').textContent = `上一组 ${previous.length} 个方案怎么处理？`;
+    $('regen-confirm').hidden = false;
+    $('regen').hidden = true;
+  };
+  const closeRegen = () => { $('regen-confirm').hidden = true; $('regen').hidden = false; };
+  $('regen-cancel').onclick = closeRegen;
+  $('regen-keep').onclick = () => {
+    const previous = roundVariants();
+    closeRegen();
+    void askAi(previous);
+  };
+  $('regen-delete').onclick = async () => {
+    if (busy) return;
+    const previous = roundVariants();
+    // 正在用的那一版不删：设计器里现在显示的就是它，删了就没有存档
+    const removable = previous.filter(v => !v.current);
+    busy = true; render();
+    let deleted = 0;
+    try {
+      for (const v of removable) {
+        try {
+          await post(`/api/variants/delete?${q}`, { id: v.id });
+          deleted++;
+        } catch {
+          // 删不掉的跳过（例如正在对比的起点）
+        }
+      }
+      await load();
+    } finally {
+      busy = false; render();
+    }
+    closeRegen();
+    const kept = previous.length - deleted;
+    setStatus(`已删掉上一组 ${deleted} 个方案${kept ? `（${kept} 个正在用或删不掉，保留了）` : ''}，新的要求已填到右边对话框`, 'ok');
+    void askAi(previous);
+  };
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (!data || data.type !== 'honeygui:compose-result') return;
+    clearTimeout(composeTimer);
+    if (data.ok) {
+      $('prompt-box').hidden = true;
+      setStatus('已在右边对话框填好，改改风格要求再发送。', 'ok');
+    } else {
+      showPrompt(`没能自动填入：${data.reason || '未知原因'}`);
+    }
+  });
+  $('copy-prompt').onclick = async () => {
+    const box = $('prompt-text');
+    try {
+      await navigator.clipboard.writeText(box.value);
+    } catch {
+      box.focus();
+      box.select();
+      try { document.execCommand('copy'); } catch { /* 让用户自己 Ctrl+C */ }
+    }
+    setStatus('已复制，粘贴到右边对话框再发送。', 'ok');
+  };
+
+  $('save').onclick = saveCurrent;
+  // 刷新整个面板页：面板本身更新后（插件升级）也能拿到新版本，不只是重读列表
+  $('refresh').onclick = () => location.reload();
+  $('clean').onclick = cleanBackups;
+  $('compare-keep').onclick = () => finishCompare(true);
+  $('compare-cancel').onclick = () => finishCompare(false);
+  for (const id of ['name', 'note']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') saveCurrent(); });
+
+  // 外层插件让面板刷新（例如 AI 刚存了方案）
+  window.addEventListener('message', event => {
+    if (event.data && event.data.type === 'honeygui:variants-refresh') { void load(); void refreshDirty(); }
+  });
+  // AI 在对话里存方案后列表要跟上：定时刷新（页面隐藏时浏览器会降频）
+  // 轮询不叠加：上一次还没回来就跳过；切换中也不轮询，免得和切换抢连接
+  let polling = false;
+  const poll = async task => {
+    if (busy || polling) return;
+    polling = true;
+    try { await task(); } finally { polling = false; }
+  };
+  setInterval(() => { if (!pending) void poll(load); }, 5000);
+  setInterval(() => { void poll(refreshDirty); }, 2000);
+  void load();
+  void refreshDirty();
+  void loadProjectInfo();
+})();
+</script>
+</body>
+</html>

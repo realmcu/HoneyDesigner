@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>HoneyDesigner · 仿真</title>
+<!--
+  右侧栏「仿真」tab：在 DSH 里看和操作正在运行的仿真。由设计服务 /sim-panel 提供，
+  和 /api/sim/* 同源。只用浏览器内置能力，不依赖构建。
+
+  - 画面：轮询 /api/sim/frame（仿真进程内 hd_inspect 的原始 RGBA 帧），画到 canvas 上；
+  - 操作：在画面上单击 = /api/sim/tap，按住拖动 = /api/sim/drag（与 AI 用的是同一条注入路径）；
+  - 日志：增量读 /api/sim/log（仿真进程的 stdout/stderr，也落在 build/sim.log）；
+  - 控件树：/api/sim/state，悬停节点在画面上框出它的位置。
+  桌面上的 SDL 窗口照常存在，两边操作的是同一个仿真。
+-->
+<style>
+  :root {
+    --bg: #15181d; --surface: #1c2027; --surface-2: #232831; --border: #2d333d;
+    --text: #e6e8eb; --text-2: #a5abb4; --text-3: #737a85;
+    --accent: #e0a83a; --danger: #f08a80; --ok: #6fcf97; --hl: #4da3ff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f7f9; --surface: #fff; --surface-2: #eef0f3; --border: #dde1e6;
+      --text: #1d2127; --text-2: #4b525c; --text-3: #7a818b; --accent: #b97c10; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 12px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+  header .dot.on { background: var(--ok); }
+  header .dot.off { background: var(--danger); }
+  header .meta { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  header .meta b { color: var(--text); font-weight: 600; }
+  button { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+  button:hover { border-color: var(--text-3); }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .stage { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden; padding: 10px; }
+  .screen-wrap { position: relative; line-height: 0; box-shadow: 0 0 0 1px var(--border); }
+  canvas { display: block; image-rendering: pixelated; cursor: crosshair; touch-action: none; max-width: 100%; max-height: 100%; }
+  .hl { position: absolute; border: 1.5px solid var(--hl); background: rgba(77,163,255,.12);
+    pointer-events: none; display: none; }
+  .ripple { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+    border: 2px solid var(--accent); pointer-events: none; animation: ripple .45s ease-out forwards; }
+  @keyframes ripple { from { transform: scale(.4); opacity: 1 } to { transform: scale(1.8); opacity: 0 } }
+  .placeholder { color: var(--text-2); text-align: center; padding: 24px; line-height: 1.7; max-width: 340px; }
+  .placeholder code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pane { border-top: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column;
+    min-height: 0; height: 34%; }
+  .pane[hidden] { display: none; }
+  .pane-head { display: flex; align-items: center; gap: 8px; padding: 3px 10px; color: var(--text-2);
+    border-bottom: 1px solid var(--border); }
+  .pane-head .grow { flex: 1; }
+  .pane-head input { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 1px 6px; width: 140px; }
+  .log { flex: 1; overflow: auto; margin: 0; padding: 6px 10px; font: 11px/1.45 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all; color: var(--text-2); }
+  .log .err { color: var(--danger); }
+  .log .mine { color: var(--accent); }
+  .tree { flex: 1; overflow: auto; padding: 4px 6px; font: 11px/1.6 ui-monospace, Consolas, monospace; }
+  .node { white-space: nowrap; cursor: default; padding: 0 4px; border-radius: 4px; }
+  .node:hover { background: var(--surface-2); }
+  .node .t { color: var(--text-3); }
+  .node .r { color: var(--text-3); }
+  .node .x { color: var(--ok); }
+  .node.hidden { opacity: .45; }
+  .toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; color: var(--text-2); max-width: 90%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
+  .toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <span class="meta" id="meta">正在连接仿真…</span>
+  <button id="toggle-log" aria-pressed="true" title="显示 / 隐藏仿真日志">日志</button>
+  <button id="toggle-tree" aria-pressed="false" title="显示 / 隐藏运行时控件树">控件树</button>
+  <button id="pause" aria-pressed="false" title="暂停画面刷新（仿真照常运行）">暂停</button>
+</header>
+<div class="stage" id="stage">
+  <div class="screen-wrap" id="wrap" hidden>
+    <canvas id="screen"></canvas>
+    <div class="hl" id="hl"></div>
+  </div>
+  <div class="placeholder" id="placeholder">
+    仿真没有在运行。<br>
+    在设计器里点「完整仿真」，或让 AI 调用 <code>honeygui_simulate</code>，
+    仿真画面会显示在这里，可以直接点击、拖动操作。
+  </div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<section class="pane" id="log-pane">
+  <div class="pane-head">
+    <span>仿真日志</span><span class="grow"></span>
+    <input id="log-filter" placeholder="过滤…" spellcheck="false">
+    <button id="log-clear" title="清空这里的显示（不删除 build/sim.log）">清空</button>
+  </div>
+  <pre class="log" id="log"></pre>
+</section>
+<section class="pane" id="tree-pane" hidden>
+  <div class="pane-head">
+    <span>控件树</span><span class="grow"></span>
+    <label><input type="checkbox" id="tree-visible" checked style="width:auto"> 只看可见</label>
+    <button id="tree-refresh">刷新</button>
+  </div>
+  <div class="tree" id="tree"></div>
+</section>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const ws = params.get('ws') || '';
+  const q = `ws=${encodeURIComponent(ws)}`;
+  const $ = id => document.getElementById(id);
+  const canvas = $('screen');
+  const g = canvas.getContext('2d');
+  const FRAME_INTERVAL_MS = 250;
+  const LOG_INTERVAL_MS = 700;
+  const LOG_MAX_LINES = 3000;
+
+  let running = false;
+  let paused = false;
+  let screen = { width: 0, height: 0 };
+  let view = '';
+  let logNext = 0;
+  let logLines = [];
+  let frameBusy = false;
+  let toastTimer = 0;
+
+  function toast(text, ms = 2200) {
+    const el = $('toast');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  }
+
+  async function api(path, init = {}) {
+    const sep = path.includes('?') ? '&' : '?';
+    const response = await fetch(`${path}${sep}${q}`, { cache: 'no-store', ...init });
+    return response;
+  }
+
+  function setRunning(on, detail) {
+    running = on;
+    $('dot').className = `dot ${on ? 'on' : 'off'}`;
+    $('wrap').hidden = !on;
+    $('placeholder').hidden = on;
+    if (!on) $('meta').textContent = detail || '仿真没有在运行';
+  }
+
+  function updateMeta(health) {
+    view = health.view || '';
+    screen = health.screen || screen;
+    $('meta').innerHTML = '';
+    const b = document.createElement('b');
+    b.textContent = view || '(未知页面)';
+    $('meta').append(b, ` · ${screen.width}×${screen.height} · 帧 ${health.frame ?? 0}`);
+    $('meta').title = ws;
+  }
+
+  async function pollHealth() {
+    try {
+      const response = await api('/api/sim/health');
+      if (response.status === 409) { setRunning(false); return; }
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setRunning(false, body?.error?.message ? `连不上仿真：${body.error.message}` : `仿真返回 ${response.status}`);
+        return;
+      }
+      const health = await response.json();
+      if (!running) setRunning(true);
+      updateMeta(health);
+    } catch {
+      setRunning(false, '设计服务没有响应');
+    }
+  }
+
+  async function pollFrame() {
+    if (!running || paused || frameBusy || document.hidden) return;
+    frameBusy = true;
+    try {
+      const response = await api('/api/sim/frame');
+      if (!response.ok) return;
+      const width = Number(response.headers.get('X-Width') || 0);
+      const height = Number(response.headers.get('X-Height') || 0);
+      const buffer = new Uint8ClampedArray(await response.arrayBuffer());
+      if (!(width > 0 && height > 0) || buffer.length < width * height * 4) return;
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        fitCanvas();
+      }
+      // 仿真里未绘制区域 alpha 可能是 0：强制不透明，否则在深色背景上看不见
+      for (let i = 3; i < buffer.length; i += 4) buffer[i] = 255;
+      g.putImageData(new ImageData(buffer.subarray(0, width * height * 4), width, height), 0, 0);
+    } catch {
+      // 下一轮再试
+    } finally {
+      frameBusy = false;
+    }
+  }
+
+  /** 按舞台大小等比缩放显示（逻辑坐标仍是仿真屏幕像素） */
+  function fitCanvas() {
+    const stage = $('stage');
+    const maxW = stage.clientWidth - 20;
+    const maxH = stage.clientHeight - 20;
+    if (!canvas.width || !canvas.height || maxW <= 0 || maxH <= 0) return;
+    const scale = Math.min(maxW / canvas.width, maxH / canvas.height, 3);
+    canvas.style.width = `${Math.floor(canvas.width * scale)}px`;
+    canvas.style.height = `${Math.floor(canvas.height * scale)}px`;
+  }
+  new ResizeObserver(fitCanvas).observe($('stage'));
+
+  /** 屏幕上的鼠标位置 → 仿真屏幕坐标 */
+  function toScreen(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.round((event.clientX - rect.left) * (canvas.width / rect.width));
+    const y = Math.round((event.clientY - rect.top) * (canvas.height / rect.height));
+    return { x: Math.max(0, Math.min(canvas.width - 1, x)), y: Math.max(0, Math.min(canvas.height - 1, y)) };
+  }
+
+  function ripple(event) {
+    const wrap = $('wrap').getBoundingClientRect();
+    const el = document.createElement('div');
+    el.className = 'ripple';
+    el.style.left = `${event.clientX - wrap.left}px`;
+    el.style.top = `${event.clientY - wrap.top}px`;
+    $('wrap').append(el);
+    setTimeout(() => el.remove(), 500);
+  }
+
+  let press = null;
+  canvas.addEventListener('pointerdown', event => {
+    if (!running) return;
+    canvas.setPointerCapture(event.pointerId);
+    press = { start: toScreen(event), at: Date.now(), event };
+  });
+  canvas.addEventListener('pointerup', async event => {
+    if (!press) return;
+    const end = toScreen(event);
+    const { start, at } = press;
+    press = null;
+    const distance = Math.hypot(end.x - start.x, end.y - start.y);
+    const duration = Math.max(1, Date.now() - at);
+    ripple(event);
+    try {
+      let response;
+      if (distance < 6) {
+        const body = { x: start.x, y: start.y };
+        if (duration > 300) body.holdMs = duration;
+        response = await api('/api/sim/tap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      } else {
+        response = await api('/api/sim/drag', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: start, to: end, durationMs: Math.min(1500, duration) }),
+        });
+      }
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.error) {
+        toast(`操作失败：${result?.error?.message || response.status}`);
+      } else {
+        const hit = result?.target?.hit;
+        toast(`${distance < 6 ? '点击' : '拖动'} (${start.x},${start.y})${hit ? ` → ${hit}` : ''}${result?.settled && result.settled.stable === false ? ' · 画面仍在变化' : ''}`);
+      }
+      void pollFrame();
+      void pollHealth();
+      if (!$('tree-pane').hidden) void loadTree();
+    } catch (error) {
+      toast(`操作失败：${error && error.message ? error.message : error}`);
+    }
+  });
+  canvas.addEventListener('pointercancel', () => { press = null; });
+
+  // ---- 日志 ----
+  function renderLog() {
+    const filter = $('log-filter').value.trim().toLowerCase();
+    const el = $('log');
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    const shown = filter ? logLines.filter(line => line.toLowerCase().includes(filter)) : logLines;
+    el.textContent = '';
+    const fragment = document.createDocumentFragment();
+    for (const line of shown.slice(-1500)) {
+      const span = document.createElement('span');
+      if (/assert|error|fail|错误|失败/i.test(line)) span.className = 'err';
+      else if (/^\[honeygui\]|\[hd_inspect\]/.test(line)) span.className = 'mine';
+      span.textContent = `${line}\n`;
+      fragment.append(span);
+    }
+    el.append(fragment);
+    if (atBottom) el.scrollTop = el.scrollHeight;
+  }
+
+  async function pollLog() {
+    if ($('log-pane').hidden || document.hidden) return;
+    try {
+      const response = await api(`/api/sim/log?since=${logNext}`);
+      if (!response.ok) return;
+      const data = await response.json();
+      if (typeof data.next === 'number' && data.next < logNext) {
+        // 新的一次仿真：日志从头开始
+        logLines = [];
+      }
+      const fresh = (data.lines || []).filter(line => line.trim() !== '');
+      if (fresh.length > 0) {
+        logLines.push(...fresh);
+        if (logLines.length > LOG_MAX_LINES) logLines.splice(0, logLines.length - LOG_MAX_LINES);
+        renderLog();
+      }
+      if (typeof data.next === 'number') logNext = data.next;
+    } catch {
+      // 下一轮再试
+    }
+  }
+
+  // ---- 控件树 ----
+  function showHighlight(rect) {
+    const hl = $('hl');
+    if (!rect || !canvas.width) { hl.style.display = 'none'; return; }
+    const cssW = canvas.getBoundingClientRect().width;
+    const scale = cssW / canvas.width;
+    hl.style.left = `${rect[0] * scale}px`;
+    hl.style.top = `${rect[1] * scale}px`;
+    hl.style.width = `${Math.max(1, rect[2] * scale)}px`;
+    hl.style.height = `${Math.max(1, rect[3] * scale)}px`;
+    hl.style.display = 'block';
+  }
+
+  function renderTree(node, depth, out) {
+    if (!node) return;
+    const row = document.createElement('div');
+    row.className = `node${node.hidden ? ' hidden' : ''}`;
+    row.style.paddingLeft = `${4 + depth * 12}px`;
+    const id = document.createElement('span');
+    id.textContent = node.id || '(无名)';
+    const type = document.createElement('span');
+    type.className = 't';
+    type.textContent = ` ${node.type}`;
+    const rect = document.createElement('span');
+    rect.className = 'r';
+    rect.textContent = ` [${(node.rect || []).join(',')}]`;
+    row.append(id, type, rect);
+    if (node.text) {
+      const textEl = document.createElement('span');
+      textEl.className = 'x';
+      textEl.textContent = ` "${node.text}"`;
+      row.append(textEl);
+    }
+    row.addEventListener('mouseenter', () => showHighlight(node.rect));
+    row.addEventListener('mouseleave', () => showHighlight(null));
+    out.append(row);
+    for (const child of node.children || []) renderTree(child, depth + 1, out);
+  }
+
+  async function loadTree() {
+    const el = $('tree');
+    try {
+      const visible = $('tree-visible').checked ? '&visibleOnly=1' : '';
+      const response = await api(`/api/sim/state?depth=64${visible}`);
+      const data = await response.json();
+      if (!response.ok || data.error) {
+        el.textContent = data?.error?.message || `读取失败（${response.status}）`;
+        return;
+      }
+      el.textContent = '';
+      const fragment = document.createDocumentFragment();
+      renderTree(data.root, 0, fragment);
+      el.append(fragment);
+    } catch (error) {
+      el.textContent = `读取失败：${error && error.message ? error.message : error}`;
+    }
+  }
+
+  // ---- 工具栏 ----
+  function bindToggle(button, pane, onShow) {
+    button.addEventListener('click', () => {
+      const show = pane.hidden;
+      pane.hidden = !show;
+      button.setAttribute('aria-pressed', String(show));
+      fitCanvas();
+      if (show && onShow) onShow();
+    });
+  }
+  bindToggle($('toggle-log'), $('log-pane'), () => { void pollLog(); });
+  bindToggle($('toggle-tree'), $('tree-pane'), () => { void loadTree(); });
+  $('pause').addEventListener('click', () => {
+    paused = !paused;
+    $('pause').setAttribute('aria-pressed', String(paused));
+    $('pause').textContent = paused ? '继续' : '暂停';
+    if (!paused) void pollFrame();
+  });
+  $('log-filter').addEventListener('input', renderLog);
+  $('log-clear').addEventListener('click', () => { logLines = []; renderLog(); });
+  $('tree-refresh').addEventListener('click', () => { void loadTree(); });
+  $('tree-visible').addEventListener('change', () => { void loadTree(); });
+
+  if (!ws) {
+    setRunning(false, '没有打开工程');
+    return;
+  }
+  void pollHealth().then(() => pollFrame());
+  void pollLog();
+  setInterval(pollHealth, 1500);
+  setInterval(pollFrame, FRAME_INTERVAL_MS);
+  setInterval(pollLog, LOG_INTERVAL_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { void pollHealth(); void pollFrame(); void pollLog(); }
+  });
+})();
+</script>
+</body>
+</html>

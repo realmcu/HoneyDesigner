@@ -47,8 +47,10 @@ npx @realmcu/honeydesigner mcp
 不依赖 VS Code 或 DSH 插件，直接启动本地 Web 版设计器：
 
 ```sh
-npx @realmcu/honeydesigner web
+npx @realmcu/honeydesigner web --workspace <工程目录>
 ```
+
+完整仿真使用本机 `scons` 和 `gcc/g++`，快速预览在浏览器内运行。
 
 ## 快速开始
 

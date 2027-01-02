@@ -306,10 +306,10 @@ async function main(): Promise<void> {
         const self = path.basename(process.argv[1] || 'generate-project.js');
         console.log(`用法: node ${self} [工程目录] [选项]
        node ${self} mcp
-       node ${self} web [--port 39300] [--open]
+       node ${self} web [--workspace <工程目录>] [--port 39300] [--open]
 
   mcp           启动 MCP 转发层（给外部 AI 工具读取设计器选区）
-  web           启动本地 Web 版设计器
+  web           启动本地 Web 版设计器（完整仿真使用本机 scons/gcc）
   工程目录      含 project.json、ui/、assets/ 的那一层，缺省为当前目录
   --no-code     只转换资源并打包 romfs，不生成 C 代码
   --no-romfs    只生成 C 代码，不转换资源、不打包 romfs
@@ -447,7 +447,7 @@ async function main(): Promise<void> {
         const summary = summarizeDiagnostics(diagnostics);
         const buildDir = path.join(projectRoot, 'build');
         const executable = fs.existsSync(buildDir)
-            ? fs.readdirSync(buildDir).find(name => /\.(exe|elf)$/i.test(name))
+            ? fs.readdirSync(buildDir).find(name => /\.(exe|elf)$/i.test(name) || name === 'gui')
             : undefined;
         report.build = {
             ok: compileError === undefined && summary.errors === 0,

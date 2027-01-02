@@ -1,7 +1,7 @@
 {
   "name": "@realmcu/honeydesigner",
   "version": "2.2.22",
-  "description": "HoneyDesigner CLI: generate C code and romfs from a HoneyGUI HML project without VS Code, run the MCP server for AI tools, and start the web designer locally.",
+  "description": "HoneyDesigner CLI: generate C code and romfs from a HoneyGUI HML project without VS Code, run the MCP server for AI tools, and start the local web designer with host-side GCC/SCons simulation.",
   "license": "MIT",
   "author": "RealMCU",
   "repository": {
@@ -32,7 +32,13 @@
     "bin/honeydesigner.mjs",
     "scripts/honeydesigner-mcp.js",
     "scripts/honeydesigner-bridge.js",
-    "scripts/honeydesigner-web.js",
+    "scripts/honeydesigner-web.mjs",
+    "scripts/honeydesigner-web-server.mjs",
+    "scripts/honeydesigner-web-host.mjs",
+    "scripts/honeydesigner-variants.mjs",
+    "scripts/honeydesigner-variants-panel.html",
+    "scripts/honeydesigner-sim-panel.html",
+    "lib/sim",
     "web",
     "generate.mjs",
     "README.md",

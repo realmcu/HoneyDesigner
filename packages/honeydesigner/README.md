@@ -35,22 +35,25 @@ Options:
 
 ## Web designer
 
-Start the standalone browser designer locally without VS Code or the DSH plugin:
+Start the local host + browser designer without VS Code or the DSH plugin:
 
 ```sh
-npx @realmcu/honeydesigner web
+npx @realmcu/honeydesigner web --workspace <project-dir>
 ```
 
-It serves the bundled web designer at `http://127.0.0.1:39300/` and prints the URL. Options:
+It serves the web designer at `http://127.0.0.1:39300/` and prints the URL. The local Node host
+manages project files and runs full simulation with local `scons` + `gcc/g++`, launching the native
+SDL simulator window. Quick preview uses the bundled browser engine. Options:
 
 | Option | Description |
 |--------|-------------|
+| `--workspace <dir>` | HoneyGUI project directory; defaults to the current directory when it contains `project.json` |
 | `--port <port>` | Listen port (default `39300`; automatically tries the next port when busy) |
 | `--open` | Open the URL in the system default browser after startup |
 
-Projects are stored in the browser (IndexedDB), or opened directly from a local folder in
-Chrome/Edge through the File System Access API. Quick preview and full browser simulation use the
-bundled WebAssembly engine/toolchain; no VS Code extension, DSH plugin or local GCC is required.
+Full simulation requires `scons` and `gcc/g++` in `PATH` (Windows: MinGW-w64; Linux:
+build-essential). If no project is passed, the launcher page can pick a local project directory.
+The package does not bundle the browser WebAssembly compiler.
 
 ## MCP server
 
