@@ -4,6 +4,18 @@
 
 All notable changes to HoneyDesigner will be documented in this file.
 
+## [2.2.24] - 2027-01-02
+
+### Changed
+
+- `honeydesigner web` 改为本机宿主模式：新增 `--workspace` / `--ws`，通过本机 HTTP API 管理工程文件；完整仿真调用本机 `scons` + `gcc/g++` 编译并启动原生仿真窗口，快速预览继续使用浏览器内预编译引擎
+- npm 包不再打包浏览器内 WASM 编译器（`sim/clang`、`sim/binaryen`、`toolchain.*`），改为内置 `lib/sim` 编译脚手架；包体积由约 41 MB 降至 14.7 MB
+- npm 发布工作流改为只准备 Web 预览引擎（`prepare-web-sim.js --preview-only`）
+
+### Fixed
+
+- `--build` 在 Linux 下生成无扩展名可执行文件 `gui` 时也能正确报告 executable 路径
+
 ## [2.2.22] - 2027-01-02
 
 ### Added

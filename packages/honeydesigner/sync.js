@@ -77,7 +77,7 @@ fs.mkdirSync(libSimTarget, { recursive: true });
 fs.cpSync(libSimSource, libSimTarget, { recursive: true });
 console.log('sync: lib/sim -> packages/honeydesigner/lib/sim');
 
-// 与插件同号：插件 2.2.22 对应 npm 包 2.2.22，排查问题时一眼能对上
+// 与插件同号：插件 2.2.24 对应 npm 包 2.2.24，排查问题时一眼能对上
 const rootVersion = require(path.join(repoRoot, 'package.json')).version;
 const manifestPath = path.join(packageDir, 'package.json');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));

@@ -1,6 +1,6 @@
 {
   "name": "@realmcu/honeydesigner",
-  "version": "2.2.22",
+  "version": "2.2.24",
   "description": "HoneyDesigner CLI: generate C code and romfs from a HoneyGUI HML project without VS Code, run the MCP server for AI tools, and start the local web designer with host-side GCC/SCons simulation.",
   "license": "MIT",
   "author": "RealMCU",
